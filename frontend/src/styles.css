@@ -1,0 +1,8 @@
+body { margin: 0; font-family: Arial, sans-serif; }
+.login { max-width: 320px; margin: 10vh auto; display: grid; gap: 12px; }
+.login label { display: grid; gap: 4px; }
+.layout { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+nav { display: grid; align-content: start; gap: 4px; padding: 12px; background: #f2f4f7; }
+nav button { text-align: left; padding: 8px; }
+nav button[aria-current="true"] { font-weight: bold; }
+main { padding: 24px; }

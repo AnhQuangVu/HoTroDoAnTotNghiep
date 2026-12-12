@@ -1,0 +1,48 @@
+package vn.edu.hou.fit.doan.domain;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.persistence.*;
+import java.io.Serializable;
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+@Entity
+@Table(name = "nguoi_dung")
+public class NguoiDung {
+    @Id @Column(name = "ma_nd") @JsonProperty("ma_nd")
+    public String maNd;
+    @Column(name = "ho_ten") @JsonProperty("ho_ten")
+    public String hoTen;
+    @Column(name = "email") @JsonProperty("email")
+    public String email;
+    @JsonIgnore @Column(name = "mat_khau_hash") @JsonProperty("mat_khau_hash")
+    public String matKhauHash;
+    @Column(name = "ma_bo_mon") @JsonProperty("ma_bo_mon")
+    public String maBoMon;
+    @Column(name = "hoc_vi") @JsonProperty("hoc_vi")
+    public String hocVi;
+    @Column(name = "he_dao_tao") @JsonProperty("he_dao_tao")
+    public String heDaoTao;
+    @Column(name = "lop_hanh_chinh") @JsonProperty("lop_hanh_chinh")
+    public String lopHanhChinh;
+    @Column(name = "so_tc_tich_luy") @JsonProperty("so_tc_tich_luy")
+    public Integer soTcTichLuy;
+    @Column(name = "consent_nd13") @JsonProperty("consent_nd13")
+    public Boolean consentNd13 = false;
+    @Column(name = "ngay_xac_nhan_nd13") @JsonProperty("ngay_xac_nhan_nd13")
+    public LocalDateTime ngayXacNhanNd13;
+    @Column(name = "phai_doi_mat_khau") @JsonProperty("phai_doi_mat_khau")
+    public Boolean phaiDoiMatKhau = false;
+    @Column(name = "hoc_phi_ok") @JsonProperty("hoc_phi_ok")
+    public Boolean hocPhiOk = true;
+    @Column(name = "ky_luat_ok") @JsonProperty("ky_luat_ok")
+    public Boolean kyLuatOk = true;
+    @Column(name = "suc_khoe_ok") @JsonProperty("suc_khoe_ok")
+    public Boolean sucKhoeOk = true;
+    @Column(name = "trang_thai_khoa") @JsonProperty("trang_thai_khoa")
+    public Boolean trangThaiKhoa = false;
+}

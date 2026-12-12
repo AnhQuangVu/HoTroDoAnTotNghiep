@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: fit_dakltn
+      POSTGRES_USER: ${DB_USER:-doan}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Hay tao tep .env tu .env.example}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:-doan}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?Hay tao tep .env tu .env.example}
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: [miniodata:/data]
+volumes:
+  pgdata:
+  miniodata:
