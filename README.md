@@ -1,31 +1,35 @@
 # Hệ thống hỗ trợ thực hiện và bảo vệ ĐA/KLTN – Java Spring Boot, ReactJS, PostgreSQL
 
-**Đây là khung dự án.** Phần nền đã chạy được; nghiệp vụ của 7 phân hệ để trống cho từng người điền, mỗi hàm đã ghi sẵn vai trò được phép và các quy tắc kiểm tra theo báo cáo.
+## Trạng thái chức năng (cập nhật 12/12/2026)
 
-## Đã có
-| Phần | Nơi đặt |
-|---|---|
-| 25 bảng PostgreSQL (nguyên DDL trong báo cáo), dữ liệu mẫu, đợt mẫu | `db/migration` V1, V2, V3 |
-| 25 entity JPA và repository (JSON giữ tên cột như `ma_de_tai`) | `domain` |
-| Đăng nhập, access token 30 phút, refresh token lưu băm, chuyển vai trò, đổi mật khẩu, khóa phiên | `auth`, `config` |
-| Kiểm tra phiên, tài khoản khóa, vai trò N:M ở mọi yêu cầu | `auth/SessionInterceptor` |
-| Dạng phản hồi `{ok, message, data}`, mã lỗi, nhật ký kiểm toán, thứ hạng giai đoạn đề tài, khóa sổ điểm | `common` |
-| Toàn bộ địa chỉ API của 16 quy trình (controller) | từng phân hệ |
+✅ Đã làm (có API và màn hình) · 🟡 Đang làm dở · ⬜ Chưa làm
 
-## Việc còn lại (mỗi `throw new UnsupportedOperationException` là một việc)
-| Phân hệ | Quy trình | Tệp cần điền |
+"Đã làm" mới được chạy thử theo luồng đúng với dữ liệu mẫu, **chưa kiểm thử đầy đủ** các trường hợp sai và trái quy trình.
+
+| Phân hệ | Chức năng | Trạng thái |
 |---|---|---|
-| `quantri` | tài khoản, vai trò, đợt, tham số | `QuanTriService` |
-| `dangky` | QT-01 đến QT-05 | `DangKyService`, `SimilarityService` |
-| `thuchien` | QT-06, QT-08, QT-09 | `ThucHienService` |
-| `xetbaove` | QT-10 đến QT-13 | `XetBaoVeService` |
-| `hoidong` | QT-07, QT-14 | `HoiDongService` |
-| `diem` | QT-15, QT-16 | `DiemService` |
-| `tracuu` | dữ liệu theo vai trò, đợt cũ, tệp | `StateService`, `FileService` |
-| `frontend/src/pages` | màn hình từng phân hệ | chưa có |
-| AI (Spring AI, pgvector), MinIO, Apache POI/PDFBox | theo báo cáo | chưa có; `SimilarityService` và `FileService` đang là bản tạm |
+| Quản trị hệ thống | Đăng nhập, chuyển vai trò, phân quyền | ✅ |
+| | Tạo, nhập danh sách, sửa, khóa tài khoản; đặt lại mật khẩu | ✅ |
+| | Đợt đồ án, mốc hạn, trọng số điểm, định mức hướng dẫn | ✅ |
+| | Tự đổi mật khẩu | 🟡 có API, chưa có màn hình |
+| | Tự gia hạn phiên đăng nhập | 🟡 có API, giao diện chưa dùng |
+| Đăng ký đề tài | Đơn BM-01, lập nhóm, phân công GVHD, đề cương, đổi tên đề tài | ✅ |
+| | Kiểm tra trùng tên đề tài | 🟡 mới so từ khóa, chưa dùng AI |
+| Thực hiện đề tài | Nộp tiến độ (BM-04), BC1, BC2, nhận xét | ✅ |
+| Xét bảo vệ | Đăng ký bảo vệ, hồ sơ BM-09, phân phản biện, BM-07, BM-08 | ✅ |
+| | Trợ lý phản biện (FR-09.2) | 🟡 mới có giao diện, máy chủ chưa làm |
+| Hội đồng | Lập, duyệt, hoãn, phân bổ đề tài, chấm điểm, biên bản | ✅ |
+| Điểm | Đối chiếu biên bản, BM-11, khóa sổ điểm | ✅ |
+| Hỗ trợ tra cứu | Danh sách người dùng, kho đề tài đã hoàn thành, nhật ký (quản trị) | ✅ |
+| | Thông báo nhắc hạn (FR-09.4) | ⬜ |
+| Tệp | Tải tệp lên và mở tệp | 🟡 có API, màn hình còn dán đường dẫn |
+| | Lưu tệp bằng MinIO, đọc và xuất Word/PDF | ⬜ |
+| Chung | Danh sách "việc cần làm" ở Tổng quan | ⬜ |
+| | Giao diện trên điện thoại | ⬜ chưa thử |
 
-Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài liệu tham chiếu khi viết từng hàm.
+Kiểm thử có hệ thống: ⬜.
+
+Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài liệu tham chiếu khi cần đối chiếu.
 
 ## Quy tắc nghiệp vụ đã chốt (đừng thêm bớt)
 - Giáo vụ Khoa lập danh sách hội đồng, Ban Chủ nhiệm Khoa duyệt; không có hội đồng ở tuần 1.
