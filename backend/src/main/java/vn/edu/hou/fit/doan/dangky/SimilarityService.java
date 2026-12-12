@@ -24,9 +24,36 @@ public class SimilarityService {
         this.groups = groups;
     }
 
+    static Set<String> tokenize(String text) {
+        String s = Normalizer.normalize(text.toLowerCase(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replace('đ', 'd').replaceAll("[^a-z0-9\\s]", " ");
+        Set<String> out = new LinkedHashSet<>();
+        for (String w : s.trim().split("\\s+")) if (w.length() >= 2 && !STOPWORDS.contains(w)) out.add(w);
+        return out;
+    }
 
+    static double jaccard(String a, String b) {
+        Set<String> x = tokenize(a), y = tokenize(b);
+        if (x.isEmpty() || y.isEmpty()) return 0;
+        Set<String> inter = new HashSet<>(x);
+        inter.retainAll(y);
+        Set<String> union = new HashSet<>(x);
+        union.addAll(y);
+        return Math.round(inter.size() * 10000.0 / union.size()) / 100.0;
+    }
 
     public Map<String, Object> check(String title) {
-        throw new UnsupportedOperationException("TODO: check");
+        List<Map<String, Object>> matches = new ArrayList<>();
+        double max = 0;
+        for (DeTai t : topics.findAll()) {
+            double pct = jaccard(title, t.tenDeTai);
+            max = Math.max(max, pct);
+            if (pct >= 15) {
+                NhomSv g = groups.findById(t.maNhom).orElseThrow();
+                matches.add(Map.of("ma_de_tai", t.maDeTai, "ten_de_tai", t.tenDeTai, "ma_dot", g.maDot, "similarity", pct));
+            }
+        }
+        matches.sort((p, q) -> Double.compare((double) q.get("similarity"), (double) p.get("similarity")));
+        return Map.of("max_similarity", max, "matches", matches.stream().limit(5).toList());
     }
 }

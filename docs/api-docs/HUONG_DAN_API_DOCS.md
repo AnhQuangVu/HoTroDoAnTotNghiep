@@ -208,6 +208,7 @@ Vai trò và quy tắc lấy từ ghi chú trong các lớp `Service`; đây là
 | Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
 |---|---|---|---|
 | GET | `/api/state` | — | — |
+| GET | `/api/archive` | Mọi vai trò đã đăng nhập | **Đã cài đặt.** Đề tài đã lưu chiểu của mọi đợt: tên, năm học, loại, GVHD. |
 | GET | `/api/cohorts` | ADMIN, BCN, GVU, TBM | **Đã cài đặt.** Danh sách đợt kèm thống kê. |
 | POST | `/api/upload` | — | Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx hoặc .zip.; Kích thước tệp vượt quá giới hạn cho phép.; Nội dung tệp không khớp với định dạng; . Vui lòng kiểm tra lại tệp. |
 | GET | `/api/files/{name}` | — | Bạn không có quyền tải tệp này.; Không tìm thấy tệp trên máy chủ. |

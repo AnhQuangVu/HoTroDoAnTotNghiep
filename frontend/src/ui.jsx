@@ -1,0 +1,158 @@
+import { Fragment, useRef, useState } from 'react'
+import { api } from './api.js'
+import { badge, date, text } from './labels.js'
+import SimilarityResult, { LevelBadge } from './similarity.jsx'
+
+function cell(v) {
+  if (v === true) return <span className="badge green">Có</span>
+  if (v === false) return <span className="badge slate">Không</span>
+  if (v == null || v === '') return <span className="muted">—</span>
+  const b = badge(v)
+  if (b) return <span className={'badge ' + b[1]}>{b[0]}</span>
+  return date(String(v))
+}
+
+// Đổi mã (đề tài, hội đồng, người dùng) thành tên để bảng dễ đọc.
+function named(state, header, field, v) {
+  const person = (id) => state.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id
+  if (field === 'ma_de_tai') return state.de_tai?.find((t) => t.ma_de_tai === v)?.ten_de_tai || v
+  if (field === 'ma_hd') return state.hoi_dong?.find((h) => h.ma_hd === v)?.ten_hd || v
+  if (field === 'ma_sv' || field === 'ma_gvhd' || field === 'ma_gvhd_du_kien' || (field === 'ma_nd' && header !== 'Mã')) return person(v)
+  return v
+}
+
+export function Table({ title, rows, cols, state, rowActions, search }) {
+  const [query, setQuery] = useState('')
+  const all = rows || []
+  const value = (r, f, h) => (typeof f === 'function' ? f(r) : named(state, h, f, r[f]))
+  const shown = all.filter((r) => cols.some(([h, f]) => String(value(r, f, h) ?? '').toLowerCase().includes(query.toLowerCase())))
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>{title} <span className="count">{all.length}</span></h2>
+        {(search || all.length > 5) && <input type="search" placeholder="Tìm trong bảng…" aria-label={'Tìm trong ' + title} value={query} onChange={(e) => setQuery(e.target.value)} />}
+      </div>
+      {shown.length === 0 ? (
+        <p className="blank">{all.length ? 'Không có dòng nào khớp.' : 'Chưa có dữ liệu.'}</p>
+      ) : (
+        <div className="scroll">
+          <table>
+            <thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}{rowActions && <th>Thao tác</th>}</tr></thead>
+            <tbody>
+              {shown.map((r, i) => (
+                <tr key={JSON.stringify(r) + i}>
+                  {cols.map(([h, f]) => <td key={h}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} /> : cell(value(r, f, h))}</td>)}
+                  {rowActions && <td className="row-actions">{rowActions(r)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+// Một trường nhập. options: [[giá trị, nhãn]]
+function Field({ f, value, set, options }) {
+  if (f.type === 'multi') {
+    const chosen = value || []
+    return (
+      <fieldset>
+        <legend>{f.label}</legend>
+        {options.length === 0 && <span className="muted">Không có lựa chọn.</span>}
+        {options.map(([v, l]) => (
+          <label key={v} className="check">
+            <input type="checkbox" checked={chosen.includes(v)}
+              onChange={(e) => set(e.target.checked ? [...chosen, v] : chosen.filter((x) => x !== v))} />{text(l)}
+          </label>
+        ))}
+      </fieldset>
+    )
+  }
+  const props = { value: value ?? '', onChange: (e) => set(e.target.value), required: f.required }
+  let input
+  if (f.type === 'select' || f.type === 'bool') {
+    const list = f.type === 'bool' ? [['1', f.yes || 'Đồng ý'], ['0', f.no || 'Không đồng ý']] : options
+    input = <select {...props}><option value="">-- Chọn --</option>{list.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+  } else if (f.type === 'textarea') input = <textarea rows="3" {...props} />
+  else input = <input type={f.type || 'text'} step={f.type === 'number' ? 'any' : undefined} {...props} />
+  return <label><span>{f.label}{f.required && <em> *</em>}</span>{input}</label>
+}
+
+// Nút thao tác mở hộp thoại nhập liệu: gửi đúng một API, hiện thông báo của máy chủ.
+export function Action({ action, state, reload, notify, preset, label }) {
+  const dialog = useRef(null)
+  const [values, setValues] = useState({})
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [check, setCheck] = useState(null) // kết quả kiểm tra trùng và tên đã kiểm tra
+  const all = typeof action.fields === 'function' ? action.fields(state, { ...values, ...preset }) : action.fields || []
+  const fields = all.filter((f) => !preset || !(f.name in preset)) // trường đã biết từ dòng được bấm
+
+  function open() {
+    setValues({})
+    setError('')
+    setCheck(null)
+    dialog.current.showModal()
+  }
+
+  const title = values.ten_de_tai?.trim() || ''
+
+  async function checkTitle() {
+    setError('')
+    try {
+      const { data } = await api('/topics/check-similarity', { ten_de_tai: title })
+      setCheck({ title, data })
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    if (action.check) return checkTitle() // chỉ xem kết quả, hộp thoại giữ nguyên
+    setBusy(true)
+    setError('')
+    const v = { ...values, ...preset }
+    fields.forEach((f) => { if (f.type === 'bool' && v[f.name]) v[f.name] = v[f.name] === '1' })
+    try {
+      const res = await api(action.path(v), action.body ? action.body(v, state) : v)
+      dialog.current.close()
+      notify(res.message + (res.data?.password ? ' Mật khẩu: ' + res.data.password : ''))
+      reload()
+    } catch (err) {
+      setError(err.message)
+    }
+    setBusy(false)
+  }
+
+  return (
+    <>
+      <button className={preset ? 'btn small' : 'btn'} onClick={open}>{label || action.title}</button>
+      <dialog ref={dialog}>
+        <form onSubmit={submit}>
+          <h3>{action.title}</h3>
+          <div className="fields">
+            {fields.map((f) => (
+              <Fragment key={f.name}>
+                <Field f={f} value={values[f.name]} options={f.options?.(state, { ...values, ...preset }) || []}
+                  set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />
+                {f.name === 'ten_de_tai' && !action.check && (
+                  <button type="button" className="btn small" disabled={!title} onClick={checkTitle}>Kiểm tra trùng</button>
+                )}
+                {f.name === 'ten_de_tai' && check?.title === title && <SimilarityResult result={check.data} />}
+              </Fragment>
+            ))}
+            {fields.length === 0 && <p>Xác nhận thực hiện thao tác này?</p>}
+          </div>
+          {error && <p role="alert" className="alert">{error}</p>}
+          <div className="dialog-foot">
+            <button type="button" className="btn ghost" onClick={() => dialog.current.close()}>{action.check ? 'Đóng' : 'Hủy'}</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : action.check ? 'Kiểm tra' : 'Thực hiện'}</button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  )
+}

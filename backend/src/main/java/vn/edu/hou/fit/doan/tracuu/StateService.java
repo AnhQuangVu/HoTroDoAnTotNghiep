@@ -81,8 +81,140 @@ public class StateService {
 
 
 
+    private static <T, K> List<T> keep(List<T> list, Function<T, K> key, Set<K> allowed) {
+        return list.stream().filter(x -> allowed.contains(key.apply(x))).toList();
+    }
+
+    private Map<String, List<String>> roleMap() {
+        Map<String, List<String>> m = new HashMap<>();
+        userRoles.findAll().forEach(r -> m.computeIfAbsent(r.maNd, k -> new ArrayList<>()).add(r.maVaiTro));
+        return m;
+    }
+
     public Map<String, Object> state() {
-        throw new UnsupportedOperationException("TODO: state");
+        DotDoAn dot = rules.currentCohort();
+        String maDot = dot.maDot, role = me.role(), uid = me.id();
+        boolean manager = QUAN_LY.contains(role);
+
+        List<NhomSv> nhom = groups.findByMaDotOrderByMaNhomDesc(maDot);
+        List<ThanhVienNhom> tv = members.findByMaDot(maDot);
+        Set<Long> groupIds = new HashSet<>();
+        nhom.forEach(g -> groupIds.add(g.maNhom));
+        List<DeTai> deTai = new ArrayList<>(topics.findAll().stream().filter(t -> groupIds.contains(t.maNhom)).toList());
+        deTai.sort(Comparator.comparing((DeTai t) -> t.maDeTai).reversed());
+        List<HoiDong> hoiDong = councils.findByMaDotOrderByMaHdDesc(maDot);
+        List<ThanhVienHoiDong> ghe = seats.findAll();
+        List<PhanBoDeTai> phanBo = slots.findAll();
+        List<DonBm01> don = petitions.findByMaDotOrderByMaBm01Desc(maDot);
+
+        // Phạm vi: SV thấy nhóm của mình; GV thấy đề tài mình hướng dẫn, phản biện hoặc chấm trong hội đồng.
+        Set<Long> myGroups = new HashSet<>(groupIds);
+        Set<Long> myCouncils = new HashSet<>();
+        if (role.equals("SV")) {
+            myGroups.clear();
+            tv.stream().filter(m -> m.maSv.equals(uid)).forEach(m -> myGroups.add(m.maNhom));
+            don = don.stream().filter(d -> d.maSv.equals(uid)).toList();
+        } else if (role.equals("GV")) {
+            ghe.stream().filter(s -> s.maGv.equals(uid)).forEach(s -> myCouncils.add(s.maHd));
+            Set<Long> councilTopics = new HashSet<>();
+            phanBo.stream().filter(p -> myCouncils.contains(p.maHd)).forEach(p -> councilTopics.add(p.maDeTai));
+            myGroups.clear();
+            nhom.stream().filter(g -> uid.equals(g.maGvhd)).forEach(g -> myGroups.add(g.maNhom));
+            deTai.stream().filter(t -> uid.equals(t.maGvpb) || councilTopics.contains(t.maDeTai)).forEach(t -> myGroups.add(t.maNhom));
+            don = don.stream().filter(d -> uid.equals(d.maGvhdDuKien)).toList();
+        }
+        nhom = keep(nhom, g -> g.maNhom, myGroups);
+        List<DeTai> visible = keep(deTai, t -> t.maNhom, myGroups);
+        Set<Long> ids = new HashSet<>();
+        visible.forEach(t -> ids.add(t.maDeTai));
+
+        List<PhanBoDeTai> myPhanBo = keep(phanBo, p -> p.maDeTai, ids);
+        Set<Long> hdIds = new HashSet<>(myCouncils);
+        if (manager) hoiDong.forEach(h -> hdIds.add(h.maHd));
+        myPhanBo.forEach(p -> hdIds.add(p.maHd));
+        hoiDong = keep(hoiDong, h -> h.maHd, hdIds);
+
+        Map<String, List<String>> roles = roleMap();
+        List<Map<String, Object>> people = new ArrayList<>();
+        for (NguoiDung u : users.findAllByOrderByMaNdAsc()) {
+            Map<String, Object> m = asMap(u);
+            m.remove("phai_doi_mat_khau");
+            m.remove("ngay_xac_nhan_nd13");
+            m.put("roles", roles.getOrDefault(u.maNd, List.of()));
+            // Tối thiểu hóa dữ liệu: chỉ cán bộ quản lý hoặc chính chủ thấy hồ sơ điều kiện, thông tin riêng.
+            if (!manager && !u.maNd.equals(uid)) {
+                List.of("hoc_phi_ok", "ky_luat_ok", "suc_khoe_ok", "consent_nd13", "trang_thai_khoa", "so_tc_tich_luy", "email")
+                        .forEach(m::remove);
+            }
+            people.add(m);
+        }
+
+        Map<Long, List<ThanhVienNhom>> tvMap = new HashMap<>();
+        tv.forEach(m -> tvMap.computeIfAbsent(m.maNhom, k -> new ArrayList<>()).add(m));
+        Map<Long, List<NguyenVong>> nvMap = new HashMap<>();
+        wishes.findAllByOrderByThuTuUuTienAsc().forEach(w -> nvMap.computeIfAbsent(w.maNhom, k -> new ArrayList<>()).add(w));
+        List<Map<String, Object>> groupRows = new ArrayList<>();
+        for (NhomSv g : nhom) {
+            Map<String, Object> m = asMap(g);
+            m.put("thanh_vien", tvMap.getOrDefault(g.maNhom, List.of()));
+            m.put("nguyen_vong", nvMap.getOrDefault(g.maNhom, List.of()));
+            groupRows.add(m);
+        }
+
+        List<Map<String, Object>> topicRows = new ArrayList<>();
+        for (DeTai t : visible) {
+            Map<String, Object> m = asMap(t);
+            m.put("yeu_cau_sua_de_cuong", !t.trangThaiDeTai.equals("CHO_SUA_DE_CUONG") ? null
+                    : logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("TU_CHOI_YEU_CAU_SUA_BM03", String.valueOf(t.maDeTai))
+                    .map(l -> l.duLieuMoiJson.get("ly_do")).orElse(null));
+            topicRows.add(m);
+        }
+
+        List<Map<String, Object>> councilRows = new ArrayList<>();
+        for (HoiDong h : hoiDong) {
+            Map<String, Object> m = asMap(h);
+            m.put("thanh_vien", ghe.stream().filter(s -> s.maHd.equals(h.maHd)).toList());
+            councilRows.add(m);
+        }
+
+        List<NhanXet> nx = keep(reviews.findAll(), n -> n.maDeTai, ids);
+        Set<Long> nxIds = new HashSet<>();
+        nx.forEach(n -> nxIds.add(n.maNx));
+        List<DiemHocPhan> diem = keep(scores.findAll(), d -> d.maDeTai, ids);
+        if (role.equals("SV")) diem = diem.stream().filter(d -> d.maSv.equals(uid)).toList();
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("currentUserId", uid);
+        out.put("mustChangePassword", users.findById(uid).orElseThrow().phaiDoiMatKhau);
+        out.put("activeRole", role);
+        out.put("roles", roles.getOrDefault(uid, List.of()));
+        out.put("bo_mon", departments.findAll());
+        out.put("nguoi_dung", people);
+        out.put("dot_do_an", dot);
+        out.put("don_bm01", don);
+        out.put("nhom_sv", groupRows);
+        out.put("de_tai", topicRows);
+        out.put("lich_su_tai_lieu", keep(history.findAll(), x -> x.maDeTai, ids));
+        out.put("nop_san_pham_dot", keep(submissions.findAll(), x -> x.maDeTai, ids));
+        out.put("yeu_cau_doi_de_tai", keep(renames.findAll(), x -> x.maDeTai, ids));
+        out.put("nhan_xet_bm07_bm08", nx);
+        out.put("diem_phan_bien_sv", keep(reviewScores.findAll(), x -> x.maNx, nxIds));
+        out.put("ho_so_bao_ve_bm09", keep(dossiers.findAll(), x -> x.maDeTai, ids));
+        out.put("hoi_dong", councilRows);
+        out.put("phan_bo_de_tai_hoi_dong", myPhanBo);
+        out.put("phieu_cham_hoi_dong", role.equals("SV") ? List.of() : keep(sheets.findAll(), x -> x.maDeTai, ids));
+        out.put("bien_ban_hoi_dong", keep(minutes.findAll(), x -> x.maDeTai, ids));
+        out.put("xac_nhan_chinh_sua_bm11", keep(corrections.findAll(), x -> x.maDeTai, ids));
+        out.put("diem_hoc_phan_sv", diem);
+        out.put("nhat_ky_he_thong", role.equals("ADMIN") ? logs.findTop120ByOrderByMaLogDesc() : List.of());
+        if (role.equals("SV")) {
+            Set<String> taken = new HashSet<>();
+            tv.forEach(m -> taken.add(m.maSv));
+            out.put("sv_chua_co_nhom", people.stream()
+                    .filter(u -> ((List<?>) u.get("roles")).contains("SV") && !uid.equals(u.get("ma_nd")) && !taken.contains(u.get("ma_nd")))
+                    .toList());
+        }
+        return out;
     }
 
 
@@ -101,6 +233,31 @@ public class StateService {
         m.put("so_hoi_dong", councils.findByMaDotOrderByMaHdDesc(dot.maDot).size());
         m.put("so_don_bm01", petitions.findByMaDotOrderByMaBm01Desc(dot.maDot).size());
         return m;
+    }
+
+    /** Kho đề tài đã hoàn thành lưu chiểu của mọi đợt (FR-09.3). Chỉ thông tin học thuật, không kèm điểm. */
+    public List<Map<String, Object>> archive() {
+        Map<String, String> names = new HashMap<>();
+        users.findAll().forEach(u -> names.put(u.maNd, u.hoTen));
+        Map<Long, NhomSv> byId = new HashMap<>();
+        Map<String, String> years = new HashMap<>();
+        for (DotDoAn d : cohorts.findAllByOrderByNgayBatDauDesc()) {
+            years.put(d.maDot, d.namHoc);
+            groups.findByMaDotOrderByMaNhomDesc(d.maDot).forEach(g -> byId.put(g.maNhom, g));
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (DeTai t : topics.findAll()) {
+            NhomSv g = byId.get(t.maNhom);
+            if (g == null || !t.trangThaiDeTai.equals("HOAN_THANH_LUU_CHIEU")) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("ten_de_tai", t.tenDeTai);
+            m.put("nam_hoc", years.get(g.maDot));
+            m.put("loai_hoc_phan", t.loaiHocPhan);
+            m.put("gvhd", names.get(g.maGvhd));
+            out.add(m);
+        }
+        out.sort(Comparator.comparing((Map<String, Object> m) -> String.valueOf(m.get("nam_hoc"))).reversed());
+        return out;
     }
 
     public List<Map<String, Object>> cohortList() {
