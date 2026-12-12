@@ -36,7 +36,7 @@ Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài li�
 ## Chạy
 JDK 17 trở lên, Maven, Node.js 20 trở lên, Docker Desktop.
 1. Chép `.env.example` thành `.env`, điền mật khẩu và `JWT_SECRET`.
-2. `docker compose up -d` (PostgreSQL có pgvector, MinIO).
+2. `docker compose up -d` (PostgreSQL có pgvector). MinIO chưa dùng và không còn image chính thức, xem ghi chú trong `docker-compose.yml`.
 3. Trong `backend`: `mvn spring-boot:run` (cổng 8081). Flyway tự tạo bảng và dữ liệu mẫu.
 4. Trong `frontend`: `npm install`, `npm run dev` (cổng 5173).
 

@@ -1,10 +1,13 @@
 package vn.edu.hou.fit.doan.thuchien;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.hou.fit.doan.common.Body;
 import vn.edu.hou.fit.doan.common.Res;
 
+@Tag(name = "4. Thực hiện đề tài (QT-06, 08, 09)")
 @RestController
 @RequestMapping("/api/topics/{id}")
 public class ThucHienController {
@@ -12,12 +15,15 @@ public class ThucHienController {
 
     public ThucHienController(ThucHienService s) { this.s = s; }
 
+    @Operation(summary = "Nộp tiến độ (BM-04, BC1, BC2)")
     @PostMapping("/progress")
     public Res progress(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.submitProgress(id, new Body(in)); }
 
+    @Operation(summary = "Giảng viên hướng dẫn xác nhận điều kiện")
     @PostMapping("/gate")
     public Res gate(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.review(id, new Body(in)); }
 
+    @Operation(summary = "Giáo vụ xác nhận hồ sơ báo cáo")
     @PostMapping("/gvu-bc")
     public Res sign(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.gvuSignBc(id, new Body(in)); }
 }

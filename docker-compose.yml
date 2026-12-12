@@ -7,8 +7,12 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Hay tao tep .env tu .env.example}
     ports: ["127.0.0.1:5433:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+  # MinIO ngừng phát hành image minio/minio, nên tách vào profile "minio" để "docker compose up -d" vẫn chạy.
+  # Mã hiện lưu tệp trên đĩa. Khi cài MinIO: chọn image hoặc bản dựng tin cậy, đặt MINIO_IMAGE trong .env,
+  # rồi chạy: docker compose --profile minio up -d
   minio:
-    image: minio/minio
+    profiles: ["minio"]
+    image: ${MINIO_IMAGE:-minio/minio}
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_USER:-doan}

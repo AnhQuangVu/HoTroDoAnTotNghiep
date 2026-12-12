@@ -22,6 +22,8 @@ cd backend
 mvn spring-boot:run
 ```
 
+`docker compose up -d` chỉ bật PostgreSQL. MinIO chưa dùng (tệp đang lưu trên đĩa), xem ghi chú trong `docker-compose.yml`.
+
 Dùng IntelliJ: mở thư mục `backend`, chạy `DoanApplication`, đặt Working directory là `backend` để đọc được `../.env`.
 
 | Địa chỉ | Nội dung |
@@ -42,7 +44,7 @@ Dùng IntelliJ: mở thư mục `backend`, chạy `DoanApplication`, đặt Work
 
 ## 3. Các bước dùng Swagger UI
 
-1. Mở `auth-controller` → `POST /api/auth/login` → **Try it out**.
+1. Mở nhóm `1. Đăng nhập và phiên làm việc` → `POST /api/auth/login` → **Try it out**.
 2. Nhập body và bấm **Execute**:
 
 ```json
