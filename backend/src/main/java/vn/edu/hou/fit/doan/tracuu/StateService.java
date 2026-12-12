@@ -13,6 +13,8 @@ import vn.edu.hou.fit.doan.domain.*;
 @Service
 @Transactional(readOnly = true)
 public class StateService {
+    private static final Set<String> DA_CONG_BO = Set.of("DA_CONG_BO", "DA_NHAP_BIEN_BAN", "DA_DOI_CHIEU_BAN_CUNG");
+
     private static final List<String> QUAN_LY = List.of("ADMIN", "BCN", "GVU", "TBM");
 
     private final ObjectMapper json;
@@ -133,6 +135,13 @@ public class StateService {
         if (manager) hoiDong.forEach(h -> hdIds.add(h.maHd));
         myPhanBo.forEach(p -> hdIds.add(p.maHd));
         hoiDong = keep(hoiDong, h -> h.maHd, hdIds);
+        // Sinh viên chỉ thấy hội đồng và lịch sau khi Giáo vụ Khoa công bố.
+        if (role.equals("SV")) {
+            hoiDong = hoiDong.stream().filter(h -> DA_CONG_BO.contains(h.trangThai)).toList();
+            Set<Long> published = new HashSet<>();
+            hoiDong.forEach(h -> published.add(h.maHd));
+            myPhanBo = keep(myPhanBo, p -> p.maHd, published);
+        }
 
         Map<String, List<String>> roles = roleMap();
         List<Map<String, Object>> people = new ArrayList<>();
