@@ -78,6 +78,14 @@ public class HoiDongService {
         }
         if (chairs != 1 || secretaries != 1) throw ApiException.sai("Hội đồng cần đúng 01 Chủ tịch và 01 Thư ký.");
 
+        // Một giảng viên không ngồi hai hội đồng trong cùng ca họp.
+        for (HoiDong other : councils.findByCaHop(time)) {
+            if (other.trangThai.equals("YEU_CAU_SUA")) continue;
+            if (seats.findByMaHd(other.maHd).stream().anyMatch(s -> lecturers.contains(s.maGv))) {
+                throw ApiException.xungDot("Có giảng viên đã thuộc hội đồng \"" + other.tenHd + "\" trong cùng ca họp này.");
+            }
+        }
+
         // Đề tài đúng giai đoạn, chưa thuộc hội đồng cùng loại; GVHD không chấm nhóm của mình.
         String dept = users.findById(me.id()).orElseThrow().maBoMon;
         String boMon = dept != null ? dept : in.strOr("ma_bo_mon", "CNPM");
