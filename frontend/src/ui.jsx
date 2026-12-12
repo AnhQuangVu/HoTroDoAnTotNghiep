@@ -1,12 +1,14 @@
 import { Fragment, useRef, useState } from 'react'
 import { api } from './api.js'
 import { badge, date, text } from './labels.js'
+import { FileField, FileLink } from './files.jsx'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
 
 function cell(v) {
   if (v === true) return <span className="badge green">Có</span>
   if (v === false) return <span className="badge slate">Không</span>
   if (v == null || v === '') return <span className="muted">—</span>
+  if (typeof v === 'string' && /^(https?:\/\/|\/api\/files\/)/i.test(v)) return <FileLink url={v} />
   const b = badge(v)
   if (b) return <span className={'badge ' + b[1]}>{b[0]}</span>
   return date(String(v))
@@ -55,6 +57,7 @@ export function Table({ title, rows, cols, state, rowActions, search }) {
 
 // Một trường nhập. options: [[giá trị, nhãn]]
 function Field({ f, value, set, options }) {
+  if (f.name.endsWith('_url')) return <FileField f={f} value={value} set={set} />
   if (f.type === 'multi') {
     const chosen = value || []
     return (

@@ -6,9 +6,24 @@ import Assistant from './assistant.jsx'
 import { MODULES } from './modules.js'
 import { ROW_ACTIONS } from './rows.js'
 import { ROLE_NAMES } from './labels.js'
+import { tasks } from './tasks.js'
 import { api } from './api.js'
 
 const HOME = 'Tổng quan'
+
+const PASSWORD = {
+  title: 'Đổi mật khẩu',
+  path: () => '/auth/change-password',
+  fields: [
+    { name: 'old_password', label: 'Mật khẩu hiện tại', type: 'password', required: true },
+    { name: 'new_password', label: 'Mật khẩu mới (ít nhất 8 ký tự)', type: 'password', required: true },
+    { name: 'confirm', label: 'Nhập lại mật khẩu mới', type: 'password', required: true },
+  ],
+  body: (v) => {
+    if (v.new_password !== v.confirm) throw new Error('Hai lần nhập mật khẩu mới không giống nhau.')
+    return { old_password: v.old_password, new_password: v.new_password }
+  },
+}
 
 // Cùng một API nhưng Trưởng bộ môn chỉ đề xuất, Ban Chủ nhiệm mới duyệt.
 const TITLES = {
@@ -75,6 +90,8 @@ function Workspace({ user, onLogout }) {
   // ẩn phân hệ mà vai trò này không có bảng hay thao tác nào
   const menu = [HOME, ...MODULES.filter((m) => m.tables.some(allowed) || m.actions.some(allowed)).map((m) => m.name)]
 
+  const todo = tasks(state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
+
   // Nút của từng dòng: chỉ gồm việc làm được ngay với dòng đó.
   const rowActions = (kind) => {
     const list = kind ? mine.filter((a) => ROW_ACTIONS[a.title]?.on === kind) : [] // bảng chỉ xem thì không có nút
@@ -121,12 +138,14 @@ function Workspace({ user, onLogout }) {
             </select>
           )}
           <button className="btn ghost" onClick={reload}>Tải lại</button>
+          <Action action={PASSWORD} state={state} reload={reload} notify={setToast} />
           <button className="btn" onClick={logout}>Đăng xuất</button>
         </header>
         <main>
           <h1>{current}</h1>
           {error && <p role="alert" className="alert">{error}</p>}
-          {current === HOME && <Overview state={state} />}
+          {state.mustChangePassword && <p className="warning">Bạn đang dùng mật khẩu được cấp. Hãy bấm “Đổi mật khẩu” ở góc trên.</p>}
+          {current === HOME && <Overview state={state} todo={todo} open={setCurrent} />}
           {actions.length > 0 && (
             <div className="actions">
               {actions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}

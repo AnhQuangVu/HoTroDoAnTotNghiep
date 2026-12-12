@@ -1,16 +1,14 @@
-// Mọi phản hồi của máy chủ có dạng { ok, message, data }.
-export async function api(path, body) {
-  const send = () => fetch('/api' + path, {
-    method: body ? 'POST' : 'GET',
+// Gửi yêu cầu kèm token. Access token hết hạn (30 phút) thì đổi bằng refresh token rồi gửi lại một lần.
+async function request(url, init = {}) {
+  const send = () => fetch(url, {
+    ...init,
     headers: {
-      ...(body && { 'Content-Type': 'application/json' }),
+      ...init.headers,
       ...(sessionStorage.getItem('token') && { Authorization: 'Bearer ' + sessionStorage.getItem('token') }),
     },
-    body: body && JSON.stringify(body),
   })
   let res = await send()
-  // access token hết hạn (30 phút): đổi bằng refresh token rồi gửi lại một lần
-  if (res.status === 401 && sessionStorage.getItem('refreshToken') && !path.startsWith('/auth/')) {
+  if (res.status === 401 && sessionStorage.getItem('refreshToken') && !url.startsWith('/api/auth/')) {
     const r = await fetch('/api/auth/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -21,7 +19,35 @@ export async function api(path, body) {
       res = await send()
     }
   }
+  return res
+}
+
+// Mọi phản hồi của máy chủ có dạng { ok, message, data }.
+async function unwrap(res) {
   const json = await res.json().catch(() => ({ ok: false, message: 'Lỗi máy chủ: ' + res.status }))
   if (!json.ok) throw new Error(json.message)
   return json
+}
+
+export async function api(path, body) {
+  return unwrap(await request('/api' + path, body
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    : {}))
+}
+
+export async function upload(file) {
+  const form = new FormData()
+  form.append('file', file)
+  return (await unwrap(await request('/api/upload', { method: 'POST', body: form }))).data
+}
+
+// Tệp trên máy chủ cần token nên không mở bằng thẻ <a> được: tải về rồi lưu.
+export async function download(url) {
+  const res = await request(url)
+  if (!res.ok) return unwrap(res)
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(await res.blob())
+  link.download = url.split('/').pop()
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }

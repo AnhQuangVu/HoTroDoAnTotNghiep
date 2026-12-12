@@ -11,8 +11,8 @@
 | Quản trị hệ thống | Đăng nhập, chuyển vai trò, phân quyền | ✅ |
 | | Tạo, nhập danh sách, sửa, khóa tài khoản; đặt lại mật khẩu | ✅ |
 | | Đợt đồ án, mốc hạn, trọng số điểm, định mức hướng dẫn | ✅ |
-| | Tự đổi mật khẩu | 🟡 có API, chưa có màn hình |
-| | Tự gia hạn phiên đăng nhập | 🟡 có API, giao diện chưa dùng |
+| | Tự đổi mật khẩu | ✅ |
+| | Tự gia hạn phiên đăng nhập | ✅ |
 | Đăng ký đề tài | Đơn BM-01, lập nhóm, phân công GVHD, đề cương, đổi tên đề tài | ✅ |
 | | Kiểm tra trùng tên đề tài | 🟡 mới so từ khóa, chưa dùng AI |
 | Thực hiện đề tài | Nộp tiến độ (BM-04), BC1, BC2, nhận xét | ✅ |
@@ -21,11 +21,11 @@
 | Hội đồng | Lập, duyệt, hoãn, phân bổ đề tài, chấm điểm, biên bản | ✅ |
 | Điểm | Đối chiếu biên bản, BM-11, khóa sổ điểm | ✅ |
 | Hỗ trợ tra cứu | Danh sách người dùng, kho đề tài đã hoàn thành, nhật ký (quản trị) | ✅ |
-| | Thông báo nhắc hạn (FR-09.4) | ⬜ |
-| Tệp | Tải tệp lên và mở tệp | 🟡 có API, màn hình còn dán đường dẫn |
+| | Thông báo nhắc hạn (FR-09.4) | 🟡 nhắc hạn trên màn hình Tổng quan, chưa gửi email |
+| Tệp | Tải tệp lên và mở tệp | ✅ |
 | | Lưu tệp bằng MinIO, đọc và xuất Word/PDF | ⬜ |
-| Chung | Danh sách "việc cần làm" ở Tổng quan | ⬜ |
-| | Giao diện trên điện thoại | ⬜ chưa thử |
+| Chung | Danh sách "việc cần làm" ở Tổng quan | ✅ |
+| | Giao diện trên điện thoại | 🟡 mới thử bằng giả lập 375 px, chưa thử máy thật |
 
 Kiểm thử có hệ thống: ⬜.
 
