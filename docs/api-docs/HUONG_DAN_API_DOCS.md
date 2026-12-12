@@ -2,7 +2,7 @@
 
 Dự án: Hệ thống hỗ trợ thực hiện và bảo vệ đồ án tốt nghiệp (Spring Boot, ReactJS, PostgreSQL).
 
-> Trạng thái hiện tại: chỉ nhóm `/api/auth` đã cài đặt. Các API nghiệp vụ trả **501** "Chức năng chưa được cài đặt". Đó là kết quả đúng ở giai đoạn khung.
+> Trạng thái hiện tại: đã cài đặt nhóm `/api/auth` và 3 API đợt đồ án. Các API nghiệp vụ trả **501** "Chức năng chưa được cài đặt". Đó là kết quả đúng ở giai đoạn khung.
 
 ## 1. Chạy hệ thống
 
@@ -131,7 +131,7 @@ Kết quả: 200. Lỗi: 422.
 
 Kết quả: 200. Token và refresh token của phiên không dùng được nữa.
 
-## 6. API nghiệp vụ (đã khai báo, chưa cài đặt)
+## 6. API nghiệp vụ 
 
 Vai trò và quy tắc lấy từ ghi chú trong các lớp `Service`; đây là yêu cầu cần cài đặt và cũng là gợi ý ca kiểm thử sau này. Ô "—" là chưa ghi trong mã.
 
@@ -145,8 +145,8 @@ Vai trò và quy tắc lấy từ ghi chú trong các lớp `Service`; đây là
 | POST | `/api/admin/users/{id}/toggle-lock` | ADMIN | Không thể tự khóa tài khoản của chính mình. |
 | POST | `/api/admin/users/{id}/update` | ADMIN | Họ tên không được để trống.; Không có thông tin nào để cập nhật.; Thành công: Đã cập nhật hồ sơ. |
 | POST | `/api/admin/users/{id}/reset-password` | ADMIN | Mật khẩu phải có ít nhất 8 ký tự. |
-| POST | `/api/admin/cohort` | ADMIN, GVU | Đợt đã có sinh viên khóa sổ học phần, không được chỉnh sửa trọng số điểm.; Trọng số các thành phần điểm phải là số từ 0 đến 1.; Tổng trọng số các thành phần điểm phải bằng 100%.; Không có thay đổi nào để lưu.; Thành công: Đã cập nhật cấu hình tham số đợt.; Thành công: Đã lưu lịch hạn đợt đồ án. |
-| POST | `/api/admin/cohorts` | ADMIN, GVU | Năm học phải có dạng 2026-2027 (hai năm liên tiếp).; Ngày kết thúc phải sau ngày bắt đầu.; Ngày bắt đầu của đợt mới phải sau ngày bắt đầu của đợt hiện tại ( |
+| POST | `/api/admin/cohort` | Trọng số: ADMIN. Mốc hạn: GVU | **Đã cài đặt.** Tổng trọng số bằng 100%; không sửa trọng số khi đợt đã khóa sổ; ngày dạng `YYYY-MM-DD`. |
+| POST | `/api/admin/cohorts` | GVU | **Đã cài đặt.** `nam_hoc`, `ngay_bat_dau`, `ngay_ket_thuc`; ngày bắt đầu phải sau đợt hiện tại. |
 
 ### Đăng ký đề tài
 
@@ -208,7 +208,7 @@ Vai trò và quy tắc lấy từ ghi chú trong các lớp `Service`; đây là
 | Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
 |---|---|---|---|
 | GET | `/api/state` | — | — |
-| GET | `/api/cohorts` | ADMIN, BCN, GVU, TBM | — |
+| GET | `/api/cohorts` | ADMIN, BCN, GVU, TBM | **Đã cài đặt.** Danh sách đợt kèm thống kê. |
 | POST | `/api/upload` | — | Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx hoặc .zip.; Kích thước tệp vượt quá giới hạn cho phép.; Nội dung tệp không khớp với định dạng; . Vui lòng kiểm tra lại tệp. |
 | GET | `/api/files/{name}` | — | Bạn không có quyền tải tệp này.; Không tìm thấy tệp trên máy chủ. |
 

@@ -18,7 +18,7 @@ Tệp đi kèm trong thư mục này: `DATN.postman_collection.json`, `DATN_Loca
 Xác nhận đăng nhập, phiên làm việc và chuyển vai trò đúng theo NFR-02, NFR-03; xác nhận mọi API nghiệp vụ đã khai báo đều phản hồi đúng dạng.
 
 ### 1.2 Phạm vi
-- **Trong phạm vi:** 6 API `/api/auth` (kiểm thử chức năng); 42 API nghiệp vụ (chỉ kiểm thử khói: trả 501 đúng dạng).
+- **Trong phạm vi:** 6 API `/api/auth` (kiểm thử chức năng); 3 API đợt đồ án (chức năng và phân quyền); 39 API nghiệp vụ còn lại (chỉ kiểm thử khói: trả 501 đúng dạng).
 - **Ngoài phạm vi:** quy tắc nghiệp vụ (chưa cài đặt), giao diện React, hiệu năng (NFR-04), AI, MinIO, HTTPS.
 
 ### 1.3 Cách tiếp cận
@@ -102,11 +102,34 @@ pm.test("Đúng dạng phản hồi {ok, message}", () => pm.expect(pm.response.
 | TC15 | Khóa đăng nhập khi sai nhiều lần | Chưa sai lần nào trong 15 phút | POST `/api/auth/login` ×6 | 2021600102 / saimatkhau | Lần 1–5: 401; lần 6: 429 |
 | TC16 | Kiểm thử khói API nghiệp vụ | Đăng nhập BCN01 | Mọi API ngoài `/api/auth` | Body `{}` | 501, `ok=false` |
 
+### 4.1 Đợt đồ án (chạy theo thứ tự)
+TC21 tạo đợt mới và đợt đó trở thành **đợt hiện tại**; chỉ chạy trên cơ sở dữ liệu thử.
+
+| Mã | Tên | Request | Mong đợi |
+|---|---|---|---|
+| TC17 | Giáo vụ đăng nhập | POST `/api/auth/login` | 200 |
+| TC18 | Xem danh sách đợt | GET `/api/cohorts` | 200 |
+| TC19 | Năm học sai dạng | POST `/api/admin/cohorts` | 422 |
+| TC20 | Ngày kết thúc trước ngày bắt đầu | POST `/api/admin/cohorts` | 422 |
+| TC21 | Giáo vụ mở đợt mới | POST `/api/admin/cohorts` | 200 |
+| TC22 | Ngày bắt đầu không sau đợt hiện tại | POST `/api/admin/cohorts` | 422 |
+| TC23 | Giáo vụ đặt mốc hạn bảo vệ | POST `/api/admin/cohort` | 200 |
+| TC24 | Gửi yêu cầu không có thay đổi | POST `/api/admin/cohort` | 422 |
+| TC25 | Giáo vụ không được sửa trọng số | POST `/api/admin/cohort` | 403 |
+| TC26 | Quản trị viên đăng nhập | POST `/api/auth/login` | 200 |
+| TC27 | Quản trị viên không được mở đợt | POST `/api/admin/cohorts` | 403 |
+| TC28 | Tổng trọng số khác 100% | POST `/api/admin/cohort` | 422 |
+| TC29 | Quản trị viên lưu trọng số | POST `/api/admin/cohort` | 200 |
+| TC30 | Sinh viên đăng nhập | POST `/api/auth/login` | 200 |
+| TC31 | Sinh viên không được mở đợt | POST `/api/admin/cohorts` | 403 |
+
 ## 5. Ma trận truy vết
 | Yêu cầu | Nội dung | Ca kiểm thử |
 |---|---|---|
 | NFR-02 | Mật khẩu băm, vé truy cập tối đa 30 phút, thu hồi được | TC01–TC05, TC08–TC15 |
 | NFR-03 | Một người nhiều vai trò, kiểm tra quyền theo vai trò | TC01, TC06, TC07 |
+| FR-02.3 | Giáo vụ Khoa mở đợt, đặt mốc hạn | TC17–TC25, TC27, TC31 |
+| FR-01.4 | Quản trị viên cấu hình trọng số | TC25, TC26, TC28, TC29 |
 | Khung API | Đủ địa chỉ, phản hồi thống nhất | TC16 |
 
 Chưa truy vết được: thời hạn đúng 30 phút và quyền theo từng đề tài, hội đồng (cần ca bổ sung khi cài đặt nghiệp vụ).
@@ -132,6 +155,8 @@ Chưa truy vết được: thời hạn đúng 30 phút và quyền theo từng 
 | TC14 | 401 | Đạt | |
 | TC15 | 401, 401, 401, 401, 401, 429 | Đạt | |
 | TC16 | 501 × 42/42 | Đạt | |
+
+Lần chạy 1 thực hiện trước khi có nhóm TC17–TC31, nên TC16 ghi 42 API.
 
 ## 7. Báo cáo sự cố
 Lần chạy 1 không ghi nhận sự cố. Mỗi lỗi mới ghi theo mẫu:

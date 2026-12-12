@@ -86,8 +86,33 @@ public class StateService {
     }
 
 
+    private Map<String, Object> stats(DotDoAn dot) {
+        List<NhomSv> g = groups.findByMaDotOrderByMaNhomDesc(dot.maDot);
+        Set<Long> groupIds = new HashSet<>();
+        g.forEach(x -> groupIds.add(x.maNhom));
+        List<DeTai> t = topics.findAll().stream().filter(x -> groupIds.contains(x.maNhom)).toList();
+        Map<String, Integer> byStatus = new LinkedHashMap<>();
+        t.forEach(x -> byStatus.merge(x.trangThaiDeTai, 1, Integer::sum));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("so_nhom", g.size());
+        m.put("so_sinh_vien", members.findByMaDot(dot.maDot).size());
+        m.put("so_de_tai", t.size());
+        m.put("theo_trang_thai", byStatus);
+        m.put("so_hoi_dong", councils.findByMaDotOrderByMaHdDesc(dot.maDot).size());
+        m.put("so_don_bm01", petitions.findByMaDotOrderByMaBm01Desc(dot.maDot).size());
+        return m;
+    }
+
     public List<Map<String, Object>> cohortList() {
-        // Vai trò được phép: ADMIN, BCN, GVU, TBM
-        throw new UnsupportedOperationException("TODO: cohortList");
+        me.require("ADMIN", "BCN", "GVU", "TBM");
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (DotDoAn d : cohorts.findAllByOrderByNgayBatDauDesc()) {
+            Map<String, Object> m = asMap(d);
+            m.remove("cau_hinh_trong_so_json");
+            m.put("la_dot_hien_tai", out.isEmpty());
+            m.put("thong_ke", stats(d));
+            out.add(m);
+        }
+        return out;
     }
 }

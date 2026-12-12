@@ -775,7 +775,644 @@
    ]
   },
   {
-   "name": "02 API nghiệp vụ (chưa cài đặt)",
+   "name": "02 Đợt đồ án",
+   "item": [
+    {
+     "name": "TC17 Giáo vụ đăng nhập",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"GVU01\", \"password\": \"123456\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "pm.environment.set(\"token\", pm.response.json().data.token);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC18 Xem danh sách đợt",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/cohorts",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "const y = Number(pm.response.json().data[0].ngay_bat_dau.slice(0,4)) + 1;",
+         "pm.environment.set(\"namHoc\", y + \"-\" + (y+1));",
+         "pm.environment.set(\"batDau\", y + \"-09-01\");",
+         "pm.environment.set(\"ketThuc\", (y+1) + \"-01-15\");"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC19 Năm học sai dạng",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohorts",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"nam_hoc\":\"2030\",\"ngay_bat_dau\":\"{{batDau}}\",\"ngay_ket_thuc\":\"{{ketThuc}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC20 Ngày kết thúc trước ngày bắt đầu",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohorts",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"nam_hoc\":\"{{namHoc}}\",\"ngay_bat_dau\":\"{{ketThuc}}\",\"ngay_ket_thuc\":\"{{batDau}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC21 Giáo vụ mở đợt mới",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohorts",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"nam_hoc\":\"{{namHoc}}\",\"ngay_bat_dau\":\"{{batDau}}\",\"ngay_ket_thuc\":\"{{ketThuc}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC22 Ngày bắt đầu không sau đợt hiện tại",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohorts",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"nam_hoc\":\"{{namHoc}}\",\"ngay_bat_dau\":\"{{batDau}}\",\"ngay_ket_thuc\":\"{{ketThuc}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC23 Giáo vụ đặt mốc hạn bảo vệ",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohort",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"han_bao_ve\":\"{{ketThuc}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC24 Gửi yêu cầu không có thay đổi",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohort",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC25 Giáo vụ không được sửa trọng số",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohort",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"cau_hinh_trong_so_json\":{\"a11\":0.05,\"a12\":0.10,\"a13\":0.15,\"a14\":0.15,\"a22\":0.55}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC26 Quản trị viên đăng nhập",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"ADMIN01\", \"password\": \"123456\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "pm.environment.set(\"token\", pm.response.json().data.token);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC27 Quản trị viên không được mở đợt",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohorts",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"nam_hoc\":\"{{namHoc}}\",\"ngay_bat_dau\":\"{{batDau}}\",\"ngay_ket_thuc\":\"{{ketThuc}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC28 Tổng trọng số khác 100%",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohort",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"cau_hinh_trong_so_json\":{\"a11\":0.05,\"a12\":0.10,\"a13\":0.15,\"a14\":0.15,\"a22\":0.50}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC29 Quản trị viên lưu trọng số",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohort",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"cau_hinh_trong_so_json\":{\"a11\":0.05,\"a12\":0.10,\"a13\":0.15,\"a14\":0.15,\"a22\":0.55}}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC30 Sinh viên đăng nhập",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"2021600101\", \"password\": \"123456\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "pm.environment.set(\"token\", pm.response.json().data.token);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC31 Sinh viên không được mở đợt",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohorts",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"nam_hoc\":\"{{namHoc}}\",\"ngay_bat_dau\":\"{{batDau}}\",\"ngay_ket_thuc\":\"{{ketThuc}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"Đúng dạng phản hồi\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "03 API nghiệp vụ (chưa cài đặt)",
    "item": [
     {
      "name": "TC16.00 Đăng nhập lấy token",
@@ -1055,96 +1692,6 @@
       ],
       "url": "{{baseUrl}}/api/admin/users/1/reset-password",
       "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN",
-      "auth": {
-       "type": "bearer",
-       "bearer": [
-        {
-         "key": "token",
-         "value": "{{token}}",
-         "type": "string"
-        }
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{}",
-       "options": {
-        "raw": {
-         "language": "json"
-        }
-       }
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
-         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "TC16.07 Quản trị: POST /api/admin/cohort",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": "{{baseUrl}}/api/admin/cohort",
-      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN, GVU",
-      "auth": {
-       "type": "bearer",
-       "bearer": [
-        {
-         "key": "token",
-         "value": "{{token}}",
-         "type": "string"
-        }
-       ]
-      },
-      "body": {
-       "mode": "raw",
-       "raw": "{}",
-       "options": {
-        "raw": {
-         "language": "json"
-        }
-       }
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
-         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "TC16.08 Quản trị: POST /api/admin/cohorts",
-     "request": {
-      "method": "POST",
-      "header": [
-       {
-        "key": "Content-Type",
-        "value": "application/json"
-       }
-      ],
-      "url": "{{baseUrl}}/api/admin/cohorts",
-      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN, GVU",
       "auth": {
        "type": "bearer",
        "bearer": [
@@ -2535,37 +3082,6 @@
       "header": [],
       "url": "{{baseUrl}}/api/state",
       "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
-      "auth": {
-       "type": "bearer",
-       "bearer": [
-        {
-         "key": "token",
-         "value": "{{token}}",
-         "type": "string"
-        }
-       ]
-      }
-     },
-     "event": [
-      {
-       "listen": "test",
-       "script": {
-        "type": "text/javascript",
-        "exec": [
-         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
-         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
-        ]
-       }
-      }
-     ]
-    },
-    {
-     "name": "TC16.40 Tra cứu: GET /api/cohorts",
-     "request": {
-      "method": "GET",
-      "header": [],
-      "url": "{{baseUrl}}/api/cohorts",
-      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN, BCN, GVU, TBM",
       "auth": {
        "type": "bearer",
        "bearer": [
