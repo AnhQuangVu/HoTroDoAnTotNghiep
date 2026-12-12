@@ -35,6 +35,10 @@ public class DangKyController {
     @PostMapping("/groups/{id}/assign-gvhd")
     public Res gvhd(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.assignGvhd(id, new Body(in)); }
 
+    @Operation(summary = "Duyệt phân công giảng viên hướng dẫn")
+    @PostMapping("/groups/{id}/decide-gvhd")
+    public Res decideGvhd(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.decideGvhd(id, new Body(in)); }
+
     @Operation(summary = "Xóa thành viên khỏi nhóm")
     @PostMapping("/groups/{id}/remove-member")
     public Res remove(@PathVariable long id, @RequestBody(required = false) Map<String, Object> in) { return s.removeMember(id, new Body(in)); }

@@ -11,6 +11,9 @@ import vn.edu.hou.fit.doan.domain.*;
 @Service
 @Transactional
 public class DangKyService {
+    private static final int TOI_DA_MOT_NAM = 10;
+
+    private final DotDoAnRepo cohorts;
     private final DonBm01Repo petitions;
     private final NhomSvRepo groups;
     private final ThanhVienNhomRepo members;
@@ -29,7 +32,8 @@ public class DangKyService {
     public DangKyService(DonBm01Repo petitions, NhomSvRepo groups, ThanhVienNhomRepo members, NguyenVongRepo wishes,
                          BoMonRepo departments, NguoiDungRepo users, DeTaiRepo topics, LichSuTaiLieuRepo history,
                          DiemHocPhanRepo scores, YeuCauDoiDeTaiRepo renames, SimilarityService similarity,
-                         TopicRules rules, AuditService audit, Me me) {
+                         TopicRules rules, AuditService audit, Me me, DotDoAnRepo cohorts) {
+        this.cohorts = cohorts;
         this.petitions = petitions;
         this.groups = groups;
         this.members = members;
@@ -141,16 +145,49 @@ public class DangKyService {
         return Res.ok("Đã cập nhật định mức hướng dẫn.");
     }
 
+    /** Trưởng bộ môn phân công; phân công chỉ có hiệu lực khi Ban Chủ nhiệm Khoa duyệt. */
     public Res assignGvhd(long maNhom, Body in) {
-        me.require("BCN");
+        me.require("TBM");
         String gv = in.str("ma_gvhd");
         if (gv.isEmpty()) throw ApiException.sai("Vui lòng chọn giảng viên hướng dẫn.");
         NhomSv g = groups.findById(maNhom).orElseThrow(() -> ApiException.khongThay("Không tìm thấy nhóm sinh viên."));
-        boolean reassign = g.maGvhd != null && !g.maGvhd.equals(gv);
-        DeTai dt = topics.findByMaNhom(maNhom).orElse(null);
+        String dept = users.findById(me.id()).orElseThrow().maBoMon;
+        if (dept != null && !dept.equals(g.maBoMon)) throw ApiException.cam("Bạn chỉ phân công cho nhóm thuộc bộ môn của mình.");
+        if (gv.equals(g.maGvhd)) throw ApiException.xungDot("Giảng viên này đang là người hướng dẫn của nhóm.");
+        kiemTraGvhd(g, gv, in.str("ly_do"));
+        g.maGvhdDeXuat = gv;
+        audit.log("TBM_PHAN_CONG_GVHD", "nhom_sv", maNhom, Collections.singletonMap("ma_gvhd", g.maGvhd),
+                Map.of("ma_gvhd_de_xuat", gv, "ly_do", in.str("ly_do")));
+        return Res.ok("Đã phân công, chờ Ban Chủ nhiệm Khoa duyệt.");
+    }
+
+    public Res decideGvhd(long maNhom, Body in) {
+        me.require("BCN");
+        boolean ok = in.requireBool("approve", "Thiếu quyết định duyệt hoặc không duyệt.");
+        NhomSv g = groups.findById(maNhom).orElseThrow(() -> ApiException.khongThay("Không tìm thấy nhóm sinh viên."));
+        String gv = g.maGvhdDeXuat;
+        if (gv == null) throw ApiException.xungDot("Nhóm này không có phân công nào đang chờ duyệt.");
+        if (!ok) {
+            g.maGvhdDeXuat = null;
+            audit.log("BCN_KHONG_DUYET_GVHD", "nhom_sv", maNhom, Map.of("ma_gvhd_de_xuat", gv), null);
+            return Res.ok("Đã trả lại để Trưởng bộ môn phân công lại.");
+        }
+        // Kiểm tra lại: định mức hoặc phản biện có thể đã đổi từ lúc Trưởng bộ môn phân công.
+        kiemTraGvhd(g, gv, "Đã ghi khi phân công");
+        String old = g.maGvhd;
+        g.maGvhd = gv;
+        g.maGvhdDeXuat = null;
+        g.trangThaiNhom = "DA_PHAN_GVHD";
+        wishes.findByMaNhom(maNhom).forEach(w -> w.trangThai = w.maGv.equals(gv) ? "DUOC_CHON" : "TU_CHOI");
+        audit.log("PHAN_CONG_GVHD_UC09A", "nhom_sv", maNhom, Collections.singletonMap("ma_gvhd", old), Map.of("ma_gvhd", gv));
+        return Res.ok("Đã duyệt phân công giảng viên hướng dẫn.");
+    }
+
+    private void kiemTraGvhd(NhomSv g, String gv, String lyDo) {
+        DeTai dt = topics.findByMaNhom(g.maNhom).orElse(null);
         if (dt != null) {
             if (TopicRules.rank(dt) >= 5) throw ApiException.xungDot("Đề tài đã vào giai đoạn phản biện/bảo vệ, không thể đổi người hướng dẫn.");
-            if (reassign && in.str("ly_do").isEmpty()) throw ApiException.sai("Đổi người hướng dẫn khi nhóm đã có đề tài cần ghi rõ lý do.");
+            if (g.maGvhd != null && lyDo.isEmpty()) throw ApiException.sai("Đổi người hướng dẫn khi nhóm đã có đề tài cần ghi rõ lý do.");
             if (gv.equals(dt.maGvpb) || gv.equals(dt.maGvpbDeXuat)) {
                 throw ApiException.xungDot("Giảng viên này đang được chỉ định phản biện đề tài của nhóm, không thể làm người hướng dẫn.");
             }
@@ -159,17 +196,16 @@ public class DangKyService {
         NguoiDung lecturer = users.khoaDong(gv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy giảng viên."));
         if (!rules.hasRole(gv, "GV")) throw ApiException.sai("Tài khoản được chọn không phải giảng viên.");
         int limit = lecturer.maBoMon == null ? 3 : departments.findById(lecturer.maBoMon).map(b -> b.dinhMucDuyet).orElse(3);
-        long used = groups.countByMaDotAndMaGvhdAndMaNhomNot(g.maDot, gv, maNhom);
+        long used = groups.demTrongDot(g.maDot, gv, g.maNhom);
         if (used >= limit) {
             throw ApiException.xungDot("Giảng viên " + lecturer.hoTen + " đã đạt định mức tối đa (" + used + "/" + limit + " nhóm trong đợt).");
         }
-        String old = g.maGvhd;
-        g.maGvhd = gv;
-        g.trangThaiNhom = "DA_PHAN_GVHD";
-        wishes.findByMaNhom(maNhom).forEach(w -> w.trangThai = w.maGv.equals(gv) ? "DUOC_CHON" : "TU_CHOI");
-        audit.log("PHAN_CONG_GVHD_UC09A", "nhom_sv", maNhom, Collections.singletonMap("ma_gvhd", old),
-                Map.of("ma_gvhd", gv, "ly_do", in.str("ly_do")));
-        return Res.ok(reassign ? "Đã đổi người hướng dẫn." : "Đã phân công giảng viên hướng dẫn.");
+        String namHoc = cohorts.findById(g.maDot).orElseThrow().namHoc;
+        long inYear = groups.demTrongNam(namHoc, gv, g.maNhom);
+        if (inYear >= TOI_DA_MOT_NAM) {
+            throw ApiException.xungDot("Giảng viên " + lecturer.hoTen + " đã hướng dẫn " + inYear + " nhóm trong năm học "
+                    + namHoc + " (tối đa " + TOI_DA_MOT_NAM + ").");
+        }
     }
 
     /** Rút hoặc gỡ thành viên khi đề cương chưa được duyệt. */

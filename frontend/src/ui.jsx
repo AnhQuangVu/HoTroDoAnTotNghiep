@@ -19,7 +19,7 @@ function named(state, header, field, v) {
   const person = (id) => state.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id
   if (field === 'ma_de_tai') return state.de_tai?.find((t) => t.ma_de_tai === v)?.ten_de_tai || v
   if (field === 'ma_hd') return state.hoi_dong?.find((h) => h.ma_hd === v)?.ten_hd || v
-  if (field === 'ma_sv' || field === 'ma_gvhd' || field === 'ma_gvhd_du_kien' || (field === 'ma_nd' && header !== 'Mã')) return person(v)
+  if (field === 'ma_sv' || field === 'ma_gvhd' || field === 'ma_gvhd_de_xuat' || field === 'ma_gvhd_du_kien' || (field === 'ma_nd' && header !== 'Mã')) return person(v)
   return v
 }
 

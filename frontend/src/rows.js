@@ -34,6 +34,7 @@ export const ROW_ACTIONS = {
     : ['CHO_GV', 'CHO_DUYET'].includes(d.trang_thai))),
   'Rời nhóm hoặc gỡ thành viên': byId('group', 'ma_nhom', 'Gỡ thành viên', () => true),
   'Phân công giảng viên hướng dẫn': byId('group', 'ma_nhom', 'Phân công GVHD', () => true),
+  'Duyệt phân công GVHD': byId('group', 'ma_nhom', 'Duyệt GVHD', (g) => !!g.ma_gvhd_de_xuat),
   'Duyệt đề cương': topic('Duyệt đề cương', (t, s) => t.trang_thai_de_tai === 'MOI_DANG_KY' && supervises(s, t)),
   'Nộp lại đề cương': topic('Nộp lại đề cương', (t) => t.trang_thai_de_tai === 'CHO_SUA_DE_CUONG'),
   'Xin đổi tên đề tài': topic('Đổi tên', (t) => rank(t) >= 2 && rank(t) <= 3),

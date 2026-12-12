@@ -156,6 +156,7 @@ public class StateService {
         List<Map<String, Object>> groupRows = new ArrayList<>();
         for (NhomSv g : nhom) {
             Map<String, Object> m = asMap(g);
+            if (!manager) m.remove("ma_gvhd_de_xuat");
             m.put("thanh_vien", tvMap.getOrDefault(g.maNhom, List.of()));
             m.put("nguyen_vong", nvMap.getOrDefault(g.maNhom, List.of()));
             groupRows.add(m);

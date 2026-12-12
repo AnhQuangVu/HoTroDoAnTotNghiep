@@ -23,6 +23,8 @@ public class NhomSv {
     public String tenNhom;
     @Column(name = "ma_gvhd") @JsonProperty("ma_gvhd")
     public String maGvhd;
+    @Column(name = "ma_gvhd_de_xuat") @JsonProperty("ma_gvhd_de_xuat")
+    public String maGvhdDeXuat;
     @Column(name = "trang_thai_nhom") @JsonProperty("trang_thai_nhom")
     public String trangThaiNhom = "MOI_LAP";
     @Column(name = "ngay_tao") @JsonProperty("ngay_tao")
