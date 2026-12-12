@@ -1,0 +1,2668 @@
+{
+ "info": {
+  "name": "ĐATN - Kiểm thử API",
+  "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+  "description": "Chạy theo thứ tự từ trên xuống. Chọn environment \"ĐATN - Local\"."
+ },
+ "item": [
+  {
+   "name": "01 Đăng nhập và phân quyền",
+   "item": [
+    {
+     "name": "TC01 Đăng nhập đúng",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: Có dữ liệu mẫu.",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"BCN01\", \"password\": \"123456\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "const d = pm.response.json().data;",
+         "if (d && d.token) pm.environment.set(\"token\", d.token);",
+         "if (d && d.refreshToken) pm.environment.set(\"refreshToken\", d.refreshToken);",
+         "pm.test(\"Có token và đủ 2 vai trò\", () => { pm.expect(d.token).to.be.a(\"string\"); pm.expect(d.roles).to.include.members([\"BCN\",\"GV\"]); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC02 Đăng nhập bằng email",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: Có dữ liệu mẫu.",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"khoi.nm@sv.edu.vn\", \"password\": \"123456\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC03 Bỏ trống tài khoản, mật khẩu",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: Không.",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC04 Xem thông tin khi có token",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/auth/me",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: TC01 đạt.",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "pm.test(\"Không trả mật khẩu băm\", () => pm.expect(pm.response.text()).to.not.include(\"$2\"));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC05 Xem thông tin không token",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/auth/me",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: Không.",
+      "auth": {
+       "type": "noauth"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC06 Chuyển sang vai trò đang có",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/switch-role",
+      "description": "Mục tiêu: NFR-03. Tiền điều kiện: TC01 đạt.",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"role\":\"GV\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "const d = pm.response.json().data;",
+         "if (d && d.token) pm.environment.set(\"token\", d.token);",
+         "if (d && d.refreshToken) pm.environment.set(\"refreshToken\", d.refreshToken);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC07 Chuyển sang vai trò không có",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/switch-role",
+      "description": "Mục tiêu: NFR-03. Tiền điều kiện: TC01 đạt.",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"role\":\"ADMIN\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 403\", () => pm.response.to.have.status(403));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC08 Làm mới access token",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/refresh",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: TC01 đạt.",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"refreshToken\":\"{{refreshToken}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "const d = pm.response.json().data;",
+         "if (d && d.token) pm.environment.set(\"token\", d.token);",
+         "if (d && d.refreshToken) pm.environment.set(\"refreshToken\", d.refreshToken);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC09 Refresh token sai",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/refresh",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: Không.",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"refreshToken\":\"abc\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC10 Mật khẩu mới dưới 8 ký tự",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/change-password",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: TC01 đạt.",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"old_password\":\"123456\",\"new_password\":\"abc\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC11 Sai mật khẩu hiện tại",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/change-password",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: TC01 đạt.",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"old_password\":\"saisai\",\"new_password\":\"matkhaumoi1\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 422\", () => pm.response.to.have.status(422));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC12 Đăng xuất",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "url": "{{baseUrl}}/api/auth/logout",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: TC01 đạt.",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC13 Dùng token sau khi đăng xuất",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/auth/me",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: TC12 đạt.",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC14 Refresh token sau khi đăng xuất",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/refresh",
+      "description": "Mục tiêu: NFR-02. Tiền điều kiện: TC12 đạt.",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"refreshToken\":\"{{refreshToken}}\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC15.1 Sai mật khẩu lần 1",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"2021600102\", \"password\": \"saimatkhau\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC15.2 Sai mật khẩu lần 2",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"2021600102\", \"password\": \"saimatkhau\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC15.3 Sai mật khẩu lần 3",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"2021600102\", \"password\": \"saimatkhau\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC15.4 Sai mật khẩu lần 4",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"2021600102\", \"password\": \"saimatkhau\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC15.5 Sai mật khẩu lần 5",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"2021600102\", \"password\": \"saimatkhau\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 401\", () => pm.response.to.have.status(401));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC15.6 Sai mật khẩu lần 6",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"2021600102\", \"password\": \"saimatkhau\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 429\", () => pm.response.to.have.status(429));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "02 API nghiệp vụ (chưa cài đặt)",
+   "item": [
+    {
+     "name": "TC16.00 Đăng nhập lấy token",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/auth/login",
+      "description": "",
+      "auth": {
+       "type": "noauth"
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\"identity\": \"BCN01\", \"password\": \"123456\"}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 200\", () => pm.response.to.have.status(200));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", true));",
+         "const d = pm.response.json().data;",
+         "if (d && d.token) pm.environment.set(\"token\", d.token);",
+         "if (d && d.refreshToken) pm.environment.set(\"refreshToken\", d.refreshToken);"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.01 Quản trị: POST /api/admin/users",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/users",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.02 Quản trị: POST /api/admin/users-import",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/users-import",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.03 Quản trị: POST /api/admin/users/{id}/roles",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/users/1/roles",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.04 Quản trị: POST /api/admin/users/{id}/toggle-lock",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/users/1/toggle-lock",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.05 Quản trị: POST /api/admin/users/{id}/update",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/users/1/update",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.06 Quản trị: POST /api/admin/users/{id}/reset-password",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/users/1/reset-password",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.07 Quản trị: POST /api/admin/cohort",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohort",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN, GVU",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.08 Quản trị: POST /api/admin/cohorts",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/admin/cohorts",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN, GVU",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.09 Đăng ký đề tài: POST /api/bm01",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/bm01",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: SV",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.10 Đăng ký đề tài: POST /api/bm01/{id}/decide",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/bm01/1/decide",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GV, BCN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.11 Đăng ký đề tài: POST /api/groups",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/groups",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: SV",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.12 Đăng ký đề tài: POST /api/quota",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/quota",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: TBM, BCN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.13 Đăng ký đề tài: POST /api/groups/{id}/assign-gvhd",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/groups/1/assign-gvhd",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: BCN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.14 Đăng ký đề tài: POST /api/groups/{id}/remove-member",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/groups/1/remove-member",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: SV, BCN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.15 Đăng ký đề tài: POST /api/topics/check-similarity",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/check-similarity",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.16 Đăng ký đề tài: POST /api/topics",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: SV",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.17 Đăng ký đề tài: POST /api/topics/{id}/approve-outline",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/approve-outline",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GV",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.18 Đăng ký đề tài: POST /api/topics/{id}/resubmit-outline",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/resubmit-outline",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.19 Đăng ký đề tài: POST /api/topics/{id}/rename",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/rename",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.20 Đăng ký đề tài: POST /api/renames/{id}/decide",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/renames/1/decide",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GV, BCN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.21 Thực hiện: POST /api/topics/{id}/progress",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/progress",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.22 Thực hiện: POST /api/topics/{id}/gate",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/gate",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GV",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.23 Thực hiện: POST /api/topics/{id}/gvu-bc",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/gvu-bc",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GVU",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.24 Xét bảo vệ: POST /api/topics/{id}/register-defense",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/register-defense",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.25 Xét bảo vệ: POST /api/topics/{id}/defense-permit",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/defense-permit",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GV",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.26 Xét bảo vệ: POST /api/topics/{id}/bm09",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/bm09",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.27 Xét bảo vệ: POST /api/topics/{id}/bm09/verify",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/bm09/verify",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GVU",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.28 Xét bảo vệ: POST /api/topics/{id}/gvpb",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/gvpb",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: TBM, BCN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.29 Xét bảo vệ: POST /api/topics/{id}/reviews",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/reviews",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GV",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.30 Hội đồng: POST /api/councils",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/councils",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GVU",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.31 Hội đồng: POST /api/councils/{id}/decide",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/councils/1/decide",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: BCN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.32 Hội đồng: POST /api/councils/{id}/room",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/councils/1/room",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GVU, TBM",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.33 Hội đồng: POST /api/councils/{id}/topics/{topic}/scores",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/councils/1/topics/1/scores",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GV",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.34 Hội đồng: POST /api/councils/{id}/topics/{topic}/verify-hardcopy",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/councils/1/topics/1/verify-hardcopy",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GVU",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.35 Hội đồng: POST /api/councils/{id}/topics/{topic}/postpone",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/councils/1/topics/1/postpone",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: BCN",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.36 Điểm: POST /api/topics/{id}/bm11",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/bm11",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.37 Điểm: POST /api/bm11/{id}/sign",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/bm11/1/sign",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GV, GVU",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.38 Điểm: POST /api/topics/{id}/lock-grades",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": "{{baseUrl}}/api/topics/1/lock-grades",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: GVU",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.39 Tra cứu: GET /api/state",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/state",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.40 Tra cứu: GET /api/cohorts",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/cohorts",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: ADMIN, BCN, GVU, TBM",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.41 Tra cứu: POST /api/upload",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "url": "{{baseUrl}}/api/upload",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "formdata",
+       "formdata": [
+        {
+         "key": "file",
+         "type": "file",
+         "src": "mau.txt"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "TC16.42 Tra cứu: GET /api/files/{name}",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": "{{baseUrl}}/api/files/1",
+      "description": "Chức năng chưa cài đặt. Vai trò được phép theo thiết kế: chưa ghi",
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Mã trạng thái 501\", () => pm.response.to.have.status(501));",
+         "pm.test(\"Đúng dạng phản hồi {ok, message}\", () => pm.expect(pm.response.json()).to.have.property(\"ok\", false));"
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

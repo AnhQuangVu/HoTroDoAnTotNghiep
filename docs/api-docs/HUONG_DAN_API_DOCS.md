@@ -1,0 +1,213 @@
+# Hướng dẫn dùng tài liệu API (Swagger)
+
+Dự án: Hệ thống hỗ trợ thực hiện và bảo vệ đồ án tốt nghiệp (Spring Boot, ReactJS, PostgreSQL).
+
+> Trạng thái hiện tại: chỉ nhóm `/api/auth` đã cài đặt. Các API nghiệp vụ trả **501** "Chức năng chưa được cài đặt". Đó là kết quả đúng ở giai đoạn khung.
+
+## 1. Chạy hệ thống
+
+Cần: JDK 17+, Docker Desktop (đang chạy), Git, IntelliJ IDEA hoặc Maven.
+
+```bash
+git clone https://github.com/AnhQuangVu/HoTroDoAnTotNghiep.git
+cd HoTroDoAnTotNghiep
+copy .env.example .env
+```
+
+Điền `.env`: `DB_PASSWORD`, `MINIO_PASSWORD` (từ 8 ký tự), `JWT_SECRET` (từ 32 ký tự). Không commit tệp này.
+
+```bash
+docker compose up -d
+cd backend
+mvn spring-boot:run
+```
+
+Dùng IntelliJ: mở thư mục `backend`, chạy `DoanApplication`, đặt Working directory là `backend` để đọc được `../.env`.
+
+| Địa chỉ | Nội dung |
+|---|---|
+| http://localhost:8081/swagger-ui.html | Giao diện Swagger UI |
+| http://localhost:8081/v3/api-docs | Đặc tả OpenAPI (JSON), dùng để nhập vào Postman |
+
+## 2. Tài khoản mẫu (mật khẩu `123456`)
+
+| Tài khoản | Vai trò |
+|---|---|
+| ADMIN01 | ADMIN |
+| GVU01 | GVU |
+| BCN01 | BCN, GV |
+| GV_TBM | TBM, GV |
+| GV_DUNG | GV |
+| 2021600101, 2021600102, 2021600509 | SV |
+
+## 3. Các bước dùng Swagger UI
+
+1. Mở `auth-controller` → `POST /api/auth/login` → **Try it out**.
+2. Nhập body và bấm **Execute**:
+
+```json
+{ "identity": "BCN01", "password": "123456" }
+```
+
+3. Chép `data.token` (không kèm dấu nháy).
+4. Bấm **Authorize**, dán token, bấm **Authorize** → **Close**. Không gõ chữ `Bearer`.
+5. Gọi `GET /api/auth/me`, mong đợi 200.
+
+Token hết hạn sau 30 phút. Nếu đăng nhập cũng trả 401: **Authorize → Logout** rồi đăng nhập lại.
+
+## 4. Quy ước chung
+
+Phản hồi:
+
+```json
+{ "ok": true, "message": "Thành công", "data": { } }
+```
+
+Gửi token ở header `Authorization: Bearer <token>`. Chỉ `login` và `refresh` không cần token.
+
+| Mã | Ý nghĩa |
+|---|---|
+| 200 | Thành công |
+| 401 | Chưa đăng nhập, sai mật khẩu, phiên hết hạn hoặc đã đăng xuất |
+| 403 | Sai vai trò, tài khoản bị khóa, hoặc phải đổi mật khẩu (`PW_CHANGE`) |
+| 422 | Dữ liệu thiếu hoặc không hợp lệ |
+| 429 | Sai mật khẩu quá 5 lần, chờ 15 phút |
+| 501 | Chức năng chưa cài đặt |
+| 500 | Lỗi máy chủ, cần báo lỗi |
+
+## 5. API đăng nhập (đã cài đặt)
+
+### POST /api/auth/login
+
+Đăng nhập bằng mã người dùng hoặc email. `role` (tùy chọn) chọn vai trò khi có nhiều vai trò.
+
+```json
+{ "identity": "BCN01", "password": "123456", "role": "BCN" }
+```
+
+Kết quả: 200: `data.token`, `data.refreshToken` (hạn 7 ngày), `data.activeRole`, `data.roles`, `data.hoTen`. Lỗi: 401, 403, 422, 429.
+
+### POST /api/auth/refresh
+
+Cấp access token mới từ refresh token.
+
+```json
+{ "refreshToken": "<refreshToken>" }
+```
+
+Kết quả: 200: `data.token`, `data.activeRole`. Lỗi: 401.
+
+### POST /api/auth/switch-role
+
+Chuyển vai trò làm việc.
+
+```json
+{ "role": "GV" }
+```
+
+Kết quả: 200: token mới. Lỗi: 403 nếu không có vai trò đó.
+
+### GET /api/auth/me
+
+Thông tin người đang đăng nhập.
+
+Kết quả: 200: `data.user`, `data.roles`, `data.activeRole`. Lỗi: 401.
+
+### POST /api/auth/change-password
+
+Đổi mật khẩu. Mật khẩu mới từ 8 ký tự và khác mật khẩu cũ.
+
+```json
+{ "old_password": "123456", "new_password": "matkhaumoi1" }
+```
+
+Kết quả: 200. Lỗi: 422.
+
+### POST /api/auth/logout
+
+Đăng xuất, thu hồi phiên.
+
+Kết quả: 200. Token và refresh token của phiên không dùng được nữa.
+
+## 6. API nghiệp vụ (đã khai báo, chưa cài đặt)
+
+Vai trò và quy tắc lấy từ ghi chú trong các lớp `Service`; đây là yêu cầu cần cài đặt và cũng là gợi ý ca kiểm thử sau này. Ô "—" là chưa ghi trong mã.
+
+### Quản trị
+
+| Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
+|---|---|---|---|
+| POST | `/api/admin/users` | ADMIN | Mật khẩu phải có ít nhất 8 ký tự.; Vui lòng nhập đầy đủ mã số, họ tên và email.; Mã người dùng hoặc email đã tồn tại.; Thành công: Đã tạo tài khoản mới. |
+| POST | `/api/admin/users-import` | ADMIN | File không có dòng dữ liệu nào.; Mỗi lần chỉ nhập tối đa 2000 dòng. |
+| POST | `/api/admin/users/{id}/roles` | ADMIN | Người dùng phải có ít nhất 1 vai trò.; Không thể gỡ quyền quản trị của chính mình hoặc của quản trị viên cuối cùng.; Thành công: Đã cập nhật quyền vai trò. |
+| POST | `/api/admin/users/{id}/toggle-lock` | ADMIN | Không thể tự khóa tài khoản của chính mình. |
+| POST | `/api/admin/users/{id}/update` | ADMIN | Họ tên không được để trống.; Không có thông tin nào để cập nhật.; Thành công: Đã cập nhật hồ sơ. |
+| POST | `/api/admin/users/{id}/reset-password` | ADMIN | Mật khẩu phải có ít nhất 8 ký tự. |
+| POST | `/api/admin/cohort` | ADMIN, GVU | Đợt đã có sinh viên khóa sổ học phần, không được chỉnh sửa trọng số điểm.; Trọng số các thành phần điểm phải là số từ 0 đến 1.; Tổng trọng số các thành phần điểm phải bằng 100%.; Không có thay đổi nào để lưu.; Thành công: Đã cập nhật cấu hình tham số đợt.; Thành công: Đã lưu lịch hạn đợt đồ án. |
+| POST | `/api/admin/cohorts` | ADMIN, GVU | Năm học phải có dạng 2026-2027 (hai năm liên tiếp).; Ngày kết thúc phải sau ngày bắt đầu.; Ngày bắt đầu của đợt mới phải sau ngày bắt đầu của đợt hiện tại ( |
+
+### Đăng ký đề tài
+
+| Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
+|---|---|---|---|
+| POST | `/api/bm01` | SV | Vui lòng nhập lý do nộp đơn đặc cách.; Bạn đã nộp đơn BM-01 trong đợt này rồi. |
+| POST | `/api/bm01/{id}/decide` | GV, BCN | Đơn này không chờ ý kiến của bạn. |
+| POST | `/api/groups` | SV | Mỗi nhóm có từ 1 đến tối đa 5 sinh viên.; Danh sách thành viên có tài khoản không phải sinh viên.; đã thuộc một nhóm khác trong đợt này. |
+| POST | `/api/quota` | TBM, BCN | Định mức hướng dẫn phải từ 2 đến 3 nhóm mỗi giảng viên.; Thành công: Đã cập nhật định mức hướng dẫn. |
+| POST | `/api/groups/{id}/assign-gvhd` | BCN | Vui lòng chọn giảng viên hướng dẫn.; Không tìm thấy nhóm sinh viên.; Đề tài đã vào giai đoạn phản biện/bảo vệ, không thể đổi người hướng dẫn.; Đổi người hướng dẫn khi nhóm đã có đề tài cần ghi rõ lý do.; Giảng viên này đang được chỉ định phản biện đề tài của nhóm, không thể làm người hướng dẫn.; Không tìm thấy giảng viên.; Tài khoản được chọn không phải giảng viên. |
+| POST | `/api/groups/{id}/remove-member` | SV, BCN | Sinh viên này không thuộc nhóm.; Không thể rút nhóm trưởng. Hãy nhờ Ban Chủ nhiệm xử lý.; Đề cương đã được duyệt, không thể thay đổi thành viên nhóm. |
+| POST | `/api/topics/check-similarity` | — | Vui lòng nhập tên đề tài để kiểm tra. |
+| POST | `/api/topics` | SV | Vui lòng nhập tên đề tài và tải lên tệp đề cương BM-03.; Bạn chưa thuộc nhóm nào trong đợt này.; Nhóm phải được phân công GVHD trước khi đăng ký đề tài (QT-02 → QT-03).; Nhóm này đã đăng ký đề tài rồi. |
+| POST | `/api/topics/{id}/approve-outline` | GV | Chỉ GVHD của đề tài mới được duyệt đề cương.; Đề cương này không ở trạng thái chờ duyệt.; Vui lòng nhập điểm đề cương cho tất cả thành viên (thang 0–10).; Vui lòng ghi rõ nội dung cần sinh viên chỉnh sửa.; Thành công: Đã duyệt đề cương và ghi nhận điểm A12.; Thành công: Đã gửi yêu cầu chỉnh sửa đề cương. |
+| POST | `/api/topics/{id}/resubmit-outline` | — | Đề cương hiện không có yêu cầu chỉnh sửa.; Vui lòng tải lên bản đề cương đã chỉnh sửa.; Thành công: Đã nộp lại đề cương, chờ giảng viên hướng dẫn duyệt. |
+| POST | `/api/topics/{id}/rename` | — | Vui lòng nhập tên mới và lý do.; Đã có một yêu cầu đổi tên đang chờ duyệt. |
+| POST | `/api/renames/{id}/decide` | GV, BCN | Không tìm thấy yêu cầu đổi tên.; Yêu cầu này không chờ ý kiến của bạn.; Yêu cầu này chưa đến bước Khoa duyệt hoặc đã được xử lý. |
+
+### Thực hiện
+
+| Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
+|---|---|---|---|
+| POST | `/api/topics/{id}/progress` | — | Vui lòng tải lên tệp báo cáo.; Tuần thực hiện phải từ 1 đến 15.; Cần hoàn thành báo cáo giữa kỳ (BC1) trước khi nộp BC2. |
+| POST | `/api/topics/{id}/gate` | GV | Chỉ GVHD mới được ghi tiến độ và điểm của đề tài.; Mốc đánh giá không hợp lệ.; Đề cương chưa được duyệt nên chưa thể xét tiến độ.; Cần chấm báo cáo giữa kỳ (BC1) trước khi chấm BC2.; Đề tài đã qua giai đoạn báo cáo, không thể xét tiến độ nữa.; Vui lòng nhập điểm cho tất cả thành viên (thang 0–10). |
+| POST | `/api/topics/{id}/gvu-bc` | GVU | Chỉ ký nhận báo cáo lần 1 hoặc lần 2.; Đề tài chưa hoàn thành báo cáo này nên chưa thể ký nhận.; Thành công: Giáo vụ đã xác nhận danh sách. |
+
+### Xét bảo vệ
+
+| Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
+|---|---|---|---|
+| POST | `/api/topics/{id}/register-defense` | — | Thành công: Đã gửi đăng ký bảo vệ, chờ giảng viên hướng dẫn cho phép. |
+| POST | `/api/topics/{id}/defense-permit` | GV | Chỉ giảng viên hướng dẫn mới cho phép đăng ký bảo vệ.; Không có đăng ký bảo vệ đang chờ cho phép. |
+| POST | `/api/topics/{id}/bm09` | — | Cần được giảng viên hướng dẫn cho phép đăng ký bảo vệ trước khi nộp hồ sơ.; Vui lòng nộp tối thiểu Báo cáo toàn văn và Mã nguồn.; Thành công: Đã nộp bộ hồ sơ bảo vệ BM-09 (chờ Giáo vụ kiểm tra). |
+| POST | `/api/topics/{id}/bm09/verify` | GVU | Sinh viên chưa nộp hồ sơ bảo vệ.; Chỉ xác nhận hồ sơ khi đề tài đã xong báo cáo chuyên môn và chưa được xếp vào giai đoạn bảo vệ.; Thành công: Đã xác nhận hồ sơ đủ, chuyển phân công phản biện. |
+| POST | `/api/topics/{id}/gvpb` | TBM, BCN | Vui lòng chọn giảng viên phản biện.; Giảng viên hướng dẫn không được làm phản biện cho chính đề tài của nhóm mình. Hãy chọn giảng viên khác.; Tài khoản được chọn không phải giảng viên.; Chỉ phân công phản biện sau khi Giáo vụ xác nhận hồ sơ bảo vệ đã đủ.; Bạn chỉ đề xuất phản biện cho đề tài thuộc bộ môn của mình.; Thành công: Đã đề xuất giảng viên phản biện.; Thành công: Đã phê duyệt giảng viên phản biện. |
+| POST | `/api/topics/{id}/reviews` | GV | Vui lòng nhập nội dung nhận xét.; Phiếu phản biện BM-08 phải có tối thiểu 02 câu hỏi phản biện.; Chỉ giảng viên hướng dẫn mới ghi được phiếu BM-07.; Chỉ giảng viên phản biện được phân công mới ghi được phiếu BM-08.; Đề tài chưa hoàn thành BC2 nên chưa thể ghi phiếu nhận xét.; Đề tài đã bảo vệ, không thể sửa phiếu nhận xét.; Hồ sơ bảo vệ chưa được Giáo vụ xác nhận nên chưa thể ghi phiếu nhận xét.; Đề tài đã được xếp vào hội đồng bảo vệ, không đổi kết luận được nữa.; Phiếu BM-07 phải có điểm A11 và A22 của tất cả sinh viên (thang 0–10).; Vui lòng nhập điểm phản biện cho tất cả sinh viên (thang 0–10). |
+
+### Hội đồng
+
+| Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
+|---|---|---|---|
+| POST | `/api/councils` | GVU | Vui lòng chọn ngày giờ họp.; Danh sách đề tài không hợp lệ.; Vui lòng nhập tên hội đồng và chọn ít nhất 1 đề tài.; Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.; Loại hội đồng không hợp lệ.; Một giảng viên không thể giữ hai vị trí trong cùng hội đồng.; Thành viên hội đồng phải là giảng viên.; Vị trí trong hội đồng không hợp lệ.; Hội đồng cần đúng 01 Chủ tịch và 01 Thư ký.; chưa ở giai đoạn phù hợp để xếp vào hội đồng này.; có giảng viên hướng dẫn trong hội đồng. Hãy bỏ giảng viên đó khỏi hội đồng hoặc bỏ đề tài ra.; đã thuộc một hội đồng khác. |
+| POST | `/api/councils/{id}/decide` | BCN | Hội đồng này không ở trạng thái chờ phê duyệt. |
+| POST | `/api/councils/{id}/room` | GVU, TBM | Lịch báo cáo chuyên môn (BC2) do Trưởng bộ môn phụ trách xếp.; Chỉ Giáo vụ xếp lịch cho hội đồng này.; Hội đồng chưa được Ban Chủ nhiệm phê duyệt nên chưa xếp phòng được.; đã được sử dụng trong ca họp này.; Thành công: Đã xếp phòng và công bố lịch hội đồng. |
+| POST | `/api/councils/{id}/topics/{topic}/scores` | GV | Không tìm thấy hội đồng bảo vệ.; Hội đồng chưa công bố lịch hoặc biên bản đã được đối chiếu nên không nhập/sửa điểm được.; Chỉ Thư ký hội đồng mới được nhập điểm và lập biên bản.; Đề tài này không thuộc hội đồng đang chọn.; Vui lòng nhập đủ điểm của từng thành viên hội đồng cho mọi sinh viên có mặt (thang 0–10).; Thành công: Đã lưu phiếu chấm hội đồng, biên bản và cập nhật điểm A22. |
+| POST | `/api/councils/{id}/topics/{topic}/verify-hardcopy` | GVU | Thư ký hội đồng chưa lập biên bản cho đề tài này.; Thành công: Đã đối chiếu biên bản bản cứng. |
+| POST | `/api/councils/{id}/topics/{topic}/postpone` | BCN | Vui lòng ghi rõ lý do hoãn bảo vệ.; Đề tài không thuộc hội đồng này.; Hội đồng đã nhập điểm/biên bản cho đề tài này, không thể hoãn.; Thành công: Đã rút đề tài khỏi hội đồng. Đề tài quay lại danh sách chờ xếp hội đồng. |
+
+### Điểm
+
+| Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
+|---|---|---|---|
+| POST | `/api/topics/{id}/bm11` | — | Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.; Thành công: Đã nộp bản chỉnh sửa sau bảo vệ BM-11. |
+| POST | `/api/bm11/{id}/sign` | GV, GVU | Không tìm thấy hồ sơ BM-11.; Chỉ giảng viên hướng dẫn của đề tài mới được ký xác nhận này.; Chỉ Thư ký của hội đồng chấm đề tài này mới được ký xác nhận.; Không đúng vai trò xác nhận.; Thành công: Đã ghi nhận xác nhận BM-11. |
+| POST | `/api/topics/{id}/lock-grades` | GVU | Chưa thể khóa sổ: cần đủ 3 xác nhận — giảng viên hướng dẫn, Thư ký hội đồng và Giáo vụ đã nhận 2 quyển lưu chiểu.; Đề tài chưa ở trạng thái chờ khóa sổ hoặc đã được khóa sổ.; Chưa thể khóa sổ: còn sinh viên thiếu điểm thành phần (A11, A12, A13, A14 hoặc A22).; Thành công: Đã khóa sổ học phần và lưu chiểu đề tài. |
+
+### Tra cứu
+
+| Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
+|---|---|---|---|
+| GET | `/api/state` | — | — |
+| GET | `/api/cohorts` | ADMIN, BCN, GVU, TBM | — |
+| POST | `/api/upload` | — | Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx hoặc .zip.; Kích thước tệp vượt quá giới hạn cho phép.; Nội dung tệp không khớp với định dạng; . Vui lòng kiểm tra lại tệp. |
+| GET | `/api/files/{name}` | — | Bạn không có quyền tải tệp này.; Không tìm thấy tệp trên máy chủ. |
+
+Kiểm thử bằng Postman: xem [HUONG_DAN_TEST_POSTMAN.md](../postman/HUONG_DAN_TEST_POSTMAN.md).
