@@ -27,6 +27,10 @@ public class HoiDongController {
     @PostMapping("/{id}/room")
     public Res room(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.assignRoom(id, new Body(in)); }
 
+    @Operation(summary = "Công bố lịch hội đồng")
+    @PostMapping("/{id}/publish")
+    public Res publish(@PathVariable long id) { return s.publish(id); }
+
     @Operation(summary = "Nhập phiếu chấm hội đồng")
     @PostMapping("/{id}/topics/{topic}/scores")
     public Res scores(@PathVariable long id, @PathVariable long topic, @RequestBody Map<String, Object> in) {

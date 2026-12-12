@@ -32,7 +32,8 @@ Kiểm thử có hệ thống: ⬜.
 Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài liệu tham chiếu khi cần đối chiếu.
 
 ## Quy tắc nghiệp vụ đã chốt (đừng thêm bớt)
-- Giáo vụ Khoa lập danh sách hội đồng, Ban Chủ nhiệm Khoa duyệt; không có hội đồng ở tuần 1.
+- Trưởng bộ môn phân công GVHD, GVPB và lập danh sách hội đồng; Ban Chủ nhiệm Khoa duyệt; Giáo vụ Khoa xếp phòng và công bố lịch cho mọi đợt. Không có hội đồng ở tuần 1.
+- Mỗi giảng viên hướng dẫn 2–3 nhóm trong một đợt và không quá 10 nhóm trong một năm học.
 - BC1 và BC2 chỉ cho điểm A13, A14, không có đạt hay không đạt.
 - Không có lần bảo vệ thứ hai.
 - Mọi bước phải có biểu mẫu tương ứng (BM-01 đến BM-11).

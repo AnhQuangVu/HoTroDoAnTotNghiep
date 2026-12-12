@@ -53,8 +53,8 @@ export const ROW_ACTIONS = {
     && (supervises(s, t) || t.ma_gvpb === s.currentUserId)),
 
   'Phê duyệt hội đồng': byId('council', 'ma_hd', 'Phê duyệt', (h) => h.trang_thai === 'CHO_PHE_DUYET'),
-  'Xếp phòng và công bố lịch': byId('council', 'ma_hd', 'Xếp phòng', (h, s) => ['DA_DUYET_CHO_PHONG', 'DA_CONG_BO'].includes(h.trang_thai)
-    && (h.loai_hd === 'BC2') === (s.activeRole === 'TBM')),
+  'Xếp phòng': byId('council', 'ma_hd', 'Xếp phòng', (h) => ['CHO_XEP_PHONG', 'CHO_PHE_DUYET', 'DA_DUYET_CHO_CONG_BO', 'DA_CONG_BO'].includes(h.trang_thai)),
+  'Công bố lịch hội đồng': byId('council', 'ma_hd', 'Công bố', (h) => h.trang_thai === 'DA_DUYET_CHO_CONG_BO'),
   'Thư ký nhập điểm và biên bản': slot('Nhập điểm', (p, s) => {
     const h = council(s, p.ma_hd)
     return h?.loai_hd === 'BAO_VE' && ['DA_CONG_BO', 'DA_NHAP_BIEN_BAN'].includes(h.trang_thai) && secretaryOf(s, p.ma_de_tai)

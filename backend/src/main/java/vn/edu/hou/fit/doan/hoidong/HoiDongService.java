@@ -47,7 +47,7 @@ public class HoiDongService {
     }
 
     public Res create(Body in) {
-        me.require("GVU");
+        me.require("TBM");
         String name = in.str("ten_hd");
         String kind = in.strOr("loai_hd", "BAO_VE");
         LocalDateTime time;
@@ -79,26 +79,32 @@ public class HoiDongService {
         if (chairs != 1 || secretaries != 1) throw ApiException.sai("Hội đồng cần đúng 01 Chủ tịch và 01 Thư ký.");
 
         // Đề tài đúng giai đoạn, chưa thuộc hội đồng cùng loại; GVHD không chấm nhóm của mình.
+        String dept = users.findById(me.id()).orElseThrow().maBoMon;
+        String boMon = dept != null ? dept : in.strOr("ma_bo_mon", "CNPM");
         int needRank = Map.of("BC1", 2, "BC2", 3, "BAO_VE", 5).get(kind);
         for (Long id : topicIds) {
             var t = rules.topic(id);
             String title = "Đề tài \"" + t.dt().tenDeTai + "\"";
+            if (!boMon.equals(t.nhom().maBoMon)) throw ApiException.cam(title + " không thuộc bộ môn của bạn.");
             if (TopicRules.rank(t.dt()) != needRank) throw ApiException.xungDot(title + " chưa ở giai đoạn phù hợp để xếp vào hội đồng này.");
             if (lecturers.contains(t.nhom().maGvhd)) {
                 throw ApiException.xungDot(title + " có giảng viên hướng dẫn trong hội đồng. Hãy bỏ giảng viên đó khỏi hội đồng hoặc bỏ đề tài ra.");
             }
-            if (slots.findByMaDeTai(id).stream().anyMatch(p -> council(p.maHd).loaiHd.equals(kind))) {
+            // Dự thảo bị yêu cầu sửa được lập lại: bỏ đề tài khỏi dự thảo cũ.
+            slots.findByMaDeTai(id).stream().filter(p -> council(p.maHd).trangThai.equals("YEU_CAU_SUA")).forEach(slots::delete);
+            if (slots.findByMaDeTai(id).stream().map(p -> council(p.maHd))
+                    .anyMatch(x -> x.loaiHd.equals(kind) && !x.trangThai.equals("YEU_CAU_SUA"))) {
                 throw ApiException.xungDot(title + " đã thuộc một hội đồng khác.");
             }
         }
 
         HoiDong h = new HoiDong();
         h.maDot = rules.currentCohort().maDot;
-        h.maBoMon = in.strOr("ma_bo_mon", "CNPM");
+        h.maBoMon = boMon;
         h.tenHd = name;
         h.loaiHd = kind;
         h.caHop = time;
-        h.trangThai = "CHO_PHE_DUYET";
+        h.trangThai = "CHO_XEP_PHONG";
         councils.saveAndFlush(h);
         for (var m : list) {
             ThanhVienHoiDong s = new ThanhVienHoiDong();
@@ -117,7 +123,7 @@ public class HoiDongService {
             slots.save(p);
         }
         audit.log("LAP_HOI_DONG_UC10A", "hoi_dong", h.maHd, null, Map.of("ten_hd", name, "members", list.size()));
-        return Res.ok(Map.of("ma_hd", h.maHd), "Đã lập danh sách hội đồng, chờ Ban Chủ nhiệm Khoa phê duyệt.");
+        return Res.ok(Map.of("ma_hd", h.maHd), "Đã lập danh sách hội đồng, chờ Giáo vụ Khoa xếp phòng.");
     }
 
     public Res decide(long id, Body in) {
@@ -125,33 +131,36 @@ public class HoiDongService {
         boolean ok = in.requireBool("approve", "Thiếu quyết định phê duyệt hoặc yêu cầu sửa.");
         HoiDong h = council(id);
         if (!h.trangThai.equals("CHO_PHE_DUYET")) throw ApiException.xungDot("Hội đồng này không ở trạng thái chờ phê duyệt.");
-        h.trangThai = ok ? "DA_DUYET_CHO_PHONG" : "YEU_CAU_SUA";
+        h.trangThai = ok ? "DA_DUYET_CHO_CONG_BO" : "YEU_CAU_SUA";
         audit.log(ok ? "PHE_DUYET_HOI_DONG_UC11" : "YEU_CAU_SUA_HOI_DONG", "hoi_dong", id, null, Map.of("trang_thai", h.trangThai));
-        return Res.ok(ok ? "Đã phê duyệt hội đồng (chờ Giáo vụ xếp phòng)." : "Đã yêu cầu chỉnh sửa hội đồng.");
+        return Res.ok(ok ? "Đã phê duyệt hội đồng và lịch, chờ Giáo vụ công bố." : "Đã yêu cầu chỉnh sửa hội đồng.");
     }
 
     public Res assignRoom(long id, Body in) {
-        me.require("GVU", "TBM");
+        me.require("GVU"); // Giáo vụ Khoa xếp lịch cho mọi đợt, kể cả BC2
         String room = in.str("phong_hoc");
         if (room.isEmpty()) throw ApiException.sai("Vui lòng nhập phòng học.");
         HoiDong h = council(id);
-        if (h.loaiHd.equals("BC2")) {
-            if (!me.is("TBM") || !h.maBoMon.equals(users.findById(me.id()).orElseThrow().maBoMon)) {
-                throw ApiException.cam("Lịch báo cáo chuyên môn (BC2) do Trưởng bộ môn phụ trách xếp.");
-            }
-        } else if (!me.is("GVU")) {
-            throw ApiException.cam("Chỉ Giáo vụ xếp lịch cho hội đồng này.");
-        }
-        if (!List.of("DA_DUYET_CHO_PHONG", "DA_CONG_BO").contains(h.trangThai)) {
-            throw ApiException.xungDot("Hội đồng chưa được Ban Chủ nhiệm phê duyệt nên chưa xếp phòng được.");
+        if (h.trangThai.equals("YEU_CAU_SUA") || h.trangThai.equals("DA_NHAP_BIEN_BAN") || h.trangThai.equals("DA_DOI_CHIEU_BAN_CUNG")) {
+            throw ApiException.xungDot("Hội đồng đang ở trạng thái không xếp phòng được.");
         }
         if (councils.findByCaHopAndPhongHoc(h.caHop, room).stream().anyMatch(x -> x.maHd != id)) {
             throw ApiException.xungDot("Phòng " + room + " đã được sử dụng trong ca họp này.");
         }
-        audit.log("XEP_PHONG_CONG_BO_UC12", "hoi_dong", id, Collections.singletonMap("phong_hoc", h.phongHoc), Map.of("phong_hoc", room));
+        audit.log("XEP_PHONG_UC12", "hoi_dong", id, Collections.singletonMap("phong_hoc", h.phongHoc), Map.of("phong_hoc", room));
         h.phongHoc = room;
+        if (h.trangThai.equals("CHO_XEP_PHONG")) h.trangThai = "CHO_PHE_DUYET";
+        return Res.ok(h.trangThai.equals("CHO_PHE_DUYET") ? "Đã xếp phòng, chờ Ban Chủ nhiệm Khoa phê duyệt." : "Đã cập nhật phòng.");
+    }
+
+    /** Giáo vụ công bố danh sách và lịch sau khi Ban Chủ nhiệm Khoa duyệt. */
+    public Res publish(long id) {
+        me.require("GVU");
+        HoiDong h = council(id);
+        if (!h.trangThai.equals("DA_DUYET_CHO_CONG_BO")) throw ApiException.xungDot("Chỉ công bố được hội đồng đã được phê duyệt và chưa công bố.");
         h.trangThai = "DA_CONG_BO";
-        return Res.ok("Đã xếp phòng và công bố lịch hội đồng.");
+        audit.log("CONG_BO_LICH_HOI_DONG", "hoi_dong", id, null, Map.of("trang_thai", h.trangThai));
+        return Res.ok("Đã công bố lịch hội đồng.");
     }
 
     /** Thư ký nhập điểm từng thành viên: {scores:{ma_sv:{ma_gv:điểm}}, vang_bao_ve:{ma_sv:true}}. */

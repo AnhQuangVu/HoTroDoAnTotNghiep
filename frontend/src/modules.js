@@ -8,6 +8,11 @@ const topic = (s, id) => s.de_tai?.find((t) => String(t.ma_de_tai) === String(id
 const topicName = (s, id) => topic(s, id)?.ten_de_tai || id
 const students = (s, id) => s.nhom_sv?.find((g) => g.ma_nhom === topic(s, id)?.ma_nhom)?.thanh_vien.map((m) => m.ma_sv) || []
 
+// Trưởng bộ môn chỉ lập hội đồng cho đề tài của bộ môn mình.
+const inMyDepartment = (s, t) => {
+  const dept = s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)?.ma_bo_mon
+  return !dept || s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)?.ma_bo_mon === dept
+}
 const label = (u) => [u.ma_nd, `${u.ho_ten} (${u.ma_nd})`]
 const users = (s) => (s.nguoi_dung || []).map(label)
 const withRole = (role) => (s) => (s.nguoi_dung || []).filter((u) => u.roles.includes(role)).map(label)
@@ -117,9 +122,10 @@ export const MODULES = [
       { title: 'Biên bản', rows: (s) => s.bien_ban_hoi_dong, cols: [['Hội đồng', 'ma_hd'], ['Đề tài', 'ma_de_tai'], ['Yêu cầu chỉnh sửa', 'yeu_cau_chinh_sua'], ['Đã đối chiếu', 'giao_vu_doi_chieu_ban_cung']] },
     ],
     actions: [
-      { title: 'Lập hội đồng', roles: ['GVU'], path: () => '/councils', fields: [F('ten_hd', 'Tên hội đồng'), Sel('loai_hd', 'Loại', fixed([['BAO_VE', 'Bảo vệ'], ['BC1', 'BC1'], ['BC2', 'BC2']])), F('ca_hop', 'Ngày giờ họp', { type: 'datetime-local' }), Sel('ma_bo_mon', 'Bộ môn', departments), Opt('de_tai_ids', 'Đề tài đủ điều kiện (chọn loại hội đồng trước)', { type: 'multi', options: (s, v) => (s.de_tai || []).filter((t) => rank(t) === { BC1: 2, BC2: 3, BAO_VE: 5 }[v.loai_hd]).map((t) => [String(t.ma_de_tai), t.ten_de_tai]) }), Sel('chu_tich', 'Chủ tịch', lecturers), Sel('thu_ky', 'Thư ký', lecturers), Sel('uy_vien', 'Ủy viên 1', lecturers), Opt('uv2', 'Ủy viên 2', { type: 'select', options: lecturers }), Opt('uv3', 'Ủy viên 3', { type: 'select', options: lecturers })], body: (v) => ({ ten_hd: v.ten_hd, loai_hd: v.loai_hd, ca_hop: v.ca_hop, ma_bo_mon: v.ma_bo_mon, de_tai_ids: v.de_tai_ids, thanh_vien: [['CHU_TICH', v.chu_tich], ['THU_KY', v.thu_ky], ['UY_VIEN', v.uy_vien], ['UY_VIEN', v.uv2], ['UY_VIEN', v.uv3]].filter(([, gv]) => gv).map(([vai_tro_hd, ma_gv]) => ({ ma_gv, vai_tro_hd })) }) },
+      { title: 'Lập hội đồng', roles: ['TBM'], path: () => '/councils', fields: [F('ten_hd', 'Tên hội đồng'), Sel('loai_hd', 'Loại', fixed([['BAO_VE', 'Bảo vệ'], ['BC1', 'BC1'], ['BC2', 'BC2']])), F('ca_hop', 'Ngày giờ họp', { type: 'datetime-local' }), Opt('de_tai_ids', 'Đề tài đủ điều kiện (chọn loại hội đồng trước)', { type: 'multi', options: (s, v) => (s.de_tai || []).filter((t) => rank(t) === { BC1: 2, BC2: 3, BAO_VE: 5 }[v.loai_hd] && inMyDepartment(s, t)).map((t) => [String(t.ma_de_tai), t.ten_de_tai]) }), Sel('chu_tich', 'Chủ tịch', lecturers), Sel('thu_ky', 'Thư ký', lecturers), Sel('uy_vien', 'Ủy viên 1', lecturers), Opt('uv2', 'Ủy viên 2', { type: 'select', options: lecturers }), Opt('uv3', 'Ủy viên 3', { type: 'select', options: lecturers })], body: (v) => ({ ten_hd: v.ten_hd, loai_hd: v.loai_hd, ca_hop: v.ca_hop, de_tai_ids: v.de_tai_ids, thanh_vien: [['CHU_TICH', v.chu_tich], ['THU_KY', v.thu_ky], ['UY_VIEN', v.uy_vien], ['UY_VIEN', v.uv2], ['UY_VIEN', v.uv3]].filter(([, gv]) => gv).map(([vai_tro_hd, ma_gv]) => ({ ma_gv, vai_tro_hd })) }) },
       { title: 'Phê duyệt hội đồng', roles: ['BCN'], path: (v) => `/councils/${v.id}/decide`, fields: [Sel('id', 'Hội đồng', councils), approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa' })], body: without('id') },
-      { title: 'Xếp phòng và công bố lịch', roles: ['GVU', 'TBM'], path: (v) => `/councils/${v.id}/room`, fields: [Sel('id', 'Hội đồng', councils), F('phong_hoc', 'Phòng học')], body: without('id') },
+      { title: 'Công bố lịch hội đồng', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
+      { title: 'Xếp phòng', roles: ['GVU'], path: (v) => `/councils/${v.id}/room`, fields: [Sel('id', 'Hội đồng', councils), F('phong_hoc', 'Phòng học')], body: without('id') },
       {
         title: 'Thư ký nhập điểm và biên bản',
         roles: ['GV'],
