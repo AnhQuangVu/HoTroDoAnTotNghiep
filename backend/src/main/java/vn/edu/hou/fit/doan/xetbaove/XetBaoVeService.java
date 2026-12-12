@@ -35,65 +35,150 @@ public class XetBaoVeService {
 
     private boolean verified(long topic) { return dossiers.findByMaDeTai(topic).map(h -> h.duDieuKienHoSo).orElse(false); }
 
+    private boolean inDefenseCouncil(long topic) {
+        return slots.findByMaDeTai(topic).stream()
+                .anyMatch(p -> councils.findById(p.maHd).map(h -> h.loaiHd.equals("BAO_VE")).orElse(false));
+    }
 
+    /** Đủ hồ sơ, GVHD đồng ý (BM-07) và GVPB đề nghị được bảo vệ (BM-08) thì vào danh sách lập hội đồng. */
+    private void promote(long topic) {
+        DeTai dt = rules.topic(topic).dt();
+        int rank = TopicRules.rank(dt);
+        if (rank < 4 || rank > 5) return;
+        long agreed = reviews.findByMaDeTai(topic).stream().filter(n -> n.ketLuanChoBaoVe).count();
+        dt.trangThaiDeTai = agreed == 2 && verified(topic) ? "DU_DK_BAO_VE" : "DA_CHAM_BC2";
+    }
 
     public Res register(long id) {
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Thành công: Đã gửi đăng ký bảo vệ, chờ giảng viên hướng dẫn cho phép.
-        throw new UnsupportedOperationException("TODO: register");
+        var t = rules.memberTopic(id, 4, 4, "Chỉ đăng ký bảo vệ sau khi đã hoàn thành báo cáo chuyên môn (BC2).");
+        t.dt().dkBaoVeQt10 = 1;
+        audit.log("NOP_PHIEU_TT_DK_BV_QT10", "de_tai", id, null, Map.of("dk_bao_ve_qt10", 1));
+        return Res.ok("Đã gửi đăng ký bảo vệ, chờ giảng viên hướng dẫn cho phép.");
     }
 
     public Res permit(long id, Body in) {
-        // Vai trò được phép: GV
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Chỉ giảng viên hướng dẫn mới cho phép đăng ký bảo vệ.
-        //  - Không có đăng ký bảo vệ đang chờ cho phép.
-        throw new UnsupportedOperationException("TODO: permit");
+        me.require("GV");
+        boolean ok = in.requireBool("approve", "Thiếu quyết định đồng ý hoặc không đồng ý.");
+        var t = rules.topic(id);
+        if (!me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn mới cho phép đăng ký bảo vệ.");
+        if (t.dt().dkBaoVeQt10 != 1) throw ApiException.xungDot("Không có đăng ký bảo vệ đang chờ cho phép.");
+        t.dt().dkBaoVeQt10 = ok ? 2 : 0;
+        audit.log("GVHD_CHO_DANG_KY_BV", "de_tai", id, null, Map.of("dk_bao_ve_qt10", t.dt().dkBaoVeQt10));
+        return Res.ok(ok ? "Đã cho phép đăng ký bảo vệ." : "Đã từ chối đăng ký bảo vệ.");
     }
 
     public Res submitBm09(long id, Body in) {
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Cần được giảng viên hướng dẫn cho phép đăng ký bảo vệ trước khi nộp hồ sơ.
-        //  - Vui lòng nộp tối thiểu Báo cáo toàn văn và Mã nguồn.
-        //  - Thành công: Đã nộp bộ hồ sơ bảo vệ BM-09 (chờ Giáo vụ kiểm tra).
-        throw new UnsupportedOperationException("TODO: submitBm09");
+        var t = rules.memberTopic(id, 4, 4, "Chưa thể nộp hồ sơ bảo vệ ở giai đoạn hiện tại.");
+        if (t.dt().dkBaoVeQt10 != 2) throw ApiException.xungDot("Cần được giảng viên hướng dẫn cho phép đăng ký bảo vệ trước khi nộp hồ sơ.");
+        if (in.str("bao_cao_url").isEmpty() || in.str("source_code_url").isEmpty()) {
+            throw ApiException.sai("Vui lòng nộp tối thiểu Báo cáo toàn văn và Mã nguồn.");
+        }
+        HoSoBaoVe h = dossiers.findByMaDeTai(id).orElseGet(HoSoBaoVe::new);
+        h.maDeTai = id;
+        h.bm02Url = in.str("bm02_url");
+        h.baoCaoUrl = in.str("bao_cao_url");
+        h.tomTatUrl = in.str("tom_tat_url");
+        h.slideUrl = in.str("slide_url");
+        h.sourceCodeUrl = in.str("source_code_url");
+        h.duDieuKienHoSo = false;
+        dossiers.save(h);
+        audit.log("NOP_BM09_QT13", "ho_so_bao_ve_bm09", id, null, Map.of("bao_cao", h.baoCaoUrl));
+        return Res.ok("Đã nộp bộ hồ sơ bảo vệ BM-09 (chờ Giáo vụ kiểm tra).");
     }
 
     public Res verifyBm09(long id) {
-        // Vai trò được phép: GVU
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Sinh viên chưa nộp hồ sơ bảo vệ.
-        //  - Chỉ xác nhận hồ sơ khi đề tài đã xong báo cáo chuyên môn và chưa được xếp vào giai đoạn bảo vệ.
-        //  - Thành công: Đã xác nhận hồ sơ đủ, chuyển phân công phản biện.
-        throw new UnsupportedOperationException("TODO: verifyBm09");
+        me.require("GVU");
+        var t = rules.topic(id);
+        HoSoBaoVe h = dossiers.findByMaDeTai(id).orElseThrow(() -> ApiException.xungDot("Sinh viên chưa nộp hồ sơ bảo vệ."));
+        if (TopicRules.rank(t.dt()) != 4) {
+            throw ApiException.xungDot("Chỉ xác nhận hồ sơ khi đề tài đã xong báo cáo chuyên môn và chưa được xếp vào giai đoạn bảo vệ.");
+        }
+        h.duDieuKienHoSo = true;
+        promote(id);
+        audit.log("XAC_NHAN_BM09_CHUYEN_QT07", "ho_so_bao_ve_bm09", id, null, Map.of("du_dieu_kien_ho_so", true));
+        return Res.ok("Đã xác nhận hồ sơ đủ, chuyển phân công phản biện.");
     }
 
     public Res assignGvpb(long id, Body in) {
-        // Vai trò được phép: TBM, BCN
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Vui lòng chọn giảng viên phản biện.
-        //  - Giảng viên hướng dẫn không được làm phản biện cho chính đề tài của nhóm mình. Hãy chọn giảng viên khác.
-        //  - Tài khoản được chọn không phải giảng viên.
-        //  - Chỉ phân công phản biện sau khi Giáo vụ xác nhận hồ sơ bảo vệ đã đủ.
-        //  - Bạn chỉ đề xuất phản biện cho đề tài thuộc bộ môn của mình.
-        //  - Thành công: Đã đề xuất giảng viên phản biện.
-        //  - Thành công: Đã phê duyệt giảng viên phản biện.
-        throw new UnsupportedOperationException("TODO: assignGvpb");
+        me.require("TBM", "BCN");
+        String gv = in.str("ma_gv");
+        if (gv.isEmpty()) throw ApiException.sai("Vui lòng chọn giảng viên phản biện.");
+        var t = rules.topic(id);
+        if (gv.equals(t.nhom().maGvhd)) {
+            throw ApiException.xungDot("Giảng viên hướng dẫn không được làm phản biện cho chính đề tài của nhóm mình. Hãy chọn giảng viên khác.");
+        }
+        if (!rules.hasRole(gv, "GV")) throw ApiException.sai("Tài khoản được chọn không phải giảng viên.");
+        if (!verified(id) || TopicRules.rank(t.dt()) < 4) {
+            throw ApiException.xungDot("Chỉ phân công phản biện sau khi Giáo vụ xác nhận hồ sơ bảo vệ đã đủ.");
+        }
+        if (me.is("TBM")) {
+            String dept = users.findById(me.id()).orElseThrow().maBoMon;
+            if (dept != null && !dept.equals(t.nhom().maBoMon)) throw ApiException.cam("Bạn chỉ đề xuất phản biện cho đề tài thuộc bộ môn của mình.");
+            t.dt().maGvpbDeXuat = gv;
+            audit.log("TBM_DE_XUAT_GVPB", "de_tai", id, null, Map.of("ma_gvpb_de_xuat", gv));
+            return Res.ok("Đã đề xuất giảng viên phản biện.");
+        }
+        audit.log("BCN_PHE_DUYET_GVPB_UC09B", "de_tai", id, Collections.singletonMap("ma_gvpb", t.dt().maGvpb), Map.of("ma_gvpb", gv));
+        t.dt().maGvpb = gv;
+        return Res.ok("Đã phê duyệt giảng viên phản biện.");
     }
 
     public Res saveReview(long id, Body in) {
-        // Vai trò được phép: GV
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Vui lòng nhập nội dung nhận xét.
-        //  - Phiếu phản biện BM-08 phải có tối thiểu 02 câu hỏi phản biện.
-        //  - Chỉ giảng viên hướng dẫn mới ghi được phiếu BM-07.
-        //  - Chỉ giảng viên phản biện được phân công mới ghi được phiếu BM-08.
-        //  - Đề tài chưa hoàn thành BC2 nên chưa thể ghi phiếu nhận xét.
-        //  - Đề tài đã bảo vệ, không thể sửa phiếu nhận xét.
-        //  - Hồ sơ bảo vệ chưa được Giáo vụ xác nhận nên chưa thể ghi phiếu nhận xét.
-        //  - Đề tài đã được xếp vào hội đồng bảo vệ, không đổi kết luận được nữa.
-        //  - Phiếu BM-07 phải có điểm A11 và A22 của tất cả sinh viên (thang 0–10).
-        //  - Vui lòng nhập điểm phản biện cho tất cả sinh viên (thang 0–10).
-        throw new UnsupportedOperationException("TODO: saveReview");
+        me.require("GV");
+        String kind = in.strOr("loai_phieu", "BM07_GVHD");
+        String content = in.str("noi_dung_nhan_xet");
+        boolean agree = in.requireBool("ket_luan_cho_bao_ve", "Vui lòng chọn kết luận cho bảo vệ hay không.");
+        List<String> questions = in.list("cau_hoi_phan_bien").stream().map(Body::text).filter(s -> !s.isEmpty()).toList();
+        if (content.isEmpty()) throw ApiException.sai("Vui lòng nhập nội dung nhận xét.");
+        if (!kind.equals("BM07_GVHD") && !kind.equals("BM08_GVPB")) throw ApiException.sai("Loại phiếu không hợp lệ.");
+        boolean bm07 = kind.equals("BM07_GVHD");
+        if (!bm07 && agree && questions.size() < 2) throw ApiException.sai("Phiếu phản biện BM-08 phải có tối thiểu 02 câu hỏi phản biện.");
+
+        var t = rules.topic(id);
+        if (bm07 && !me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn mới ghi được phiếu BM-07.");
+        if (!bm07 && !me.id().equals(t.dt().maGvpb)) throw ApiException.cam("Chỉ giảng viên phản biện được phân công mới ghi được phiếu BM-08.");
+        if (TopicRules.rank(t.dt()) < 4) throw ApiException.xungDot("Đề tài chưa hoàn thành BC2 nên chưa thể ghi phiếu nhận xét.");
+        if (TopicRules.rank(t.dt()) >= 6) throw ApiException.xungDot("Đề tài đã bảo vệ, không thể sửa phiếu nhận xét.");
+        if (!verified(id)) throw ApiException.xungDot("Hồ sơ bảo vệ chưa được Giáo vụ xác nhận nên chưa thể ghi phiếu nhận xét.");
+        if (!agree && inDefenseCouncil(id)) throw ApiException.xungDot("Đề tài đã được xếp vào hội đồng bảo vệ, không đổi kết luận được nữa.");
+
+        List<String> team = rules.memberIds(t.dt().maNhom);
+        Map<String, Object> hd = in.map("diem_hd");   // BM-07: {ma_sv: {a11, a22}}
+        Map<String, Object> pb = in.map("diem_pb");   // BM-08: {ma_sv: điểm}
+        if (agree) {
+            for (String sv : team) {
+                if (bm07 && (!Body.isNumber(Body.asMap(hd.get(sv)).get("a11")) || !Body.isNumber(Body.asMap(hd.get(sv)).get("a22")))) {
+                    throw ApiException.sai("Phiếu BM-07 phải có điểm A11 và A22 của tất cả sinh viên (thang 0–10).");
+                }
+                if (!bm07 && !Body.isNumber(pb.get(sv))) throw ApiException.sai("Vui lòng nhập điểm phản biện cho tất cả sinh viên (thang 0–10).");
+            }
+        }
+        NhanXet n = reviews.findByMaDeTaiAndLoaiPhieu(id, kind).orElseGet(NhanXet::new);
+        n.maDeTai = id;
+        n.maGv = me.id();
+        n.loaiPhieu = kind;
+        n.noiDungNhanXet = content;
+        n.cauHoiPhanBien = questions;
+        n.ketLuanChoBaoVe = agree;
+        reviews.saveAndFlush(n);
+
+        for (String sv : team) {
+            if (bm07) {
+                Map<String, Object> s = Body.asMap(hd.get(sv));
+                if (!Body.isNumber(s.get("a11")) && !Body.isNumber(s.get("a22"))) continue;
+                DiemHocPhan d = rules.editableScore(id, sv);
+                if (Body.isNumber(s.get("a11"))) d.a11_5 = Body.score(s.get("a11"));
+                if (Body.isNumber(s.get("a22"))) d.a22Gvhd = Body.score(s.get("a22"));
+            } else if (Body.isNumber(pb.get(sv))) {
+                DiemPhanBien d = reviewScores.findByMaNxAndMaSv(n.maNx, sv).orElseGet(DiemPhanBien::new);
+                d.maNx = n.maNx;
+                d.maSv = sv;
+                d.diemPhanBien = Body.score(pb.get(sv));
+                reviewScores.save(d);
+            }
+        }
+        promote(id);
+        audit.log(bm07 ? "NOP_BM07_UC14A" : "NOP_BM08_UC14B", "nhan_xet_bm07_bm08", n.maNx, null, Map.of("ket_luan", agree));
+        return Res.ok(Map.of("ma_nx", n.maNx), "Đã lưu phiếu nhận xét.");
     }
 }

@@ -24,6 +24,10 @@ public class TraCuuController {
     @GetMapping("/state")
     public Res state() { return Res.data(state.state()); }
 
+    @Operation(summary = "Kho đề tài đã hoàn thành")
+    @GetMapping("/archive")
+    public Res archive() { return Res.data(state.archive()); }
+
     @Operation(summary = "Danh sách đợt đồ án")
     @GetMapping("/cohorts")
     public Res cohorts() { return Res.data(state.cohortList()); }

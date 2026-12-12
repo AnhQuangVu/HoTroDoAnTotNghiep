@@ -36,19 +36,49 @@ public class FileService {
     private static String owner(String id) { return id.replaceAll("[^A-Za-z0-9]", ""); }
 
     public Map<String, Object> save(MultipartFile file) {
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx hoặc .zip.
-        //  - Kích thước tệp vượt quá giới hạn cho phép.
-        //  - Nội dung tệp không khớp với định dạng 
-        //  - . Vui lòng kiểm tra lại tệp.
-        throw new UnsupportedOperationException("TODO: save");
+        String original = Optional.ofNullable(file.getOriginalFilename()).orElse("tailieu");
+        int dot = original.lastIndexOf('.');
+        String ext = dot < 0 ? "" : original.substring(dot + 1).toLowerCase();
+        if (!List.of("pdf", "docx", "doc", "zip").contains(ext)) {
+            throw ApiException.sai("Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx hoặc .zip.");
+        }
+        if (file.getSize() > (ext.equals("zip") ? 200L : 50L) * 1024 * 1024) throw ApiException.sai("Kích thước tệp vượt quá giới hạn cho phép.");
+        String base = original.substring(0, dot).replaceAll("[^a-zA-Z0-9_-]", "_");
+        base = base.length() > 50 ? base.substring(0, 50) : base;
+        String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + "_" + owner(me.id()) + "_"
+                + UUID.randomUUID().toString().substring(0, 8) + "_" + base + "." + ext;
+        try (InputStream in = file.getInputStream()) {
+            byte[] head = in.readNBytes(4);
+            boolean pdf = head.length == 4 && head[0] == '%' && head[1] == 'P' && head[2] == 'D' && head[3] == 'F';
+            boolean zip = head.length == 4 && head[0] == 'P' && head[1] == 'K';
+            boolean ole = head.length == 4 && head[0] == (byte) 0xD0 && head[1] == (byte) 0xCF;
+            // Kiểm tra chữ ký thật của tệp để chặn tệp giả đuôi.
+            boolean valid = switch (ext) { case "pdf" -> pdf; case "doc" -> ole || zip; default -> zip; };
+            if (!valid) throw ApiException.sai("Nội dung tệp không khớp với định dạng " + ext + ". Vui lòng kiểm tra lại tệp.");
+            Files.createDirectories(dir);
+            file.transferTo(dir.resolve(name));
+        } catch (IOException e) {
+            throw new IllegalStateException("Không lưu được tệp", e);
+        }
+        return Map.of("url", "/api/files/" + name, "originalName", original, "size", file.getSize());
     }
 
     /** Cán bộ, giảng viên được tải; sinh viên chỉ tải tệp do mình hoặc bạn cùng nhóm nộp. */
     public ResponseEntity<Resource> load(String name) {
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Bạn không có quyền tải tệp này.
-        //  - Không tìm thấy tệp trên máy chủ.
-        throw new UnsupportedOperationException("TODO: load");
+        if (!name.matches("[a-zA-Z0-9._-]+") || name.contains("..")) throw ApiException.sai("Tên tệp không hợp lệ.");
+        if (me.is("SV")) {
+            Set<String> allowed = new HashSet<>(Set.of(me.id()));
+            members.findByMaSv(me.id()).forEach(m -> members.findByMaNhom(m.maNhom).forEach(x -> allowed.add(x.maSv)));
+            String[] parts = name.split("_");
+            if (parts.length < 4 || allowed.stream().map(FileService::owner).noneMatch(parts[2]::equals)) {
+                throw ApiException.cam("Bạn không có quyền tải tệp này.");
+            }
+        }
+        Path path = dir.resolve(name);
+        if (!Files.isRegularFile(path)) throw ApiException.khongThay("Không tìm thấy tệp trên máy chủ.");
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString())
+                .body(new FileSystemResource(path));
     }
 }

@@ -64,55 +64,180 @@ public class QuanTriService {
 
 
 
+    private static String heDaoTao(String v) {
+        return v.equalsIgnoreCase("KLTN") || v.equalsIgnoreCase("CU_NHAN_KLTN") ? "CU_NHAN_KLTN" : "KY_SU_DATN";
+    }
+
+    private static boolean flag(Object v, boolean def) {
+        String s = Body.text(v).toLowerCase();
+        if (s.isEmpty()) return def;
+        return List.of("1", "x", "true", "có", "co", "đạt", "dat", "đủ", "du", "yes").contains(s);
+    }
+
+    private NguoiDung user(String id) {
+        return users.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy tài khoản."));
+    }
+
+    private void grant(String userId, Collection<String> roles) {
+        for (String r : roles) {
+            NguoiDungVaiTro x = new NguoiDungVaiTro();
+            x.maNd = userId;
+            x.maVaiTro = r;
+            x.nguoiCap = me.id();
+            userRoles.save(x);
+        }
+    }
+
+    private void insert(Body in, Set<String> roles, String password) {
+        NguoiDung u = new NguoiDung();
+        u.maNd = in.str("ma_nd");
+        u.hoTen = in.str("ho_ten");
+        u.email = in.str("email");
+        u.matKhauHash = passwords.encode(password);
+        u.phaiDoiMatKhau = true;
+        u.maBoMon = in.orNull("ma_bo_mon");
+        u.hocVi = in.orNull("hoc_vi");
+        if (roles.contains("SV")) {
+            u.heDaoTao = heDaoTao(in.str("he_dao_tao"));
+            u.lopHanhChinh = in.orNull("lop_hanh_chinh");
+            u.soTcTichLuy = in.str("so_tc_tich_luy").isEmpty() ? null : in.intOr("so_tc_tich_luy", 0);
+        }
+        u.hocPhiOk = flag(in.raw("hoc_phi_ok"), false);
+        u.kyLuatOk = flag(in.raw("ky_luat_ok"), true);
+        u.sucKhoeOk = flag(in.raw("suc_khoe_ok"), true);
+        users.saveAndFlush(u);
+        grant(u.maNd, roles);
+    }
+
     public Res createUser(Body in) {
-        // Vai trò được phép: ADMIN
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Mật khẩu phải có ít nhất 8 ký tự.
-        //  - Vui lòng nhập đầy đủ mã số, họ tên và email.
-        //  - Mã người dùng hoặc email đã tồn tại.
-        //  - Thành công: Đã tạo tài khoản mới.
-        throw new UnsupportedOperationException("TODO: createUser");
+        me.require("ADMIN");
+        Set<String> roles = new LinkedHashSet<>();
+        in.list("roles").forEach(r -> roles.add(Body.text(r)));
+        if (roles.isEmpty()) roles.add("SV");
+        if (!ROLES.containsAll(roles)) throw ApiException.sai("Có vai trò không hợp lệ.");
+        String password = in.str("password");
+        if (!password.isEmpty() && password.length() < 8) throw ApiException.sai("Mật khẩu phải có ít nhất 8 ký tự.");
+        if (in.str("ma_nd").isEmpty() || in.str("ho_ten").isEmpty() || in.str("email").isEmpty()) {
+            throw ApiException.sai("Vui lòng nhập đầy đủ mã số, họ tên và email.");
+        }
+        if (users.demTrung(in.str("ma_nd"), in.str("email")) > 0) throw ApiException.xungDot("Mã người dùng hoặc email đã tồn tại.");
+        insert(in, roles, password.isEmpty() ? "123456" : password);
+        audit.log("TAO_TAI_KHOAN", "nguoi_dung", in.str("ma_nd"), null, Map.of("roles", roles));
+        return Res.ok("Đã tạo tài khoản mới.");
     }
 
     /** Nhập hàng loạt (giao diện đọc tệp CSV rồi gửi dạng JSON). Bỏ qua dòng lỗi, báo từng dòng. */
     public Res importUsers(Body in) {
-        // Vai trò được phép: ADMIN
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - File không có dòng dữ liệu nào.
-        //  - Mỗi lần chỉ nhập tối đa 2000 dòng.
-        throw new UnsupportedOperationException("TODO: importUsers");
+        me.require("ADMIN");
+        List<?> rows = in.list("rows");
+        if (rows.isEmpty()) throw ApiException.sai("File không có dòng dữ liệu nào.");
+        if (rows.size() > 2000) throw ApiException.sai("Mỗi lần chỉ nhập tối đa 2000 dòng.");
+        Set<String> departmentIds = new HashSet<>();
+        departments.findAll().forEach(b -> departmentIds.add(b.maBoMon));
+        List<String> errors = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        int created = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            Body r = new Body(Body.asMap(rows.get(i)));
+            String line = "Dòng " + (i + 2) + ": ";
+            Set<String> roles = new LinkedHashSet<>();
+            for (String x : r.strOr("roles", "SV").split("[;,|]")) if (!x.isBlank()) roles.add(x.trim().toUpperCase());
+            if (r.str("ma_nd").isEmpty() || r.str("ho_ten").isEmpty() || !validEmail(r.str("email"))) {
+                errors.add(line + "thiếu mã, họ tên hoặc email không hợp lệ.");
+            } else if (roles.isEmpty() || !ROLES.containsAll(roles)) {
+                errors.add(line + "vai trò không hợp lệ (dùng SV, GV, TBM, BCN, GVU, ADMIN).");
+            } else if (!r.str("ma_bo_mon").isEmpty() && !departmentIds.contains(r.str("ma_bo_mon"))) {
+                errors.add(line + "mã bộ môn không tồn tại.");
+            } else if (users.demTrung(r.str("ma_nd"), r.str("email")) > 0 || !seen.add(r.str("email").toLowerCase())) {
+                errors.add(line + "mã hoặc email đã tồn tại.");
+            } else {
+                insert(r, roles, r.strOr("password", "123456"));
+                created++;
+            }
+        }
+        audit.log("NHAP_NGUOI_DUNG", "nguoi_dung", null, null, Map.of("tao_moi", created, "loi", errors.size()));
+        return Res.ok(Map.of("created", created, "errors", errors.stream().limit(50).toList(), "error_count", errors.size()),
+                "Đã nhập " + created + " tài khoản" + (errors.isEmpty() ? "." : ", " + errors.size() + " dòng lỗi."));
     }
 
     public Res updateRoles(String id, Body in) {
-        // Vai trò được phép: ADMIN
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Người dùng phải có ít nhất 1 vai trò.
-        //  - Không thể gỡ quyền quản trị của chính mình hoặc của quản trị viên cuối cùng.
-        //  - Thành công: Đã cập nhật quyền vai trò.
-        throw new UnsupportedOperationException("TODO: updateRoles");
+        me.require("ADMIN");
+        Set<String> roles = new LinkedHashSet<>();
+        in.list("roles").forEach(r -> roles.add(Body.text(r)));
+        if (roles.isEmpty()) throw ApiException.sai("Người dùng phải có ít nhất 1 vai trò.");
+        if (!ROLES.containsAll(roles)) throw ApiException.sai("Có vai trò không hợp lệ.");
+        user(id);
+        if (!roles.contains("ADMIN") && userRoles.existsByMaNdAndMaVaiTro(id, "ADMIN")
+                && (id.equals(me.id()) || userRoles.countByMaVaiTro("ADMIN") <= 1)) {
+            throw ApiException.xungDot("Không thể gỡ quyền quản trị của chính mình hoặc của quản trị viên cuối cùng.");
+        }
+        List<NguoiDungVaiTro> old = userRoles.findByMaNd(id);
+        List<String> oldRoles = old.stream().map(r -> r.maVaiTro).toList();
+        userRoles.deleteAll(old);
+        userRoles.flush();
+        grant(id, roles);
+        audit.log("CAP_VAI_TRO_RBAC", "nguoi_dung_vai_tro", id, Map.of("roles", oldRoles), Map.of("roles", roles));
+        return Res.ok("Đã cập nhật quyền vai trò.");
     }
 
     public Res toggleLock(String id) {
-        // Vai trò được phép: ADMIN
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Không thể tự khóa tài khoản của chính mình.
-        throw new UnsupportedOperationException("TODO: toggleLock");
+        me.require("ADMIN");
+        if (id.equals(me.id())) throw ApiException.sai("Không thể tự khóa tài khoản của chính mình.");
+        NguoiDung u = user(id);
+        u.trangThaiKhoa = !u.trangThaiKhoa;
+        if (u.trangThaiKhoa) sessions.findByMaNd(id).forEach(p -> p.daThuHoi = true);
+        audit.log(u.trangThaiKhoa ? "KHOA_TAI_KHOAN" : "MO_KHOA_TAI_KHOAN", "nguoi_dung", id, null, Map.of("trang_thai_khoa", u.trangThaiKhoa));
+        return Res.ok(Map.of("trang_thai_khoa", u.trangThaiKhoa), u.trangThaiKhoa ? "Đã khóa tài khoản và thu hồi phiên." : "Đã mở khóa tài khoản.");
     }
 
     public Res updateUser(String id, Body in) {
-        // Vai trò được phép: ADMIN
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Họ tên không được để trống.
-        //  - Không có thông tin nào để cập nhật.
-        //  - Thành công: Đã cập nhật hồ sơ.
-        throw new UnsupportedOperationException("TODO: updateUser");
+        me.require("ADMIN");
+        NguoiDung u = user(id);
+        Map<String, Object> changed = new LinkedHashMap<>();
+        if (in.has("ho_ten")) {
+            if (in.str("ho_ten").isEmpty()) throw ApiException.sai("Họ tên không được để trống.");
+            u.hoTen = in.str("ho_ten");
+            changed.put("ho_ten", u.hoTen);
+        }
+        if (in.has("email")) {
+            if (!validEmail(in.str("email"))) throw ApiException.sai("Email không hợp lệ.");
+            u.email = in.str("email");
+            changed.put("email", u.email);
+        }
+        if (in.has("ma_bo_mon")) { u.maBoMon = in.orNull("ma_bo_mon"); changed.put("ma_bo_mon", in.str("ma_bo_mon")); }
+        if (in.has("lop_hanh_chinh")) { u.lopHanhChinh = in.orNull("lop_hanh_chinh"); changed.put("lop_hanh_chinh", in.str("lop_hanh_chinh")); }
+        if (!in.str("he_dao_tao").isEmpty()) { u.heDaoTao = heDaoTao(in.str("he_dao_tao")); changed.put("he_dao_tao", u.heDaoTao); }
+        if (in.has("so_tc_tich_luy")) {
+            Integer n = in.str("so_tc_tich_luy").isEmpty() ? null : in.intOr("so_tc_tich_luy", 0);
+            if (n != null && (n < 0 || n > 300)) throw ApiException.sai("Số tín chỉ không hợp lệ.");
+            u.soTcTichLuy = n;
+            changed.put("so_tc_tich_luy", in.str("so_tc_tich_luy"));
+        }
+        if (in.has("hoc_phi_ok")) { u.hocPhiOk = flag(in.raw("hoc_phi_ok"), false); changed.put("hoc_phi_ok", u.hocPhiOk); }
+        if (in.has("ky_luat_ok")) { u.kyLuatOk = flag(in.raw("ky_luat_ok"), false); changed.put("ky_luat_ok", u.kyLuatOk); }
+        if (in.has("suc_khoe_ok")) { u.sucKhoeOk = flag(in.raw("suc_khoe_ok"), false); changed.put("suc_khoe_ok", u.sucKhoeOk); }
+        if (changed.isEmpty()) throw ApiException.sai("Không có thông tin nào để cập nhật.");
+        audit.log("CAP_NHAT_NGUOI_DUNG", "nguoi_dung", id, null, changed);
+        return Res.ok("Đã cập nhật hồ sơ.");
     }
 
     public Res resetPassword(String id, Body in) {
-        // Vai trò được phép: ADMIN
-        // Quy tắc kiểm tra và thông báo theo báo cáo:
-        //  - Mật khẩu phải có ít nhất 8 ký tự.
-        throw new UnsupportedOperationException("TODO: resetPassword");
+        me.require("ADMIN");
+        NguoiDung u = user(id);
+        String pw = in.str("new_password");
+        if (pw.isEmpty()) {
+            String chars = "abcdefghjkmnpqrstuvwxyz23456789";
+            SecureRandom random = new SecureRandom();
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 8; i++) b.append(chars.charAt(random.nextInt(chars.length())));
+            pw = b.toString();
+        } else if (pw.length() < 8) {
+            throw ApiException.sai("Mật khẩu phải có ít nhất 8 ký tự.");
+        }
+        u.matKhauHash = passwords.encode(pw);
+        u.phaiDoiMatKhau = true;
+        audit.log("DAT_LAI_MAT_KHAU", "nguoi_dung", id, null, null);
+        return Res.ok(Map.of("password", pw), "Đã đặt lại mật khẩu.");
     }
 
 
