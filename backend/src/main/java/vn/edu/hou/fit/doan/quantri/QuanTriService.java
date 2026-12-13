@@ -294,6 +294,24 @@ public class QuanTriService {
     }
 
     /** Tạo đợt mới. Đợt có ngày bắt đầu muộn nhất là đợt hiện tại. */
+    /** Mốc để trống được gợi ý theo lịch 15 tuần tính từ ngày bắt đầu (như đợt mẫu), không vượt quá ngày kết thúc; Giáo vụ sửa được. */
+    private static void suggestDeadlines(DotDoAn d) {
+        if (d.hanNopDonBm01 == null) d.hanNopDonBm01 = suggest(d, 7);
+        if (d.hanDangKyNhom == null) d.hanDangKyNhom = suggest(d, 14);
+        if (d.hanNopDeCuong == null) d.hanNopDeCuong = suggest(d, 28);
+        if (d.hanNopBc1 == null) d.hanNopBc1 = suggest(d, 49);
+        if (d.hanDoiDeTai == null) d.hanDoiDeTai = suggest(d, 56);
+        if (d.hanNopBc2 == null) d.hanNopBc2 = suggest(d, 70);
+        if (d.hanNopHoSoBv == null) d.hanNopHoSoBv = suggest(d, 98);
+        if (d.hanBaoVe == null) d.hanBaoVe = suggest(d, 105);
+        if (d.hanChinhSuaBm11 == null) d.hanChinhSuaBm11 = suggest(d, 119);
+    }
+
+    private static LocalDate suggest(DotDoAn d, int days) {
+        LocalDate x = d.ngayBatDau.plusDays(days);
+        return x.isAfter(d.ngayKetThuc) ? d.ngayKetThuc : x;
+    }
+
     public Res createCohort(Body in) {
         me.require("GVU"); // mở đợt: Giáo vụ Khoa (FR-02.3)
         String year = in.str("nam_hoc");
@@ -314,6 +332,7 @@ public class QuanTriService {
         MOC_HAN.forEach((key, set) -> {
             if (!in.str(key).isEmpty()) set.accept(dot, date(in.str(key), "Mốc hạn không hợp lệ."));
         });
+        suggestDeadlines(dot);
         int n = 1;
         do dot.maDot = "DOT-" + year.substring(0, 4) + "-" + n++;
         while (cohorts.existsById(dot.maDot));
