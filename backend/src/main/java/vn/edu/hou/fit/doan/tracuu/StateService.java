@@ -13,6 +13,8 @@ import vn.edu.hou.fit.doan.domain.*;
 @Service
 @Transactional(readOnly = true)
 public class StateService {
+    private static final Set<String> DA_CONG_BO = Set.of("DA_CONG_BO", "DA_NHAP_BIEN_BAN", "DA_DOI_CHIEU_BAN_CUNG");
+
     private static final List<String> QUAN_LY = List.of("ADMIN", "BCN", "GVU", "TBM");
 
     private final ObjectMapper json;
@@ -133,6 +135,13 @@ public class StateService {
         if (manager) hoiDong.forEach(h -> hdIds.add(h.maHd));
         myPhanBo.forEach(p -> hdIds.add(p.maHd));
         hoiDong = keep(hoiDong, h -> h.maHd, hdIds);
+        // Sinh viên chỉ thấy hội đồng và lịch sau khi Giáo vụ Khoa công bố.
+        if (role.equals("SV")) {
+            hoiDong = hoiDong.stream().filter(h -> DA_CONG_BO.contains(h.trangThai)).toList();
+            Set<Long> published = new HashSet<>();
+            hoiDong.forEach(h -> published.add(h.maHd));
+            myPhanBo = keep(myPhanBo, p -> p.maHd, published);
+        }
 
         Map<String, List<String>> roles = roleMap();
         List<Map<String, Object>> people = new ArrayList<>();
@@ -143,7 +152,8 @@ public class StateService {
             m.put("roles", roles.getOrDefault(u.maNd, List.of()));
             // Tối thiểu hóa dữ liệu: chỉ cán bộ quản lý hoặc chính chủ thấy hồ sơ điều kiện, thông tin riêng.
             if (!manager && !u.maNd.equals(uid)) {
-                List.of("hoc_phi_ok", "ky_luat_ok", "suc_khoe_ok", "consent_nd13", "trang_thai_khoa", "so_tc_tich_luy", "email")
+                List.of("hoc_phi_ok", "ky_luat_ok", "suc_khoe_ok", "consent_nd13", "trang_thai_khoa", "so_tc_tich_luy", "email",
+                        "dk_ma_dot", "dk_loai_hoc_phan", "dk_trang_thai", "dk_ghi_chu")
                         .forEach(m::remove);
             }
             people.add(m);
@@ -156,6 +166,7 @@ public class StateService {
         List<Map<String, Object>> groupRows = new ArrayList<>();
         for (NhomSv g : nhom) {
             Map<String, Object> m = asMap(g);
+            if (!manager) m.remove("ma_gvhd_de_xuat");
             m.put("thanh_vien", tvMap.getOrDefault(g.maNhom, List.of()));
             m.put("nguyen_vong", nvMap.getOrDefault(g.maNhom, List.of()));
             groupRows.add(m);

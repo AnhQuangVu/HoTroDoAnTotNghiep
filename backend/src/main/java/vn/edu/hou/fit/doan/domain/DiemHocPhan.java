@@ -36,6 +36,10 @@ public class DiemHocPhan {
     public Boolean vangBaoVe = false;
     @Column(name = "diem_tong_ket") @JsonProperty("diem_tong_ket")
     public BigDecimal diemTongKet;
+    @Column(name = "bcn_ky_duyet") @JsonProperty("bcn_ky_duyet")
+    public Boolean bcnKyDuyet = false;
+    @Column(name = "ket_qua_bao_ve") @JsonProperty("ket_qua_bao_ve")
+    public String ketQuaBaoVe;
     @Column(name = "da_khoa_so_hoc_phan") @JsonProperty("da_khoa_so_hoc_phan")
     public Boolean daKhoaSoHocPhan = false;
 

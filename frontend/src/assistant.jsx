@@ -3,6 +3,7 @@
 //   { bo_cuc: [{ muc, dat, ghi_chu }], tom_tat: "…", cau_hoi: ["…"], da_an: số thông tin cá nhân đã ẩn }
 import { useRef, useState } from 'react'
 import { api } from './api.js'
+import { FileLink } from './files.jsx'
 
 // Chỉ để xem bố cục màn hình khi máy chủ chưa có. Luôn hiện kèm cảnh báo "dữ liệu minh họa".
 const SAMPLE = {
@@ -68,7 +69,7 @@ export default function Assistant({ topic, reportUrl, notify }) {
         <div className="assistant">
           <h3>Trợ lý phản biện</h3>
           <p><b>{topic.ten_de_tai}</b></p>
-          <p>Báo cáo: {!reportUrl ? 'chưa nộp' : /^(https?:\/\/|\/)/i.test(reportUrl) ? <a href={reportUrl} target="_blank" rel="noreferrer">{reportUrl}</a> : reportUrl}</p>
+          <p>Báo cáo: {reportUrl ? <FileLink url={reportUrl} /> : 'chưa nộp'}</p>
           <p className="muted">Họ tên, mã sinh viên và email được ẩn trước khi phân tích. Kết quả chỉ để tham khảo, giảng viên phản biện tự đánh giá và quyết định.</p>
           <div className="actions">
             <button className="btn primary" disabled={busy || !reportUrl} onClick={analyze}>{busy ? 'Đang phân tích…' : 'Phân tích báo cáo'}</button>

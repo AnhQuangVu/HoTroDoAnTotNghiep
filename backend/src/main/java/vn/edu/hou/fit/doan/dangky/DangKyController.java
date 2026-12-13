@@ -35,6 +35,10 @@ public class DangKyController {
     @PostMapping("/groups/{id}/assign-gvhd")
     public Res gvhd(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.assignGvhd(id, new Body(in)); }
 
+    @Operation(summary = "Duyệt phân công giảng viên hướng dẫn")
+    @PostMapping("/groups/{id}/decide-gvhd")
+    public Res decideGvhd(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.decideGvhd(id, new Body(in)); }
+
     @Operation(summary = "Xóa thành viên khỏi nhóm")
     @PostMapping("/groups/{id}/remove-member")
     public Res remove(@PathVariable long id, @RequestBody(required = false) Map<String, Object> in) { return s.removeMember(id, new Body(in)); }
@@ -50,6 +54,26 @@ public class DangKyController {
     @Operation(summary = "Duyệt đề cương BM-03")
     @PostMapping("/topics/{id}/approve-outline")
     public Res approve(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.approveOutline(id, new Body(in)); }
+
+    @Operation(summary = "Ban Chủ nhiệm Khoa phê duyệt đề tài (QT-04)")
+    @PostMapping("/topics/{id}/approve-topic")
+    public Res approveTopic(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.approveTopic(id, new Body(in)); }
+
+    @Operation(summary = "Sinh viên nộp form đăng ký làm đồ án, khóa luận")
+    @PostMapping("/course-registration")
+    public Res registerCourse(@RequestBody Map<String, Object> in) { return s.registerCourse(new Body(in)); }
+
+    @Operation(summary = "Giáo vụ rà soát điều kiện")
+    @PostMapping("/course-registration/{sv}/review")
+    public Res reviewCourse(@PathVariable String sv, @RequestBody Map<String, Object> in) { return s.reviewCourse(sv, new Body(in)); }
+
+    @Operation(summary = "Ban Chủ nhiệm Khoa duyệt danh sách đủ điều kiện")
+    @PostMapping("/course-registration/approve")
+    public Res approveList() { return s.approveEligibleList(); }
+
+    @Operation(summary = "Giáo vụ ghi nhận sức khỏe, kỷ luật, học phí")
+    @PostMapping("/students/{sv}/conditions")
+    public Res conditions(@PathVariable String sv, @RequestBody Map<String, Object> in) { return s.updateConditions(sv, new Body(in)); }
 
     @Operation(summary = "Nộp lại đề cương")
     @PostMapping("/topics/{id}/resubmit-outline")

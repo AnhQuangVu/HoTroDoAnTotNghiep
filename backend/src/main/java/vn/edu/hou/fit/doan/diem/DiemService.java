@@ -1,10 +1,11 @@
 package vn.edu.hou.fit.doan.diem;
 
-import java.util.Map;
+import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.hoidong.HoiDongService;
 
 /** QT-15 và QT-16: xác nhận chỉnh sửa BM-11, lưu chiểu và khóa sổ điểm. */
 @Service
@@ -16,11 +17,18 @@ public class DiemService {
     private final PhanBoDeTaiRepo slots;
     private final ThanhVienHoiDongRepo seats;
     private final TopicRules rules;
+    private final DeTaiRepo topics;
+    private final NhomSvRepo groups;
     private final AuditService audit;
     private final Me me;
+    private final HoiDongService defense;
 
     public DiemService(XacNhanChinhSuaRepo corrections, LichSuTaiLieuRepo history, DiemHocPhanRepo scores, PhanBoDeTaiRepo slots,
-                       ThanhVienHoiDongRepo seats, TopicRules rules, AuditService audit, Me me) {
+                       ThanhVienHoiDongRepo seats, TopicRules rules, AuditService audit, Me me,
+                       DeTaiRepo topics, NhomSvRepo groups, HoiDongService defense) {
+        this.defense = defense;
+        this.topics = topics;
+        this.groups = groups;
         this.corrections = corrections;
         this.history = history;
         this.scores = scores;
@@ -32,7 +40,8 @@ public class DiemService {
     }
 
     public Res submitBm11(long id, Body in) {
-        rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
+        var t = rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
+        if (t.dt().trangThaiDeTai.equals("CHO_BAO_VE_LAI")) throw ApiException.xungDot("Đề tài chưa bảo vệ đạt, đang chờ bảo vệ lần 2.");
         String content = in.str("noi_dung_da_sua"), url = in.str("tep_bao_cao_luu_chieu_url");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.");
         XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
@@ -74,21 +83,57 @@ public class DiemService {
         return Res.ok("Đã ghi nhận xác nhận BM-11.");
     }
 
+    /** Đề tài đã có kết quả cuối: bảo vệ xong, bảo vệ không đạt, hoặc không được bảo vệ. */
+    private static final List<String> CO_KET_QUA = List.of("DA_BAO_VE_CHO_SUA", "CHO_BAO_VE_LAI", "KHONG_DAT", "KHONG_DU_DK");
+
+    /** Ban Chủ nhiệm Khoa ký duyệt bảng điểm tổng hợp của đợt hiện tại (chức năng 6.9). */
+    public Res signGradeTable() {
+        me.require("BCN");
+        String maDot = rules.currentCohort().maDot;
+        Set<Long> groupIds = new HashSet<>();
+        groups.findByMaDotOrderByMaNhomDesc(maDot).forEach(g -> groupIds.add(g.maNhom));
+        int count = 0;
+        for (DeTai dt : topics.findAll()) {
+            if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai) || defense.waitingRetake(dt.maDeTai)) continue;
+            var list = scores.findByMaDeTai(dt.maDeTai);
+            if (list.stream().anyMatch(d -> d.diemTongKet == null)) continue;
+            for (var d : list) {
+                if (d.bcnKyDuyet || d.daKhoaSoHocPhan) continue;
+                d.bcnKyDuyet = true;
+                count++;
+            }
+        }
+        if (count == 0) throw ApiException.xungDot("Không có điểm nào chờ ký duyệt.");
+        audit.log("BCN_KY_BANG_DIEM", "diem_hoc_phan_sv", maDot, null, Map.of("so_sv", count));
+        return Res.ok("Đã ký duyệt bảng điểm của " + count + " sinh viên.");
+    }
+
     public Res lock(long id) {
         me.require("GVU");
-        XacNhanChinhSua x = corrections.findByMaDeTai(id).orElse(null);
-        if (x == null || !x.xacNhanGvhd || !x.xacNhanThuKyHd || !x.giaoVuNhanLuuChieu) {
-            throw ApiException.xungDot("Chưa thể khóa sổ: cần đủ 3 xác nhận — giảng viên hướng dẫn, Thư ký hội đồng và Giáo vụ đã nhận 2 quyển lưu chiểu.");
-        }
         DeTai dt = rules.topic(id).dt();
-        if (!dt.trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA")) throw ApiException.xungDot("Đề tài chưa ở trạng thái chờ khóa sổ hoặc đã được khóa sổ.");
-        var list = scores.findByMaDeTai(id);
-        if (list.stream().anyMatch(d -> d.a11_5 == null || d.a12_10 == null || d.a13_15 == null || d.a14_15 == null || d.a22_55 == null)) {
-            throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên thiếu điểm thành phần (A11, A12, A13, A14 hoặc A22).");
+        if (!CO_KET_QUA.contains(dt.trangThaiDeTai)) throw ApiException.xungDot("Đề tài chưa có kết quả cuối để khóa sổ.");
+        if (defense.waitingRetake(id)) {
+            throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên chờ bảo vệ lần 2 (trong 45 ngày kể từ lần 1).");
         }
+        // Quá 45 ngày mà không bảo vệ lại: không đạt, đơn vị đào tạo giao đề tài khác (Phụ lục 20.1, 6e).
+        if (dt.trangThaiDeTai.equals("CHO_BAO_VE_LAI")) dt.trangThaiDeTai = "KHONG_DAT";
+        var list = scores.findByMaDeTai(id);
+        if (list.stream().allMatch(d -> d.daKhoaSoHocPhan)) throw ApiException.xungDot("Đề tài đã được khóa sổ.");
+        boolean passed = dt.trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA");
+        if (passed) {
+            XacNhanChinhSua x = corrections.findByMaDeTai(id).orElse(null);
+            if (x == null || !x.xacNhanGvhd || !x.xacNhanThuKyHd || !x.giaoVuNhanLuuChieu) {
+                throw ApiException.xungDot("Chưa thể khóa sổ: cần đủ 3 xác nhận — giảng viên hướng dẫn, Thư ký hội đồng và Giáo vụ đã nhận 2 quyển lưu chiểu.");
+            }
+            if (list.stream().anyMatch(d -> d.diemTongKet == null || (d.diemTongKet.signum() > 0
+                    && (d.a11_5 == null || d.a12_10 == null || d.a13_15 == null || d.a14_15 == null || d.a22_55 == null)))) {
+                throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên thiếu điểm thành phần (A11, A12, A13, A14 hoặc A22).");
+            }
+        }
+        if (list.stream().anyMatch(d -> !d.bcnKyDuyet)) throw ApiException.xungDot("Chưa thể khóa sổ: Ban Chủ nhiệm Khoa chưa ký duyệt bảng điểm.");
         list.forEach(d -> d.daKhoaSoHocPhan = true);
-        dt.trangThaiDeTai = "HOAN_THANH_LUU_CHIEU";
+        if (passed) dt.trangThaiDeTai = "HOAN_THANH_LUU_CHIEU";
         audit.log("KHOA_SO_HOC_PHAN_UC19", "diem_hoc_phan_sv", id, Map.of("da_khoa_so_hoc_phan", false), Map.of("da_khoa_so_hoc_phan", true));
-        return Res.ok("Đã khóa sổ học phần và lưu chiểu đề tài.");
+        return Res.ok(passed ? "Đã khóa sổ học phần và lưu chiểu đề tài." : "Đã khóa sổ học phần.");
     }
 }

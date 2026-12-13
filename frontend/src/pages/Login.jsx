@@ -43,6 +43,7 @@ export default function Login({ onLogin }) {
           <label>Mật khẩu<input name="password" type="password" autoComplete="current-password" required /></label>
           {error && <p role="alert" className="alert">{error}</p>}
           <button className="btn primary" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+          <p className="muted">Quên mật khẩu? Liên hệ Quản trị viên để được cấp lại.</p>
         </form>
       </div>
     </div>

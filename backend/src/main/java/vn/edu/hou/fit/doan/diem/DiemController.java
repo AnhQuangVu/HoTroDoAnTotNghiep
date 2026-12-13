@@ -23,6 +23,10 @@ public class DiemController {
     @PostMapping("/bm11/{id}/sign")
     public Res sign(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.sign(id, new Body(in)); }
 
+    @Operation(summary = "Ban Chủ nhiệm Khoa ký duyệt bảng điểm")
+    @PostMapping("/grades/sign")
+    public Res signTable() { return s.signGradeTable(); }
+
     @Operation(summary = "Khóa sổ điểm")
     @PostMapping("/topics/{id}/lock-grades")
     public Res lock(@PathVariable long id) { return s.lock(id); }

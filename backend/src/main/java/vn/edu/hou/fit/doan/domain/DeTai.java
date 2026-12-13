@@ -37,6 +37,20 @@ public class DeTai {
     public Integer dkBaoVeQt10 = 0;
     @Column(name = "ty_le_trung_ai") @JsonProperty("ty_le_trung_ai")
     public BigDecimal tyLeTrungAi = BigDecimal.ZERO;
+    @Column(name = "so_ngay_cap") @JsonProperty("so_ngay_cap")
+    public LocalDate soNgayCap;
+    @Column(name = "giay_moi_ngay") @JsonProperty("giay_moi_ngay")
+    public LocalDate giayMoiNgay;
+    @Column(name = "tien_do_bo_sung") @JsonProperty("tien_do_bo_sung")
+    public String tienDoBoSung;
+    @Column(name = "ket_qua_bo_mon") @JsonProperty("ket_qua_bo_mon")
+    public String ketQuaBoMon;
+    @Column(name = "pb_yeu_cau_sua") @JsonProperty("pb_yeu_cau_sua")
+    public String pbYeuCauSua;
+    @Column(name = "pb_phan_hoi") @JsonProperty("pb_phan_hoi")
+    public String pbPhanHoi;
+    @Column(name = "pb_tep_sua_url") @JsonProperty("pb_tep_sua_url")
+    public String pbTepSuaUrl;
     @Column(name = "trang_thai_de_tai") @JsonProperty("trang_thai_de_tai")
     public String trangThaiDeTai = "MOI_DANG_KY";
 }

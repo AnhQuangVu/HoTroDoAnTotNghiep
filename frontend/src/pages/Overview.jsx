@@ -6,7 +6,14 @@ const DEADLINES = [
   ['han_nop_ho_so_bv', 'Nộp hồ sơ bảo vệ'], ['han_bao_ve', 'Bảo vệ'], ['han_chinh_sua_bm11', 'Chỉnh sửa sau bảo vệ'],
 ]
 
-export default function Overview({ state }) {
+function Due({ days }) {
+  if (days == null) return null
+  if (days < 0) return <span className="badge red">Quá hạn {-days} ngày</span>
+  if (days === 0) return <span className="badge red">Hết hạn hôm nay</span>
+  return <span className={'badge ' + (days <= 7 ? 'amber' : 'slate')}>Còn {days} ngày</span>
+}
+
+export default function Overview({ state, todo, open }) {
   const dot = state.dot_do_an
   if (!dot) return null
   const today = new Date().toLocaleDateString('sv-SE') // dạng năm-tháng-ngày theo giờ máy
@@ -22,6 +29,20 @@ export default function Overview({ state }) {
       <div className="stats">
         {stats.map(([label, n]) => <div className="stat" key={label}><b>{n ?? 0}</b><span>{label}</span></div>)}
       </div>
+      <section className="card">
+        <div className="card-head"><h2>Việc cần làm <span className="count">{todo.length}</span></h2></div>
+        {todo.length === 0 ? <p className="blank">Không có việc nào đang chờ bạn.</p> : (
+          <ul className="todo">
+            {todo.map((x, i) => (
+              <li key={i}>
+                <span><b>{x.title}</b>{x.about && <small>{x.about}</small>}</span>
+                <Due days={x.days} />
+                <button className="btn small" onClick={() => open(x.module)}>Mở</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section className="card">
         <div className="card-head">
           <h2>Đợt {dot.ma_dot}, năm học {dot.nam_hoc}</h2>

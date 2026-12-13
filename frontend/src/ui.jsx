@@ -1,12 +1,14 @@
 import { Fragment, useRef, useState } from 'react'
 import { api } from './api.js'
 import { badge, date, text } from './labels.js'
+import { FileField, FileLink } from './files.jsx'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
 
 function cell(v) {
   if (v === true) return <span className="badge green">Có</span>
   if (v === false) return <span className="badge slate">Không</span>
   if (v == null || v === '') return <span className="muted">—</span>
+  if (typeof v === 'string' && /^(https?:\/\/|\/api\/files\/)/i.test(v)) return <FileLink url={v} />
   const b = badge(v)
   if (b) return <span className={'badge ' + b[1]}>{b[0]}</span>
   return date(String(v))
@@ -17,7 +19,7 @@ function named(state, header, field, v) {
   const person = (id) => state.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id
   if (field === 'ma_de_tai') return state.de_tai?.find((t) => t.ma_de_tai === v)?.ten_de_tai || v
   if (field === 'ma_hd') return state.hoi_dong?.find((h) => h.ma_hd === v)?.ten_hd || v
-  if (field === 'ma_sv' || field === 'ma_gvhd' || field === 'ma_gvhd_du_kien' || (field === 'ma_nd' && header !== 'Mã')) return person(v)
+  if (field === 'ma_sv' || field === 'ma_gvhd' || field === 'ma_gvhd_de_xuat' || field === 'ma_gvhd_du_kien' || (field === 'ma_nd' && header !== 'Mã')) return person(v)
   return v
 }
 
@@ -55,6 +57,7 @@ export function Table({ title, rows, cols, state, rowActions, search }) {
 
 // Một trường nhập. options: [[giá trị, nhãn]]
 function Field({ f, value, set, options }) {
+  if (f.name.endsWith('_url')) return <FileField f={f} value={value} set={set} />
   if (f.type === 'multi') {
     const chosen = value || []
     return (
@@ -126,6 +129,8 @@ export function Action({ action, state, reload, notify, preset, label }) {
     }
     setBusy(false)
   }
+
+  if (action.run) return <button className="btn" onClick={() => action.run(state)}>{action.title}</button>
 
   return (
     <>

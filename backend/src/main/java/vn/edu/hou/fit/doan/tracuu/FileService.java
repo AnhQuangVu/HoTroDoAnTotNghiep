@@ -39,8 +39,8 @@ public class FileService {
         String original = Optional.ofNullable(file.getOriginalFilename()).orElse("tailieu");
         int dot = original.lastIndexOf('.');
         String ext = dot < 0 ? "" : original.substring(dot + 1).toLowerCase();
-        if (!List.of("pdf", "docx", "doc", "zip").contains(ext)) {
-            throw ApiException.sai("Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx hoặc .zip.");
+        if (!List.of("pdf", "docx", "doc", "pptx", "zip").contains(ext)) {
+            throw ApiException.sai("Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx, .pptx hoặc .zip.");
         }
         if (file.getSize() > (ext.equals("zip") ? 200L : 50L) * 1024 * 1024) throw ApiException.sai("Kích thước tệp vượt quá giới hạn cho phép.");
         String base = original.substring(0, dot).replaceAll("[^a-zA-Z0-9_-]", "_");

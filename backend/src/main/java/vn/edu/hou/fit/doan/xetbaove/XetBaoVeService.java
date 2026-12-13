@@ -1,5 +1,7 @@
 package vn.edu.hou.fit.doan.xetbaove;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,17 +42,58 @@ public class XetBaoVeService {
                 .anyMatch(p -> councils.findById(p.maHd).map(h -> h.loaiHd.equals("BAO_VE")).orElse(false));
     }
 
-    /** Đủ hồ sơ, GVHD đồng ý (BM-07) và GVPB đề nghị được bảo vệ (BM-08) thì vào danh sách lập hội đồng. */
+    /**
+     * Đủ hồ sơ, GVHD đồng ý (BM-07) và GVPB đề nghị được bảo vệ (BM-08) thì vào danh sách lập hội đồng.
+     * Một trong hai người không đồng ý thì không được bảo vệ và nhận điểm 0 (Phụ lục 20.1, mục 6d).
+     */
     private void promote(long topic) {
         DeTai dt = rules.topic(topic).dt();
         int rank = TopicRules.rank(dt);
         if (rank < 4 || rank > 5) return;
-        long agreed = reviews.findByMaDeTai(topic).stream().filter(n -> n.ketLuanChoBaoVe).count();
-        dt.trangThaiDeTai = agreed == 2 && verified(topic) ? "DU_DK_BAO_VE" : "DA_CHAM_BC2";
+        var all = reviews.findByMaDeTai(topic);
+        boolean refused = all.stream().anyMatch(n -> !n.ketLuanChoBaoVe);
+        boolean wasRefused = dt.trangThaiDeTai.equals("KHONG_DU_DK");
+        if (refused || wasRefused) {
+            for (String sv : rules.memberIds(dt.maNhom)) {
+                DiemHocPhan d = rules.editableScore(topic, sv);
+                d.a22_55 = refused ? BigDecimal.ZERO : null;
+                d.diemTongKet = refused ? BigDecimal.ZERO : null;
+            }
+        }
+        long agreed = all.stream().filter(n -> n.ketLuanChoBaoVe).count();
+        dt.trangThaiDeTai = refused ? "KHONG_DU_DK" : agreed == 2 && verified(topic) ? "DU_DK_BAO_VE" : "DA_CHAM_BC2";
+    }
+
+    /** QT-12: giảng viên phản biện góp ý cần sửa trước khi ghi đề nghị. */
+    public Res reviewerFeedback(long id, Body in) {
+        me.require("GV");
+        String content = in.str("noi_dung");
+        if (content.isEmpty()) throw ApiException.sai("Vui lòng ghi nội dung cần sửa.");
+        var t = rules.topic(id);
+        if (!me.id().equals(t.dt().maGvpb)) throw ApiException.cam("Chỉ giảng viên phản biện được phân công mới góp ý được.");
+        if (reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").isPresent()) throw ApiException.xungDot("Đã ghi phiếu BM-08, không mở lại vòng góp ý.");
+        t.dt().pbYeuCauSua = content;
+        t.dt().pbPhanHoi = null;
+        t.dt().pbTepSuaUrl = null;
+        audit.log("GVPB_YEU_CAU_SUA", "de_tai", id, null, Map.of("noi_dung", content));
+        return Res.ok("Đã gửi góp ý cho sinh viên.");
+    }
+
+    public Res reviewerResponse(long id, Body in) {
+        var t = rules.memberTopic(id, 4, 5, "Không ở giai đoạn phản biện.");
+        String content = in.str("noi_dung"), url = in.str("tep_url");
+        if (t.dt().pbYeuCauSua == null) throw ApiException.xungDot("Giảng viên phản biện chưa yêu cầu chỉnh sửa.");
+        if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng trả lời góp ý và tải lên bản đã sửa.");
+        t.dt().pbPhanHoi = content;
+        t.dt().pbTepSuaUrl = url;
+        audit.log("SV_NOP_BAN_SUA_PHAN_BIEN", "de_tai", id, null, Map.of("url", url));
+        return Res.ok("Đã gửi bản sửa cho giảng viên phản biện.");
     }
 
     public Res register(long id) {
         var t = rules.memberTopic(id, 4, 4, "Chỉ đăng ký bảo vệ sau khi đã hoàn thành báo cáo chuyên môn (BC2).");
+        // Bị từ chối (0) thì được xin lại; đang chờ hoặc đã được phép thì không gửi đè.
+        if (t.dt().dkBaoVeQt10 != 0) throw ApiException.xungDot("Đăng ký bảo vệ đang chờ cho phép hoặc đã được cho phép.");
         t.dt().dkBaoVeQt10 = 1;
         audit.log("NOP_PHIEU_TT_DK_BV_QT10", "de_tai", id, null, Map.of("dk_bao_ve_qt10", 1));
         return Res.ok("Đã gửi đăng ký bảo vệ, chờ giảng viên hướng dẫn cho phép.");
@@ -70,6 +113,8 @@ public class XetBaoVeService {
     public Res submitBm09(long id, Body in) {
         var t = rules.memberTopic(id, 4, 4, "Chưa thể nộp hồ sơ bảo vệ ở giai đoạn hiện tại.");
         if (t.dt().dkBaoVeQt10 != 2) throw ApiException.xungDot("Cần được giảng viên hướng dẫn cho phép đăng ký bảo vệ trước khi nộp hồ sơ.");
+        LocalDate han = rules.currentCohort().hanNopHoSoBv;
+        if (han != null && LocalDate.now().isAfter(han)) throw ApiException.xungDot("Đã quá hạn nộp hồ sơ bảo vệ.");
         if (in.str("bao_cao_url").isEmpty() || in.str("source_code_url").isEmpty()) {
             throw ApiException.sai("Vui lòng nộp tối thiểu Báo cáo toàn văn và Mã nguồn.");
         }
@@ -93,6 +138,9 @@ public class XetBaoVeService {
         if (TopicRules.rank(t.dt()) != 4) {
             throw ApiException.xungDot("Chỉ xác nhận hồ sơ khi đề tài đã xong báo cáo chuyên môn và chưa được xếp vào giai đoạn bảo vệ.");
         }
+        if (rules.memberIds(t.dt().maNhom).stream().noneMatch(sv -> TopicRules.eligible(users.findById(sv).orElseThrow()))) {
+            throw ApiException.xungDot("Không sinh viên nào trong nhóm đủ điều kiện bảo vệ (sức khỏe, kỷ luật, học phí).");
+        }
         h.duDieuKienHoSo = true;
         promote(id);
         audit.log("XAC_NHAN_BM09_CHUYEN_QT07", "ho_so_bao_ve_bm09", id, null, Map.of("du_dieu_kien_ho_so", true));
@@ -101,6 +149,7 @@ public class XetBaoVeService {
 
     public Res assignGvpb(long id, Body in) {
         me.require("TBM", "BCN");
+        if (Boolean.FALSE.equals(in.bool("approve"))) return returnGvpb(id);
         String gv = in.str("ma_gv");
         if (gv.isEmpty()) throw ApiException.sai("Vui lòng chọn giảng viên phản biện.");
         var t = rules.topic(id);
@@ -121,6 +170,17 @@ public class XetBaoVeService {
         audit.log("BCN_PHE_DUYET_GVPB_UC09B", "de_tai", id, Collections.singletonMap("ma_gvpb", t.dt().maGvpb), Map.of("ma_gvpb", gv));
         t.dt().maGvpb = gv;
         return Res.ok("Đã phê duyệt giảng viên phản biện.");
+    }
+
+    /** QT-11: Ban Chủ nhiệm Khoa không đồng ý thì trả lại để Trưởng bộ môn đề xuất người khác. */
+    private Res returnGvpb(long id) {
+        me.require("BCN");
+        var t = rules.topic(id);
+        String gv = t.dt().maGvpbDeXuat;
+        if (gv == null || gv.equals(t.dt().maGvpb)) throw ApiException.xungDot("Đề tài không có đề xuất phản biện đang chờ duyệt.");
+        t.dt().maGvpbDeXuat = null;
+        audit.log("BCN_KHONG_DUYET_GVPB", "de_tai", id, Map.of("ma_gvpb_de_xuat", gv), null);
+        return Res.ok("Đã trả lại để Trưởng bộ môn phân công lại.");
     }
 
     public Res saveReview(long id, Body in) {

@@ -7,4 +7,5 @@ import org.springframework.data.jpa.repository.*;
 public interface HoiDongRepo extends JpaRepository<HoiDong, Long> {
     List<HoiDong> findByMaDotOrderByMaHdDesc(String maDot);
     List<HoiDong> findByCaHopAndPhongHoc(java.time.LocalDateTime ca, String phong);
+    List<HoiDong> findByCaHop(java.time.LocalDateTime ca);
 }

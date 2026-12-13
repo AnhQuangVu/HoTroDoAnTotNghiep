@@ -1,13 +1,21 @@
 // 7 phân hệ: bảng dữ liệu (lấy từ /api/state) và thao tác (mỗi thao tác gọi một API).
 // roles: vai trò được thấy thao tác; máy chủ vẫn là nơi kiểm tra quyền.
 
-import { rank } from './rows.js'
+import { rank, FINAL } from './rows.js'
 
 const person = (s, id) => s.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id || ''
 const topic = (s, id) => s.de_tai?.find((t) => String(t.ma_de_tai) === String(id))
 const topicName = (s, id) => topic(s, id)?.ten_de_tai || id
 const students = (s, id) => s.nhom_sv?.find((g) => g.ma_nhom === topic(s, id)?.ma_nhom)?.thanh_vien.map((m) => m.ma_sv) || []
 
+// Trưởng bộ môn chỉ lập hội đồng cho đề tài của bộ môn mình.
+// còn sinh viên chưa đạt ở lần bảo vệ thứ nhất; máy chủ kiểm tra tiếp hạn 45 ngày
+const canRetake = (s, t) => ['CHO_BAO_VE_LAI', 'DA_BAO_VE_CHO_SUA'].includes(t.trang_thai_de_tai)
+  && !!s.diem_hoc_phan_sv?.some((d) => d.ma_de_tai === t.ma_de_tai && d.ket_qua_bao_ve === 'KHONG_DAT')
+const inMyDepartment = (s, t) => {
+  const dept = s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)?.ma_bo_mon
+  return !dept || s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)?.ma_bo_mon === dept
+}
 const label = (u) => [u.ma_nd, `${u.ho_ten} (${u.ma_nd})`]
 const users = (s) => (s.nguoi_dung || []).map(label)
 const withRole = (role) => (s) => (s.nguoi_dung || []).filter((u) => u.roles.includes(role)).map(label)
@@ -17,6 +25,32 @@ const groups = (s) => (s.nhom_sv || []).map((g) => [String(g.ma_nhom), g.ten_nho
 const topics = (s) => (s.de_tai || []).map((t) => [String(t.ma_de_tai), t.ten_de_tai])
 const councils = (s) => (s.hoi_dong || []).map((h) => [String(h.ma_hd), `${h.ten_hd} (${h.loai_hd})`])
 const councilTopics = (s, v) => (s.phan_bo_de_tai_hoi_dong || []).filter((p) => String(p.ma_hd) === v.hd).map((p) => [String(p.ma_de_tai), topicName(s, p.ma_de_tai)])
+
+const candidates = (s) => (s.nguoi_dung || []).filter((u) => u.dk_trang_thai)
+const yesNo = { yes: 'Đạt yêu cầu', no: 'Không đạt yêu cầu' }
+// sinh viên có mặt và giảng viên được chấm đề tài đang chọn (không gồm người hướng dẫn)
+const board = (s, v) => {
+  const gvhd = s.nhom_sv?.find((g) => g.ma_nhom === topic(s, v.topic)?.ma_nhom)?.ma_gvhd
+  return s.hoi_dong?.find((h) => String(h.ma_hd) === v.hd)?.thanh_vien.filter((m) => m.ma_gv !== gvhd) || []
+}
+const isDefense = (s, v) => s.hoi_dong?.find((h) => String(h.ma_hd) === v.hd)?.loai_hd === 'BAO_VE'
+const studentList = (s, id) => students(s, id).map((sv) => [sv, person(s, sv)])
+
+// bảng điểm đã khóa sổ, tải về dạng CSV mở được bằng Excel (chức năng 6.12)
+function exportGrades(s) {
+  const head = ['Mã sinh viên', 'Họ tên', 'Đề tài', 'A11', 'A12', 'A13', 'A14', 'A22', 'Tổng kết']
+  const rows = (s.diem_hoc_phan_sv || []).filter((d) => d.da_khoa_so_hoc_phan).map((d) => [d.ma_sv, person(s, d.ma_sv), topicName(s, d.ma_de_tai),
+    d.a11_5, d.a12_10, d.a13_15, d.a14_15, d.a22_55, d.diem_tong_ket])
+  if (!rows.length) return window.alert('Chưa có điểm nào đã khóa sổ.')
+  // ô bắt đầu bằng = + - @ sẽ bị Excel hiểu là công thức
+  const cell = (x) => '"' + String(x ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"'
+  const csv = '\ufeff' + [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  link.download = `bang-diem-${s.dot_do_an?.ma_dot || 'dot'}.csv`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
 
 const F = (name, text, more = {}) => ({ name, label: text, required: true, ...more })
 const Opt = (name, text, more = {}) => F(name, text, { required: false, ...more })
@@ -60,22 +94,29 @@ export const MODULES = [
   {
     name: 'Đăng ký đề tài',
     tables: [
+      { title: 'Đăng ký làm đồ án, khóa luận', kind: 'candidate', roles: ['SV', 'GVU', 'BCN'], rows: (s) => candidates(s), cols: [['Mã', 'ma_nd'], ['Họ tên', 'ho_ten'], ['Loại', 'dk_loai_hoc_phan'], ['Trạng thái', 'dk_trang_thai'], ['Ghi chú', 'dk_ghi_chu'], ['Học phí', 'hoc_phi_ok'], ['Kỷ luật', 'ky_luat_ok'], ['Sức khỏe', 'suc_khoe_ok']] },
       { title: 'Đơn BM-01', kind: 'bm01', rows: (s) => s.don_bm01, cols: [['Sinh viên', 'ma_sv'], ['GVHD dự kiến', 'ma_gvhd_du_kien'], ['Lý do', 'ly_do'], ['Trạng thái', 'trang_thai']] },
-      { title: 'Nhóm sinh viên', kind: 'group', rows: (s) => s.nhom_sv, cols: [['Tên nhóm', 'ten_nhom'], ['Thành viên', (r) => r.thanh_vien.map((m) => m.ma_sv).join(', ')], ['Nguyện vọng', (r) => r.nguyen_vong.map((n) => n.ma_gv).join(', ')], ['GVHD', 'ma_gvhd'], ['Trạng thái', 'trang_thai_nhom']] },
+      { title: 'Nhóm sinh viên', kind: 'group', rows: (s) => s.nhom_sv, cols: [['Tên nhóm', 'ten_nhom'], ['Thành viên', (r) => r.thanh_vien.map((m) => m.ma_sv).join(', ')], ['Nguyện vọng', (r) => r.nguyen_vong.map((n) => n.ma_gv).join(', ')], ['GVHD', 'ma_gvhd'], ['GVHD chờ duyệt', 'ma_gvhd_de_xuat'], ['Trạng thái', 'trang_thai_nhom']] },
       { title: 'Đề tài', kind: 'topic', rows: (s) => s.de_tai, cols: [['Tên đề tài', 'ten_de_tai'], ['Loại', 'loai_hoc_phan'], ['Trùng (%)', 'ty_le_trung_ai'], ['Trạng thái', 'trang_thai_de_tai']] },
       { title: 'Yêu cầu đổi tên đề tài', kind: 'rename', rows: (s) => s.yeu_cau_doi_de_tai, cols: [['Tên cũ', 'ten_cu'], ['Tên mới', 'ten_moi'], ['Lý do', 'ly_do'], ['Trạng thái', 'trang_thai']] },
     ],
     actions: [
+      { title: 'Nộp form đăng ký làm đồ án', roles: ['SV'], path: () => '/course-registration', fields: [Sel('loai_hoc_phan', 'Loại', fixed([['DATN', 'Đồ án'], ['KLTN', 'Khóa luận']]))] },
+      { title: 'Rà soát điều kiện tham gia', roles: ['GVU'], path: (v) => `/course-registration/${v.id}/review`, fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), approve('Kết quả (tín chỉ, môn bắt buộc, học phí, kỷ luật)', { name: 'eligible', yes: 'Đủ điều kiện', no: 'Không đủ điều kiện' }), Opt('ghi_chu', 'Điều kiện còn thiếu', { type: 'textarea' })], body: without('id') },
+      { title: 'Duyệt danh sách đủ điều kiện', roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
+      { title: 'Ghi nhận sức khỏe, kỷ luật, học phí', roles: ['GVU'], path: (v) => `/students/${v.id}/conditions`, fields: [Sel('id', 'Sinh viên', withRole('SV')), F('hoc_phi_ok', 'Học phí', { type: 'bool', ...yesNo }), F('ky_luat_ok', 'Kỷ luật', { type: 'bool', ...yesNo }), F('suc_khoe_ok', 'Sức khỏe', { type: 'bool', ...yesNo })], body: without('id') },
+      { title: 'Phê duyệt đề tài', roles: ['BCN'], path: (v) => `/topics/${v.id}/approve-topic`, fields: [pickTopic, approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa hoặc đổi đề tài' }), Opt('ly_do', 'Lý do (khi trả lại)', { type: 'textarea' })], body: without('id') },
       { title: 'Nộp đơn đăng ký BM-01', roles: ['SV'], path: () => '/bm01', fields: [F('ly_do', 'Lý do', { type: 'textarea' }), Opt('ma_gvhd_du_kien', 'Giảng viên dự kiến', { type: 'select', options: lecturers })] },
       { title: 'Duyệt đơn BM-01', roles: ['GV', 'BCN'], path: (v) => `/bm01/${v.id}/decide`, fields: [Sel('id', 'Đơn', (s) => (s.don_bm01 || []).map((d) => [String(d.ma_bm01), `${person(s, d.ma_sv)} (${d.trang_thai})`])), approve()], body: without('id') },
       { title: 'Lập nhóm và đăng ký nguyện vọng', roles: ['SV'], path: () => '/groups', fields: [F('ten_nhom', 'Tên nhóm'), Opt('members', 'Thành viên cùng nhóm', { type: 'multi', options: (s) => (s.sv_chua_co_nhom || []).map(label) }), Sel('ma_bo_mon', 'Bộ môn', departments), Sel('nv1', 'Nguyện vọng 1', lecturers), Opt('nv2', 'Nguyện vọng 2', { type: 'select', options: lecturers })] },
       { title: 'Rời nhóm hoặc gỡ thành viên', roles: ['SV', 'BCN'], path: (v) => `/groups/${v.id}/remove-member`, fields: (s) => [Sel('id', 'Nhóm', groups), ...(s.activeRole === 'BCN' ? [Sel('ma_sv', 'Sinh viên', withRole('SV'))] : [])], body: without('id') },
       { title: 'Định mức hướng dẫn của bộ môn', roles: ['TBM', 'BCN'], path: () => '/quota', fields: [Sel('ma_bo_mon', 'Bộ môn', departments), num('value', 'Số nhóm tối đa mỗi giảng viên')] },
-      { title: 'Phân công giảng viên hướng dẫn', roles: ['BCN'], path: (v) => `/groups/${v.id}/assign-gvhd`, fields: [Sel('id', 'Nhóm', groups), Sel('ma_gvhd', 'Giảng viên', lecturers), Opt('ly_do', 'Lý do (khi đổi người hướng dẫn)')], body: without('id') },
+      { title: 'Phân công giảng viên hướng dẫn', roles: ['TBM'], path: (v) => `/groups/${v.id}/assign-gvhd`, fields: [Sel('id', 'Nhóm', groups), Sel('ma_gvhd', 'Giảng viên', lecturers), Opt('ly_do', 'Lý do (khi đổi người hướng dẫn)')], body: without('id') },
+      { title: 'Duyệt phân công GVHD', roles: ['BCN'], path: (v) => `/groups/${v.id}/decide-gvhd`, fields: [Sel('id', 'Nhóm', (s) => (s.nhom_sv || []).filter((g) => g.ma_gvhd_de_xuat).map((g) => [String(g.ma_nhom), `${g.ten_nhom} (${person(s, g.ma_gvhd_de_xuat)})`])), approve('Quyết định', { yes: 'Duyệt', no: 'Trả lại' })], body: without('id') },
       { title: 'Kiểm tra trùng đề tài', check: true, roles: ['SV', 'GV', 'BCN'], path: () => '/topics/check-similarity', fields: [F('ten_de_tai', 'Tên đề tài')] },
-      { title: 'Đăng ký đề tài và nộp đề cương', roles: ['SV'], path: () => '/topics', fields: [F('ten_de_tai', 'Tên đề tài'), Sel('loai_hoc_phan', 'Loại', fixed([['DATN', 'Đồ án'], ['KLTN', 'Khóa luận']])), F('de_cuong_bm03_url', 'Đường dẫn đề cương BM-03')] },
+      { title: 'Đăng ký đề tài và nộp đề cương', roles: ['SV'], path: () => '/topics', fields: [F('ten_de_tai', 'Tên đề tài'), Sel('loai_hoc_phan', 'Loại', fixed([['DATN', 'Đồ án'], ['KLTN', 'Khóa luận']])), F('de_cuong_bm03_url', 'Đề cương BM-03')] },
       { title: 'Duyệt đề cương', roles: ['GV'], path: (v) => `/topics/${v.id}/approve-outline`, fields: (s, v) => [pickTopic, approve('Quyết định', { no: 'Yêu cầu sửa' }), ...(v.approve === '1' ? perStudent(s, v.id, 'a12:', 'Điểm đề cương') : [Opt('ly_do', 'Lý do cần sửa', { type: 'textarea' })])], body: (v) => ({ approve: v.approve, ly_do: v.ly_do, a12_scores: collect(v, 'a12:') }) },
-      { title: 'Nộp lại đề cương', roles: ['SV'], path: (v) => `/topics/${v.id}/resubmit-outline`, fields: [pickTopic, F('de_cuong_bm03_url', 'Đường dẫn đề cương mới')], body: without('id') },
+      { title: 'Nộp lại đề cương', roles: ['SV'], path: (v) => `/topics/${v.id}/resubmit-outline`, fields: [pickTopic, F('de_cuong_bm03_url', 'Đề cương mới')], body: without('id') },
       { title: 'Xin đổi tên đề tài', roles: ['SV'], path: (v) => `/topics/${v.id}/rename`, fields: [pickTopic, F('ten_moi', 'Tên mới'), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
       { title: 'Duyệt đổi tên đề tài', roles: ['GV', 'BCN'], path: (v) => `/renames/${v.id}/decide`, fields: [Sel('id', 'Yêu cầu', (s) => (s.yeu_cau_doi_de_tai || []).map((y) => [String(y.ma_yc), `${y.ten_moi} (${y.trang_thai})`])), approve()], body: without('id') },
     ],
@@ -84,11 +125,13 @@ export const MODULES = [
     name: 'Thực hiện đề tài',
     tables: [
       topicTable,
+      { title: 'Sổ theo dõi đề tài', roles: ['GVU', 'BCN', 'TBM', 'GV', 'SV'], rows: (s) => s.de_tai?.filter((t) => t.so_ngay_cap || t.giay_moi_ngay || t.tien_do_bo_sung || t.ket_qua_bo_mon), cols: [['Đề tài', 'ten_de_tai'], ['Ngày cấp sổ', 'so_ngay_cap'], ['Ngày gửi giấy mời', 'giay_moi_ngay'], ['Tiến độ bổ sung', 'tien_do_bo_sung'], ['Bộ môn kiểm tra', 'ket_qua_bo_mon']] },
       { title: 'Sản phẩm đã nộp', rows: (s) => s.nop_san_pham_dot, cols: [['Đề tài', 'ma_de_tai'], ['Mốc', 'moc_tien_do'], ['Tuần', 'tuan_thu'], ['Báo cáo', 'tep_bao_cao_url'], ['Nhận xét', 'nhan_xet_gvhd'], ['Xác nhận', 'gvhd_xac_nhan_gate']] },
     ],
     actions: [
-      { title: 'Nộp tiến độ, BC1, BC2', roles: ['SV'], path: (v) => `/topics/${v.id}/progress`, fields: [pickTopic, Sel('moc_tien_do', 'Mốc', fixed([['TUAN_BM04', 'Tiến độ tuần'], ['BC1', 'Báo cáo giữa kỳ (BC1)'], ['BC2', 'Báo cáo chuyên môn (BC2)']])), num('tuan_thu', 'Tuần thứ'), F('tep_bao_cao_url', 'Đường dẫn báo cáo'), Opt('tep_source_url', 'Đường dẫn mã nguồn')], body: without('id') },
-      { title: 'Xác nhận tiến độ, chấm BC1 và BC2', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: (s, v) => [pickTopic, Sel('moc', 'Mốc', fixed([['TUAN_BM04', 'Tiến độ tuần'], ['BC1', 'BC1'], ['BC2', 'BC2']])), ...(v.moc === 'TUAN_BM04' ? [approve('Tiến độ', { yes: 'Đúng tiến độ', no: 'Chưa đúng tiến độ' })] : []), ...perStudent(s, v.id, 'd:', 'Điểm'), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: (v) => ({ moc: v.moc, approve: v.approve, nhan_xet: v.nhan_xet, scores: collect(v, 'd:') }) },
+      { title: 'Nộp tiến độ, BC1, BC2', roles: ['SV'], path: (v) => `/topics/${v.id}/progress`, fields: [pickTopic, Sel('moc_tien_do', 'Mốc', fixed([['TUAN_BM04', 'Tiến độ tuần'], ['BC1', 'Báo cáo giữa kỳ (BC1)'], ['BC2', 'Báo cáo chuyên môn (BC2)']])), num('tuan_thu', 'Tuần thứ'), F('tep_bao_cao_url', 'Báo cáo'), Opt('tep_source_url', 'Mã nguồn')], body: without('id') },
+      { title: 'Xác nhận tiến độ, xét dự BC1 và BC2', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: [pickTopic, Sel('moc', 'Mốc', fixed([['TUAN_BM04', 'Tiến độ tuần'], ['BC1', 'Cho dự BC1'], ['BC2', 'Cho dự BC2']])), approve('Quyết định', { yes: 'Đúng tiến độ / Đồng ý', no: 'Chưa đúng tiến độ / Không đồng ý' }), Opt('khong_cho_du', 'Khi không đồng ý cho dự BC1/BC2 (để trống: còn được bổ sung)', { type: 'select', options: fixed([['true', 'Không cho dự, không bổ sung (điểm 0)']]) }), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
+      { title: 'Ghi sổ theo dõi đề tài', roles: ['GVU'], path: (v) => `/topics/${v.id}/logbook`, fields: [pickTopic, Opt('so_ngay_cap', 'Ngày cấp Sổ theo dõi BM-04', { type: 'date' }), Opt('giay_moi_ngay', 'Ngày gửi giấy mời giảng viên', { type: 'date' }), Opt('tien_do_bo_sung', 'Tiến độ bổ sung (tuần 9)', { type: 'textarea' }), Opt('ket_qua_bo_mon', 'Kết quả bộ môn kiểm tra', { type: 'textarea' })], body: without('id') },
       { title: 'Giáo vụ ký nhận hồ sơ báo cáo', roles: ['GVU'], path: (v) => `/topics/${v.id}/gvu-bc`, fields: [pickTopic, Sel('bc', 'Đợt báo cáo', fixed([['1', 'BC1'], ['2', 'BC2']]))], body: without('id') },
     ],
   },
@@ -97,14 +140,18 @@ export const MODULES = [
     tables: [
       topicTable,
       { title: 'Hồ sơ bảo vệ BM-09', rows: (s) => s.ho_so_bao_ve_bm09, cols: [['Đề tài', 'ma_de_tai'], ['Báo cáo', 'bao_cao_url'], ['Mã nguồn', 'source_code_url'], ['Đủ điều kiện', 'du_dieu_kien_ho_so']] },
+      { title: 'Góp ý của giảng viên phản biện', rows: (s) => s.de_tai?.filter((t) => t.pb_yeu_cau_sua), cols: [['Đề tài', 'ten_de_tai'], ['Cần sửa', 'pb_yeu_cau_sua'], ['Sinh viên trả lời', 'pb_phan_hoi'], ['Bản sửa', 'pb_tep_sua_url']] },
       { title: 'Phiếu nhận xét BM-07, BM-08', rows: (s) => s.nhan_xet_bm07_bm08, cols: [['Đề tài', 'ma_de_tai'], ['Loại phiếu', 'loai_phieu'], ['Nội dung', 'noi_dung_nhan_xet'], ['Cho bảo vệ', 'ket_luan_cho_bao_ve']] },
     ],
     actions: [
       { title: 'Đăng ký bảo vệ', roles: ['SV'], path: (v) => `/topics/${v.id}/register-defense`, fields: [pickTopic], body: empty },
       { title: 'Giảng viên cho phép bảo vệ', roles: ['GV'], path: (v) => `/topics/${v.id}/defense-permit`, fields: [pickTopic, approve()], body: without('id') },
-      { title: 'Nộp hồ sơ bảo vệ BM-09', roles: ['SV'], path: (v) => `/topics/${v.id}/bm09`, fields: [pickTopic, Opt('bm02_url', 'Đường dẫn phiếu BM-02'), F('bao_cao_url', 'Đường dẫn báo cáo'), Opt('tom_tat_url', 'Đường dẫn tóm tắt'), Opt('slide_url', 'Đường dẫn slide'), F('source_code_url', 'Đường dẫn mã nguồn')], body: without('id') },
+      { title: 'Nộp hồ sơ bảo vệ BM-09', roles: ['SV'], path: (v) => `/topics/${v.id}/bm09`, fields: [pickTopic, Opt('bm02_url', 'Phiếu BM-02'), F('bao_cao_url', 'Báo cáo'), Opt('tom_tat_url', 'Bản tóm tắt'), Opt('slide_url', 'Slide'), F('source_code_url', 'Mã nguồn')], body: without('id') },
       { title: 'Giáo vụ xác nhận hồ sơ', roles: ['GVU'], path: (v) => `/topics/${v.id}/bm09/verify`, fields: [pickTopic], body: empty },
       { title: 'Phân công phản biện', roles: ['TBM', 'BCN'], path: (v) => `/topics/${v.id}/gvpb`, fields: [pickTopic, Sel('ma_gv', 'Giảng viên phản biện', lecturers)], body: without('id') },
+      { title: 'Trả lại đề xuất phản biện', roles: ['BCN'], path: (v) => `/topics/${v.id}/gvpb`, fields: [pickTopic], body: () => ({ approve: false }) },
+      { title: 'Góp ý yêu cầu chỉnh sửa', roles: ['GV'], path: (v) => `/topics/${v.id}/pb-feedback`, fields: [pickTopic, F('noi_dung', 'Nội dung cần sửa', { type: 'textarea' })], body: without('id') },
+      { title: 'Nộp bản sửa theo góp ý phản biện', roles: ['SV'], path: (v) => `/topics/${v.id}/pb-response`, fields: [pickTopic, F('noi_dung', 'Trả lời góp ý', { type: 'textarea' }), F('tep_url', 'Bản đã sửa')], body: without('id') },
       { title: 'Lập phiếu nhận xét và chấm điểm', roles: ['GV'], path: (v) => `/topics/${v.id}/reviews`, fields: (s, v) => [pickTopic, Sel('loai_phieu', 'Loại phiếu', fixed([['BM07_GVHD', 'BM-07 (hướng dẫn)'], ['BM08_GVPB', 'BM-08 (phản biện)']])), F('noi_dung_nhan_xet', 'Nhận xét', { type: 'textarea' }), Opt('cau_hoi', 'Câu hỏi phản biện (mỗi dòng một câu)', { type: 'textarea' }), approve('Kết luận', { yes: 'Cho bảo vệ', no: 'Không cho bảo vệ' }), ...(v.loai_phieu === 'BM07_GVHD' ? [...perStudent(s, v.id, 'a11:', 'A11'), ...perStudent(s, v.id, 'a22:', 'A22')] : v.loai_phieu ? perStudent(s, v.id, 'pb:', 'Điểm phản biện') : [])], body: (v, s) => ({ loai_phieu: v.loai_phieu, noi_dung_nhan_xet: v.noi_dung_nhan_xet, ket_luan_cho_bao_ve: v.approve, cau_hoi_phan_bien: (v.cau_hoi || '').split('\n').filter(Boolean), diem_hd: Object.fromEntries(students(s, v.id).map((sv) => [sv, { a11: v['a11:' + sv], a22: v['a22:' + sv] }])), diem_pb: collect(v, 'pb:') }) },
     ],
   },
@@ -113,34 +160,48 @@ export const MODULES = [
     tables: [
       { title: 'Danh sách hội đồng', kind: 'council', rows: (s) => s.hoi_dong, cols: [['Tên', 'ten_hd'], ['Loại', 'loai_hd'], ['Ca họp', 'ca_hop'], ['Phòng', 'phong_hoc'], ['Thành viên', (r) => r.members], ['Trạng thái', 'trang_thai']] },
       { title: 'Đề tài trong hội đồng', kind: 'slot', rows: (s) => s.phan_bo_de_tai_hoi_dong, cols: [['Hội đồng', 'ma_hd'], ['Đề tài', 'ma_de_tai'], ['Thứ tự', 'thu_tu_bao_cao']] },
-      { title: 'Biên bản', rows: (s) => s.bien_ban_hoi_dong, cols: [['Hội đồng', 'ma_hd'], ['Đề tài', 'ma_de_tai'], ['Yêu cầu chỉnh sửa', 'yeu_cau_chinh_sua'], ['Đã đối chiếu', 'giao_vu_doi_chieu_ban_cung']] },
+      { title: 'Biên bản', rows: (s) => s.bien_ban_hoi_dong, cols: [['Hội đồng', 'ma_hd'], ['Đề tài', 'ma_de_tai'], ['Yêu cầu chỉnh sửa', 'yeu_cau_chinh_sua'], ['Chủ tịch ký', 'ky_chu_tich'], ['Đã đối chiếu', 'giao_vu_doi_chieu_ban_cung']] },
     ],
     actions: [
-      { title: 'Lập hội đồng', roles: ['GVU'], path: () => '/councils', fields: [F('ten_hd', 'Tên hội đồng'), Sel('loai_hd', 'Loại', fixed([['BAO_VE', 'Bảo vệ'], ['BC1', 'BC1'], ['BC2', 'BC2']])), F('ca_hop', 'Ngày giờ họp', { type: 'datetime-local' }), Sel('ma_bo_mon', 'Bộ môn', departments), Opt('de_tai_ids', 'Đề tài đủ điều kiện (chọn loại hội đồng trước)', { type: 'multi', options: (s, v) => (s.de_tai || []).filter((t) => rank(t) === { BC1: 2, BC2: 3, BAO_VE: 5 }[v.loai_hd]).map((t) => [String(t.ma_de_tai), t.ten_de_tai]) }), Sel('chu_tich', 'Chủ tịch', lecturers), Sel('thu_ky', 'Thư ký', lecturers), Sel('uy_vien', 'Ủy viên 1', lecturers), Opt('uv2', 'Ủy viên 2', { type: 'select', options: lecturers }), Opt('uv3', 'Ủy viên 3', { type: 'select', options: lecturers })], body: (v) => ({ ten_hd: v.ten_hd, loai_hd: v.loai_hd, ca_hop: v.ca_hop, ma_bo_mon: v.ma_bo_mon, de_tai_ids: v.de_tai_ids, thanh_vien: [['CHU_TICH', v.chu_tich], ['THU_KY', v.thu_ky], ['UY_VIEN', v.uy_vien], ['UY_VIEN', v.uv2], ['UY_VIEN', v.uv3]].filter(([, gv]) => gv).map(([vai_tro_hd, ma_gv]) => ({ ma_gv, vai_tro_hd })) }) },
+      { title: 'Lập hội đồng', roles: ['TBM'], path: () => '/councils', fields: [F('ten_hd', 'Tên hội đồng'), Sel('loai_hd', 'Loại', fixed([['BAO_VE', 'Bảo vệ'], ['BC1', 'BC1'], ['BC2', 'BC2']])), F('ca_hop', 'Ngày giờ họp', { type: 'datetime-local' }), Opt('de_tai_ids', 'Đề tài đủ điều kiện (chọn loại hội đồng trước)', { type: 'multi', options: (s, v) => (s.de_tai || []).filter((t) => (t.trang_thai_de_tai === `DU_DK_${v.loai_hd}` || (v.loai_hd === 'BAO_VE' && canRetake(s, t))) && inMyDepartment(s, t)).map((t) => [String(t.ma_de_tai), t.ten_de_tai]) }), Sel('chu_tich', 'Chủ tịch', lecturers), Sel('thu_ky', 'Thư ký', lecturers), Sel('uy_vien', 'Ủy viên 1', lecturers), Opt('uv2', 'Ủy viên 2', { type: 'select', options: lecturers }), Opt('uv3', 'Ủy viên 3', { type: 'select', options: lecturers })], body: (v) => ({ ten_hd: v.ten_hd, loai_hd: v.loai_hd, ca_hop: v.ca_hop, de_tai_ids: v.de_tai_ids, thanh_vien: [['CHU_TICH', v.chu_tich], ['THU_KY', v.thu_ky], ['UY_VIEN', v.uy_vien], ['UY_VIEN', v.uv2], ['UY_VIEN', v.uv3]].filter(([, gv]) => gv).map(([vai_tro_hd, ma_gv]) => ({ ma_gv, vai_tro_hd })) }) },
       { title: 'Phê duyệt hội đồng', roles: ['BCN'], path: (v) => `/councils/${v.id}/decide`, fields: [Sel('id', 'Hội đồng', councils), approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa' })], body: without('id') },
-      { title: 'Xếp phòng và công bố lịch', roles: ['GVU', 'TBM'], path: (v) => `/councils/${v.id}/room`, fields: [Sel('id', 'Hội đồng', councils), F('phong_hoc', 'Phòng học')], body: without('id') },
+      { title: 'Công bố lịch hội đồng', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
+      { title: 'Xếp phòng', roles: ['GVU'], path: (v) => `/councils/${v.id}/room`, fields: [Sel('id', 'Hội đồng', councils), F('phong_hoc', 'Phòng học')], body: without('id') },
+      {
+        title: 'Phiếu chấm của tôi',
+        roles: ['GV'],
+        path: (v) => `/councils/${v.hd}/topics/${v.topic}/my-score`,
+        fields: (s, v) => [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), ...students(s, v.topic).map((sv) => Opt('d:' + sv, `Điểm: ${person(s, sv)}`, { type: 'number' }))],
+        body: (v) => ({ scores: collect(v, 'd:') }),
+      },
       {
         title: 'Thư ký nhập điểm và biên bản',
         roles: ['GV'],
         path: (v) => `/councils/${v.hd}/topics/${v.topic}/scores`,
         fields: (s, v) => {
-          const board = s.hoi_dong?.find((h) => String(h.ma_hd) === v.hd)?.thanh_vien || []
+          const seats = board(s, v).filter((m) => !v.away?.includes(m.ma_gv))
           const present = students(s, v.topic).filter((sv) => !v.vang?.includes(sv))
+          // điểm thành viên đã tự ghi: để trống ô thì máy chủ dùng điểm này
+          const own = (sv, gv) => s.phieu_cham_hoi_dong?.find((p) => String(p.ma_hd) === v.hd && String(p.ma_de_tai) === v.topic && p.ma_sv === sv && p.ma_gv === gv)?.diem_ca_nhan
           return [
             Sel('hd', 'Hội đồng', councils),
             Sel('topic', 'Đề tài', councilTopics),
-            Opt('vang', 'Sinh viên vắng bảo vệ', { type: 'multi', options: () => students(s, v.topic).map((sv) => [sv, person(s, sv)]) }),
-            ...present.flatMap((sv) => board.map((m) => num(`d:${sv}|${m.ma_gv}`, `${person(s, sv)}, điểm của ${person(s, m.ma_gv)}`))),
-            Opt('noi_dung_hoi_dap', 'Nội dung hỏi đáp', { type: 'textarea' }),
+            Opt('away', 'Thành viên hội đồng vắng họp', { type: 'multi', options: () => board(s, v).map((m) => [m.ma_gv, person(s, m.ma_gv)]) }),
+            Opt('vang', 'Sinh viên vắng', { type: 'multi', options: () => studentList(s, v.topic) }),
+            ...present.flatMap((sv) => seats.map((m) => Opt(`d:${sv}|${m.ma_gv}`, `${person(s, sv)}, điểm của ${person(s, m.ma_gv)}${own(sv, m.ma_gv) != null ? ` (đã tự ghi ${own(sv, m.ma_gv)})` : ''}`, { type: 'number' }))),
+            ...(isDefense(s, v) ? [Opt('failed', 'Sinh viên bảo vệ không đạt', { type: 'multi', options: () => studentList(s, v.topic) })] : []),
+            Opt('noi_dung_hoi_dap', 'Nội dung hỏi đáp (ghi lý do nếu có sinh viên không đạt)', { type: 'textarea' }),
             Opt('yeu_cau_chinh_sua', 'Yêu cầu chỉnh sửa', { type: 'textarea' }),
           ]
         },
         body: (v) => {
           const scores = {}
           Object.entries(collect(v, 'd:')).forEach(([k, x]) => { const [sv, gv] = k.split('|'); (scores[sv] ||= {})[gv] = x })
-          return { scores, vang_bao_ve: Object.fromEntries((v.vang || []).map((sv) => [sv, true])), noi_dung_hoi_dap: v.noi_dung_hoi_dap, yeu_cau_chinh_sua: v.yeu_cau_chinh_sua }
+          const flags = (list) => Object.fromEntries((list || []).map((sv) => [sv, true]))
+          return { scores, vang_bao_ve: flags(v.vang), khong_dat: flags(v.failed), vang_thanh_vien: v.away || [], noi_dung_hoi_dap: v.noi_dung_hoi_dap, yeu_cau_chinh_sua: v.yeu_cau_chinh_sua }
         },
       },
+      { title: 'Chủ tịch ký chốt biên bản', roles: ['GV'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/chair-sign`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
       { title: 'Giáo vụ đối chiếu biên bản', roles: ['GVU'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/verify-hardcopy`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
       { title: 'Hoãn bảo vệ', roles: ['BCN'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/postpone`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), F('ly_do', 'Lý do')], body: without('hd', 'topic') },
     ],
@@ -149,12 +210,14 @@ export const MODULES = [
     name: 'Điểm',
     tables: [
       topicTable,
-      { title: 'Điểm học phần', rows: (s) => s.diem_hoc_phan_sv, cols: [['Đề tài', 'ma_de_tai'], ['Sinh viên', 'ma_sv'], ['A11', 'a11_5'], ['A12', 'a12_10'], ['A13', 'a13_15'], ['A14', 'a14_15'], ['A22', 'a22_55'], ['Tổng kết', 'diem_tong_ket'], ['Khóa sổ', 'da_khoa_so_hoc_phan']] },
+      { title: 'Điểm học phần', rows: (s) => s.diem_hoc_phan_sv, cols: [['Đề tài', 'ma_de_tai'], ['Sinh viên', 'ma_sv'], ['A11', 'a11_5'], ['A12', 'a12_10'], ['A13', 'a13_15'], ['A14', 'a14_15'], ['A22', 'a22_55'], ['Tổng kết', 'diem_tong_ket'], ['Kết quả', 'ket_qua_bao_ve'], ['Khoa ký', 'bcn_ky_duyet'], ['Khóa sổ', 'da_khoa_so_hoc_phan']] },
       { title: 'Chỉnh sửa sau bảo vệ BM-11', kind: 'bm11', rows: (s) => s.xac_nhan_chinh_sua_bm11, cols: [['Đề tài', 'ma_de_tai'], ['Nội dung đã sửa', 'noi_dung_da_sua'], ['GVHD', 'xac_nhan_gvhd'], ['Thư ký', 'xac_nhan_thu_ky_hd'], ['Giáo vụ', 'giao_vu_nhan_luu_chieu']] },
     ],
     actions: [
-      { title: 'Nộp bản chỉnh sửa BM-11', roles: ['SV'], path: (v) => `/topics/${v.id}/bm11`, fields: [pickTopic, F('noi_dung_da_sua', 'Giải trình chỉnh sửa', { type: 'textarea' }), F('tep_bao_cao_luu_chieu_url', 'Đường dẫn bản lưu chiểu')], body: without('id') },
+      { title: 'Nộp bản chỉnh sửa BM-11', roles: ['SV'], path: (v) => `/topics/${v.id}/bm11`, fields: [pickTopic, F('noi_dung_da_sua', 'Giải trình chỉnh sửa', { type: 'textarea' }), F('tep_bao_cao_luu_chieu_url', 'Bản lưu chiểu')], body: without('id') },
       { title: 'Ký xác nhận BM-11', roles: ['GV', 'GVU'], path: (v) => `/bm11/${v.id}/sign`, fields: (s) => [Sel('id', 'Hồ sơ', () => (s.xac_nhan_chinh_sua_bm11 || []).map((x) => [String(x.ma_bm11), topicName(s, x.ma_de_tai)])), Sel('who', 'Ký với tư cách', fixed(s.activeRole === 'GVU' ? [['gvu', 'Giáo vụ nhận lưu chiểu']] : [['gvhd', 'Giảng viên hướng dẫn'], ['tk', 'Thư ký hội đồng']]))], body: without('id') },
+      { title: 'Ký duyệt bảng điểm', roles: ['BCN'], path: () => '/grades/sign', fields: [], body: empty },
+      { title: 'Xuất bảng điểm', roles: ['GVU'], run: exportGrades },
       { title: 'Khóa sổ học phần', roles: ['GVU'], path: (v) => `/topics/${v.id}/lock-grades`, fields: [pickTopic], body: empty },
     ],
   },

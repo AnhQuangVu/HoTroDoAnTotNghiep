@@ -26,4 +26,11 @@ public class ThucHienController {
     @Operation(summary = "Giáo vụ xác nhận hồ sơ báo cáo")
     @PostMapping("/gvu-bc")
     public Res sign(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.gvuSignBc(id, new Body(in)); }
+
+    @io.swagger.v3.oas.annotations.Operation(summary = "Ghi sổ theo dõi đề tài (FR-04.4)")
+    @org.springframework.web.bind.annotation.PostMapping("/logbook")
+    public vn.edu.hou.fit.doan.common.Res logbook(@org.springframework.web.bind.annotation.PathVariable long id,
+                                                  @org.springframework.web.bind.annotation.RequestBody java.util.Map<String, Object> in) {
+        return s.logbook(id, new vn.edu.hou.fit.doan.common.Body(in));
+    }
 }
