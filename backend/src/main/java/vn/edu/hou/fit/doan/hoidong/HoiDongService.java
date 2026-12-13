@@ -397,7 +397,8 @@ public class HoiDongService {
             d.diemTongKet = !ok ? BigDecimal.ZERO : TopicRules.round1(part(d.a11_5, w(), "a11", "0.05")
                     .add(part(d.a12_10, w(), "a12", "0.10")).add(part(d.a13_15, w(), "a13", "0.15"))
                     .add(part(d.a14_15, w(), "a14", "0.15")).add(part(a22, w(), "a22", "0.55")));
-            d.ketQuaBaoVe = !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) ? "KHONG_DAT" : "DAT";
+            BigDecimal passScore = new BigDecimal(Body.text(w().getOrDefault("pass_score", "4.0")));
+            d.ketQuaBaoVe = !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) || d.diemTongKet.compareTo(passScore) < 0 ? "KHONG_DAT" : "DAT";
             if (d.ketQuaBaoVe.equals("DAT")) passed++;
         }
 

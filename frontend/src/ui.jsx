@@ -142,18 +142,19 @@ function DateField({ f, value, set }) {
 }
 
 // Một trường nhập. options: [[giá trị, nhãn]]
-function Field({ f, value, set, options }) {
+function Field({ f, value, set, options, state }) {
   if (f.name.endsWith('_url')) return <FileField f={f} value={value} set={set} />
   if (f.type === 'date') return <label><span>{f.label}{f.required && <em> *</em>}</span><DateField f={f} value={value} set={set} /></label>
   if (f.type === 'multi') {
     const chosen = value || []
+    const max = typeof f.max === 'function' ? f.max(state) : f.max
     return (
       <fieldset>
         <legend>{f.label}</legend>
         {options.length === 0 && <span className="muted">Không có lựa chọn.</span>}
         {options.map(([v, l]) => (
           <label key={v} className="check">
-            <input type="checkbox" checked={chosen.includes(v)} disabled={f.max && !chosen.includes(v) && chosen.length >= f.max}
+            <input type="checkbox" checked={chosen.includes(v)} disabled={max != null && !chosen.includes(v) && chosen.length >= max}
               onChange={(e) => set(e.target.checked ? [...chosen, v] : chosen.filter((x) => x !== v))} />{text(l)}
           </label>
         ))}
@@ -253,7 +254,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
           <div className="fields">
             {fields.map((f) => (
               <Fragment key={f.name}>
-                <Field f={f} value={values[f.name] ?? current[f.name] ?? undefined} options={f.options?.(state, { ...values, ...preset }) || []}
+                <Field f={f} state={state} value={values[f.name] ?? current[f.name] ?? undefined} options={f.options?.(state, { ...values, ...preset }) || []}
                   set={(x) => setValues((old) => { const next = { ...old, [f.name]: x }; return action.onChange ? action.onChange(f.name, x, next) : next })} />
                 {f.excel && <ExcelImport {...f.excel} set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />}
                 {f.name === 'ten_de_tai' && !action.check && (

@@ -225,7 +225,7 @@ function Workspace({ user, onLogout }) {
               { id: 'taikhoan', label: 'Tài khoản & Nhật ký', show: role === 'ADMIN' },
             ].filter((t) => t.show)
             const active = tabs.some((t) => t.id === adminTab) ? adminTab : tabs[0]?.id
-            const dotTitles = new Set(['Mở đợt đồ án mới', 'Đặt mốc hạn của đợt hiện tại', 'Giới hạn dung lượng tệp', 'Cấu hình trọng số điểm'])
+            const dotTitles = new Set(['Mở đợt đồ án mới', 'Đặt mốc hạn của đợt hiện tại', 'Cấu hình quy định đợt', 'Cấu hình trọng số điểm'])
             const shownActions = active === 'dot' ? actions.filter((a) => dotTitles.has(a.title))
               : active === 'taikhoan' ? actions.filter((a) => !dotTitles.has(a.title) && a.custom !== 'reminders') : []
             const shownTables = active === 'dot' ? page.tables.filter((t) => t.title === 'Đợt đồ án' && allowed(t))

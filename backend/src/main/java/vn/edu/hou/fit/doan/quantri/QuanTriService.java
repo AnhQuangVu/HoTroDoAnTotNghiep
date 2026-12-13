@@ -279,6 +279,18 @@ public class QuanTriService {
                     throw ApiException.sai("Giới hạn dung lượng tệp phải từ 1 đến 200 MB.");
                 }
             }
+            if (cfg.containsKey("max_group_members")) {
+                if (!Body.isNumber(cfg.get("max_group_members")) || new BigDecimal(Body.text(cfg.get("max_group_members"))).compareTo(BigDecimal.ONE) < 0
+                        || new BigDecimal(Body.text(cfg.get("max_group_members"))).compareTo(BigDecimal.TEN) > 0) {
+                    throw ApiException.sai("Số thành viên tối đa mỗi nhóm phải từ 1 đến 10.");
+                }
+            }
+            if (cfg.containsKey("pass_score")) {
+                if (!Body.isNumber(cfg.get("pass_score")) || new BigDecimal(Body.text(cfg.get("pass_score"))).signum() < 0
+                        || new BigDecimal(Body.text(cfg.get("pass_score"))).compareTo(BigDecimal.TEN) > 0) {
+                    throw ApiException.sai("Điểm đạt tối thiểu phải từ 0 đến 10.");
+                }
+            }
             Map<String, Object> merged = new LinkedHashMap<>(dot.cauHinhTrongSoJson);
             merged.putAll(cfg);
             dot.cauHinhTrongSoJson = merged;
