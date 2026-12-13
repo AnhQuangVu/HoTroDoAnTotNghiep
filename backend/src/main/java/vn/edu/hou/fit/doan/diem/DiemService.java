@@ -42,6 +42,8 @@ public class DiemService {
     public Res submitBm11(long id, Body in) {
         var t = rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
         if (t.dt().trangThaiDeTai.equals("CHO_BAO_VE_LAI")) throw ApiException.xungDot("Đề tài chưa bảo vệ đạt, đang chờ bảo vệ lần 2.");
+        var deadline = rules.currentCohort().hanChinhSuaBm11;
+        if (deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa BM-11.");
         String content = in.str("noi_dung_da_sua"), url = in.str("tep_bao_cao_luu_chieu_url");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.");
         XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
