@@ -1,4 +1,5 @@
 import { date } from '../labels.js'
+import Due from '../due.jsx'
 
 const DEADLINES = [
   ['han_nop_don_bm01', 'Nộp đơn BM-01'], ['han_dang_ky_nhom', 'Đăng ký nhóm'], ['han_nop_de_cuong', 'Nộp đề cương'],
@@ -6,14 +7,13 @@ const DEADLINES = [
   ['han_nop_ho_so_bv', 'Nộp hồ sơ bảo vệ'], ['han_bao_ve', 'Bảo vệ'], ['han_chinh_sua_bm11', 'Chỉnh sửa sau bảo vệ'],
 ]
 
-function Due({ days }) {
-  if (days == null) return null
-  if (days < 0) return <span className="badge red">Quá hạn {-days} ngày</span>
-  if (days === 0) return <span className="badge red">Hết hạn hôm nay</span>
-  return <span className={'badge ' + (days <= 7 ? 'amber' : 'slate')}>Còn {days} ngày</span>
+// mốc nào làm ở phân hệ nào
+const MODULE = {
+  han_nop_don_bm01: 'Đăng ký đề tài', han_dang_ky_nhom: 'Đăng ký đề tài', han_nop_de_cuong: 'Đăng ký đề tài', han_doi_de_tai: 'Đăng ký đề tài',
+  han_nop_bc1: 'Thực hiện đề tài', han_nop_bc2: 'Thực hiện đề tài', han_nop_ho_so_bv: 'Xét bảo vệ', han_bao_ve: 'Hội đồng', han_chinh_sua_bm11: 'Điểm',
 }
 
-export default function Overview({ state, todo, open }) {
+export default function Overview({ state, todo, open, editDeadlines }) {
   const dot = state.dot_do_an
   if (!dot) return null
   const today = new Date().toLocaleDateString('sv-SE') // dạng năm-tháng-ngày theo giờ máy
@@ -47,11 +47,12 @@ export default function Overview({ state, todo, open }) {
         <div className="card-head">
           <h2>Đợt {dot.ma_dot}, năm học {dot.nam_hoc}</h2>
           <span className="muted">{date(dot.ngay_bat_dau)} đến {date(dot.ngay_ket_thuc)}</span>
+          {editDeadlines}
         </div>
         <ol className="timeline">
           {DEADLINES.map(([key, label]) => (
             <li key={key} className={key === next ? 'next' : dot[key] && dot[key] < today ? 'past' : ''}>
-              <span>{label}</span>
+              <button type="button" onClick={() => open(MODULE[key])}>{label}</button>
               <time>{dot[key] ? date(dot[key]) : 'Chưa đặt'}</time>
             </li>
           ))}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import BusyButton from './busy.jsx'
+import { saveIcs } from './exports.js'
 import Login from './pages/Login.jsx'
 import Overview from './pages/Overview.jsx'
 import { Action, Table } from './ui.jsx'
@@ -137,7 +138,7 @@ function Workspace({ user, onLogout }) {
     const list = kind ? mine.filter((a) => ROW_ACTIONS[a.title]?.on === kind) : [] // bảng chỉ xem thì không có nút
     // trợ lý phản biện (FR-09.2): chỉ giảng viên phản biện của đề tài đó
     const reviewing = (row) => kind === 'topic' && current === 'Xét bảo vệ' && role === 'GV' && row.ma_gvpb === state.currentUserId
-    if (!list.length && kind !== 'topic' && kind !== 'bm01') return undefined
+    if (!list.length && !['topic', 'bm01', 'council'].includes(kind)) return undefined
     return (row) => {
       const buttons = list.filter((a) => ROW_ACTIONS[a.title].when(row, state))
         .map((a) => <Action key={role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast}
@@ -145,6 +146,9 @@ function Workspace({ user, onLogout }) {
       if (reviewing(row)) buttons.push(<Assistant key="assistant" topic={row} notify={setToast}
         reportUrl={state.ho_so_bao_ve_bm09?.find((h) => h.ma_de_tai === row.ma_de_tai)?.bao_cao_url} />)
       if (kind === 'topic') buttons.push(<Forms key="forms" topic={row} />)
+      if (kind === 'council' && ['DA_CONG_BO', 'DA_NHAP_BIEN_BAN'].includes(row.trang_thai)) {
+        buttons.push(<button key="ics" className="btn small" onClick={() => saveIcs(row)}>Thêm vào lịch</button>)
+      }
       if (kind === 'bm01') {
         buttons.push(<BusyButton key="pdf" run={() => download(`/api/petitions/${row.ma_bm01}/form?format=pdf`, 'BM-01.pdf').catch((e) => setToast(e.message))}>Tải PDF</BusyButton>)
         buttons.push(<BusyButton key="word" run={() => download(`/api/petitions/${row.ma_bm01}/form`, 'BM-01.docx').catch((e) => setToast(e.message))}>Tải Word</BusyButton>)
@@ -190,7 +194,9 @@ function Workspace({ user, onLogout }) {
           <h1>{current}</h1>
           {error && <p role="alert" className="alert">{error}</p>}
           {state.mustChangePassword && <p className="warning">Bạn đang dùng mật khẩu được cấp. Hãy bấm “Đổi mật khẩu” ở góc trên.</p>}
-          {current === HOME && !state.mustChangePassword && <Overview state={state} todo={todo} open={setCurrent} />}
+          {current === HOME && !state.mustChangePassword && <Overview state={state} todo={todo} open={setCurrent} editDeadlines={MODULES.flatMap((m) => m.actions)
+            .filter((a) => a.title === 'Đặt mốc hạn của đợt hiện tại' && allowed(a))
+            .map((a) => <Action key={role} action={a} label="Sửa mốc hạn" state={state} reload={reload} notify={setToast} />)} />}
           {!state.mustChangePassword && actions.length > 0 && (
             <div className="actions">
               {actions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}

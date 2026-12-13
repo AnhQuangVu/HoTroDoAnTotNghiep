@@ -39,10 +39,33 @@ export async function api(path, body) {
     : {}))
 }
 
-export async function upload(file) {
+// fetch không báo được tiến trình gửi nên dùng XMLHttpRequest.
+export async function upload(file, onProgress) {
+  await api('/auth/me') // làm mới token trước, vì yêu cầu dưới đây không tự làm mới
   const form = new FormData()
   form.append('file', file)
-  return (await unwrap(await request('/api/upload', { method: 'POST', body: form }))).data
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/upload')
+    xhr.setRequestHeader('Authorization', 'Bearer ' + sessionStorage.getItem('token'))
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100))
+    xhr.onerror = () => reject(new Error('Mất kết nối khi đang tải lên.'))
+    xhr.onload = () => {
+      let json
+      try { json = JSON.parse(xhr.responseText) } catch { json = { ok: false, message: 'Lỗi máy chủ: ' + xhr.status } }
+      if (json.ok) resolve(json.data)
+      else reject(new Error(json.message))
+    }
+    xhr.send(form)
+  })
+}
+
+// Địa chỉ tạm trong trình duyệt để xem PDF mà không lưu về máy. Máy chủ trả mọi tệp là octet-stream
+// nên phải gán kiểu PDF thì trình duyệt mới hiển thị.
+export async function blobUrl(url) {
+  const res = await request(url)
+  if (!res.ok) await unwrap(res)
+  return URL.createObjectURL(new Blob([await res.blob()], { type: 'application/pdf' }))
 }
 
 // Tệp trên máy chủ cần token nên không mở bằng thẻ <a> được: tải về rồi lưu.

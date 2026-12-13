@@ -1,5 +1,7 @@
 import { Fragment, useRef, useState, useEffect } from 'react'
 import { api } from './api.js'
+import Due, { nextDays } from './due.jsx'
+import { saveCsv } from './exports.js'
 import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
@@ -28,14 +30,28 @@ const size = (v) => (typeof v !== 'string' ? undefined : v.length > 24 ? 'long' 
 
 export function Table({ title, rows, cols, state, rowActions, search }) {
   const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('')
   const all = rows || []
   const value = (r, f, h) => (typeof f === 'function' ? f(r) : named(state, h, f, r[f]))
-  const shown = all.filter((r) => cols.some(([h, f]) => String(value(r, f, h) ?? '').toLowerCase().includes(query.toLowerCase())))
+  const statusKey = cols.map(([, f]) => f).find((f) => typeof f === 'string' && f.includes('trang_thai'))
+  const statuses = statusKey ? [...new Set(all.map((r) => r[statusKey]).filter(Boolean))] : []
+  const plain = (v) => (v === true ? 'Có' : v === false ? 'Không' : v == null ? '' : badge(v)?.[0] || date(String(v)))
+  const exportRows = () => saveCsv(title, [cols.map(([h]) => h), ...shown.map((r) => cols.map(([h, f]) => plain(value(r, f, h))))])
+  const shown = all.filter((r) => !status || r[statusKey] === status).filter((r) => cols.some(([h, f]) => String(value(r, f, h) ?? '').toLowerCase().includes(query.toLowerCase())))
   return (
     <section className="card">
       <div className="card-head">
         <h2>{title} <span className="count">{all.length}</span></h2>
+        <span className="tools">
+        {statuses.length > 1 && (
+          <select aria-label={'Lọc trạng thái ' + title} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Mọi trạng thái</option>
+            {statuses.map((v) => <option key={v} value={v}>{plain(v)}</option>)}
+          </select>
+        )}
+        {['ADMIN', 'BCN', 'GVU', 'TBM'].includes(state.activeRole) && shown.length > 0 && <button type="button" className="btn small" onClick={exportRows}>Xuất CSV</button>}
         {(search || all.length > 5) && <input type="search" placeholder="Tìm trong bảng…" aria-label={'Tìm trong ' + title} value={query} onChange={(e) => setQuery(e.target.value)} />}
+        </span>
       </div>
       {shown.length === 0 ? (
         <p className="blank">{all.length ? 'Không có dòng nào khớp.' : 'Chưa có dữ liệu.'}</p>
@@ -48,7 +64,8 @@ export function Table({ title, rows, cols, state, rowActions, search }) {
                 <tr key={JSON.stringify(r) + i}>
                   {cols.map(([h, f]) => {
                     const v = value(r, f, h)
-                    return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} /> : cell(v)}</td>
+                    return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} /> : cell(v)}
+                      {f === 'trang_thai_de_tai' && ['SV', 'GV'].includes(state.activeRole) && <> <Due days={nextDays(state, v)} /></>}</td>
                   })}
                   {rowActions && <td data-label="Thao tác" className="row-actions">{rowActions(r)}</td>}
                 </tr>
@@ -85,7 +102,7 @@ function Field({ f, value, set, options }) {
     const list = f.type === 'bool' ? [['1', f.yes || 'Đồng ý'], ['0', f.no || 'Không đồng ý']] : options
     input = <select {...props}><option value="">-- Chọn --</option>{list.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
   } else if (f.type === 'textarea') input = <textarea rows="3" {...props} />
-  else input = <input type={f.type || 'text'} step={f.type === 'number' ? 'any' : undefined} {...props} />
+  else input = <input type={f.type || 'text'} step={f.type === 'number' ? 'any' : undefined} min={f.min} {...props} />
   return <label><span>{f.label}{f.required && <em> *</em>}</span>{input}</label>
 }
 
@@ -98,6 +115,9 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
   const [check, setCheck] = useState(null) // kết quả kiểm tra trùng và tên đã kiểm tra
   const all = typeof action.fields === 'function' ? action.fields(state, { ...values, ...preset }) : action.fields || []
   const fields = all.filter((f) => !preset || !(f.name in preset)) // trường đã biết từ dòng được bấm
+
+  const current = action.initial?.(state, { ...values, ...preset }) || {}
+  const warning = action.warn?.(state, { ...values, ...preset })
 
   function open() {
     setValues({})
@@ -152,7 +172,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
           <div className="fields">
             {fields.map((f) => (
               <Fragment key={f.name}>
-                <Field f={f} value={values[f.name]} options={f.options?.(state, { ...values, ...preset }) || []}
+                <Field f={f} value={values[f.name] ?? current[f.name] ?? undefined} options={f.options?.(state, { ...values, ...preset }) || []}
                   set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />
                 {f.name === 'ten_de_tai' && !action.check && (
                   <button type="button" className="btn small" disabled={!title} onClick={checkTitle}>Kiểm tra trùng</button>
@@ -162,6 +182,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
             ))}
             {fields.length === 0 && <p>Xác nhận “{label || action.title}”?</p>}
             {action.confirm && <p className="danger">{action.confirm}</p>}
+            {warning && <p role="status" className="warning">{warning}</p>}
           </div>
           {error && <p role="alert" className="alert">{error}</p>}
           <div className="dialog-foot">
