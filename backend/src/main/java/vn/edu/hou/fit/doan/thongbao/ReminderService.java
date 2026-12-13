@@ -1,6 +1,7 @@
 package vn.edu.hou.fit.doan.thongbao;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -32,11 +33,15 @@ public class ReminderService {
     private final HoSoBaoVeRepo dossiers;
     private final NhanXetRepo reviews;
     private final XacNhanChinhSuaRepo corrections;
+    private final HoiDongRepo councils;
+    private final PhanBoDeTaiRepo slots;
+    private final ThanhVienHoiDongRepo seats;
     private final String from;
     private final JavaMailSenderImpl mail;
 
     public ReminderService(DotDoAnRepo cohorts, NguoiDungRepo users, NhomSvRepo groups, ThanhVienNhomRepo members, DeTaiRepo topics,
                            NopSanPhamDotRepo submissions, HoSoBaoVeRepo dossiers, NhanXetRepo reviews, XacNhanChinhSuaRepo corrections,
+                           HoiDongRepo councils, PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats,
                            @Value("${app.smtp.host:}") String host, @Value("${app.smtp.port:587}") int port,
                            @Value("${app.smtp.user:}") String user, @Value("${app.smtp.password:}") String password,
                            @Value("${app.smtp.from:}") String from) {
@@ -49,6 +54,9 @@ public class ReminderService {
         this.dossiers = dossiers;
         this.reviews = reviews;
         this.corrections = corrections;
+        this.councils = councils;
+        this.slots = slots;
+        this.seats = seats;
         this.from = from.isBlank() ? user : from;
         if (host.isBlank()) {
             this.mail = null;
@@ -119,6 +127,19 @@ public class ReminderService {
                     }
                 });
             }
+        }
+        // Lịch hội đồng đã công bố: báo cho nhóm được xếp và thành viên hội đồng.
+        DateTimeFormatter time = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
+        for (HoiDong h : councils.findByMaDotOrderByMaHdDesc(d.maDot)) {
+            if (!List.of("DA_CONG_BO", "DA_NHAP_BIEN_BAN").contains(h.trangThai)
+                    || h.caHop.isBefore(LocalDateTime.now())
+                    || !daysLeft.test((int) ChronoUnit.DAYS.between(LocalDate.now(), h.caHop.toLocalDate()))) continue;
+            String when = h.caHop.format(time) + (h.phongHoc == null ? "" : ", phòng " + h.phongHoc);
+            String label = "BAO_VE".equals(h.loaiHd) ? "Lịch bảo vệ" : "Lịch báo cáo " + h.loaiHd;
+            for (PhanBoDeTai p : slots.findByMaHd(h.maHd)) {
+                topics.findById(p.maDeTai).ifPresent(t -> members.findByMaNhom(t.maNhom).forEach(m -> add.accept(m.maSv, label + ": " + when)));
+            }
+            seats.findByMaHd(h.maHd).forEach(s -> add.accept(s.maGv, label + " (" + h.tenHd + "): " + when));
         }
         return out;
     }
