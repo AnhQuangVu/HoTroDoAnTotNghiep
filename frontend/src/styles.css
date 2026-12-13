@@ -45,9 +45,10 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .reminders-body { padding: 10px 16px 0; }
 .reminders-body p { margin: 0 0 8px; }
-.date-field { display: flex; gap: 6px; align-items: center; }
+.date-field { position: relative; display: flex; gap: 6px; align-items: center; }
 .date-field input[type="text"] { flex: 1; }
-.date-field .date-pick { width: 40px; padding: 7px 6px; cursor: pointer; flex: 0 0 40px; }
+.date-field .date-btn { padding: 8px 10px; display: inline-flex; align-items: center; justify-content: center; }
+.date-field .date-pick { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 .row-actions { white-space: nowrap; }
 .row-actions .btn { margin-right: 6px; }
 .row-actions dialog { white-space: normal; }

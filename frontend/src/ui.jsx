@@ -110,6 +110,7 @@ function ExcelImport({ header, sample, set }) {
 function DateField({ f, value, set }) {
   const toDisplay = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
   const [draft, setDraft] = useState(null)
+  const picker = useRef(null)
   const shown = draft !== null ? draft : toDisplay(value)
 
   function onText(e) {
@@ -128,7 +129,13 @@ function DateField({ f, value, set }) {
     <div className="date-field">
       <input type="text" placeholder="dd/mm/yyyy" value={shown} required={f.required}
         onChange={onText} onBlur={() => setDraft(null)} />
-      <input type="date" className="date-pick" aria-label={f.label} value={value ?? ''} min={f.min}
+      <button type="button" className="btn date-btn" aria-label={`Chọn ${f.label}`}
+        onClick={() => (picker.current?.showPicker ? picker.current.showPicker() : picker.current?.focus())}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+      </button>
+      <input ref={picker} type="date" className="date-pick" tabIndex={-1} aria-hidden="true" value={value ?? ''} min={f.min}
         onChange={(e) => { setDraft(null); set(e.target.value) }} />
     </div>
   )
