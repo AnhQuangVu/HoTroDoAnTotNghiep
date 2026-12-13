@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.*;
 
 public interface NhatKyRepo extends JpaRepository<NhatKy, Long> {
     List<NhatKy> findTop120ByOrderByMaLogDesc();
+    List<NhatKy> findTop400ByHanhDongOrderByMaLogDesc(String hanhDong);
     Optional<NhatKy> findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc(String hd, String id);
     List<NhatKy> findByThoiGianGreaterThanEqualOrderByMaLogDesc(java.time.LocalDateTime tu);
 }
