@@ -173,7 +173,11 @@ public class HoiDongService {
             slots.save(p);
         }
         audit.log("LAP_HOI_DONG_UC10A", "hoi_dong", h.maHd, null, Map.of("ten_hd", name, "members", list.size()));
-        return Res.ok(Map.of("ma_hd", h.maHd), "Đã lập danh sách hội đồng, chờ Giáo vụ Khoa xếp phòng.");
+        List<String> absent = kind.equals("BAO_VE") ? topicIds.stream().map(x -> rules.topic(x).dt().maGvpb)
+                .filter(gv -> gv != null && !lecturers.contains(gv)).distinct()
+                .map(gv -> users.findById(gv).map(u -> u.hoTen).orElse(gv)).toList() : List.of();
+        String hint = absent.isEmpty() ? "" : " Gợi ý: nên có giảng viên phản biện trong hội đồng (còn thiếu " + String.join(", ", absent) + ").";
+        return Res.ok(Map.of("ma_hd", h.maHd), "Đã lập danh sách hội đồng, chờ Giáo vụ Khoa xếp phòng." + hint);
     }
 
     public Res decide(long id, Body in) {
