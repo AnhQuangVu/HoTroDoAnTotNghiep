@@ -140,6 +140,26 @@ public class FormService {
         return d;
     }
 
+    /** Trọn bộ biểu mẫu đã có dữ liệu của mọi đề tài trong một hội đồng, mỗi đề tài một thư mục. */
+    public byte[] councilBundle(long maHd) {
+        me.require("ADMIN", "BCN", "GVU", "TBM");
+        var assigned = slots.findByMaHd(maHd);
+        if (assigned.isEmpty()) throw ApiException.khongThay("Hội đồng này chưa có đề tài.");
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(bytes, java.nio.charset.StandardCharsets.UTF_8)) {
+            for (var p : assigned) {
+                for (var form : list(p.maDeTai)) {
+                    zip.putNextEntry(new java.util.zip.ZipEntry("de-tai-" + p.maDeTai + "/" + form.get("ma") + ".docx"));
+                    zip.write(document(p.maDeTai, form.get("ma")).build());
+                    zip.closeEntry();
+                }
+            }
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        return bytes.toByteArray();
+    }
+
     /** BM-01: đơn xin làm đồ án, khóa luận của sinh viên diện xét riêng. */
     public Docx petition(long id) {
         DonBm01 p = petitions.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đơn."));

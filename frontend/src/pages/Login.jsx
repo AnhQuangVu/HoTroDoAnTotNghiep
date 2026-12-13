@@ -8,7 +8,7 @@ const STEPS = [
   ['Hoàn thành', 'Chỉnh sửa, lưu chiểu, khóa sổ điểm'],
 ]
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, notice }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -39,6 +39,7 @@ export default function Login({ onLogin }) {
         </div>
         <form className="login" onSubmit={submit}>
           <h2>Đăng nhập</h2>
+          {notice && !error && <p role="status" className="warning">{notice}</p>}
           <label>Mã người dùng hoặc email<input name="identity" autoComplete="username" required autoFocus /></label>
           <label>Mật khẩu<input name="password" type="password" autoComplete="current-password" required /></label>
           {error && <p role="alert" className="alert">{error}</p>}

@@ -49,7 +49,7 @@ export const ROW_ACTIONS = {
   'Duyệt đơn BM-01': byId('bm01', 'ma_bm01', 'Duyệt', (d, s) => (s.activeRole === 'GV'
     ? d.trang_thai === 'CHO_GV' && d.ma_gvhd_du_kien === s.currentUserId
     : ['CHO_GV', 'CHO_DUYET'].includes(d.trang_thai))),
-  'Rời nhóm hoặc gỡ thành viên': byId('group', 'ma_nhom', 'Gỡ thành viên', () => true),
+  'Rời nhóm hoặc gỡ thành viên': byId('group', 'ma_nhom', 'Gỡ thành viên', (g, s) => rank(s.de_tai?.find((t) => t.ma_nhom === g.ma_nhom)) <= 1),
   'Phân công giảng viên hướng dẫn': byId('group', 'ma_nhom', 'Phân công GVHD', () => true),
   'Duyệt phân công GVHD': byId('group', 'ma_nhom', 'Duyệt GVHD', (g) => !!g.ma_gvhd_de_xuat),
   'Duyệt đề cương': topic('Duyệt đề cương', (t, s) => t.trang_thai_de_tai === 'MOI_DANG_KY' && supervises(s, t)),

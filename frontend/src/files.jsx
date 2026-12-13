@@ -1,13 +1,38 @@
 // Đường dẫn tài liệu: tệp trên máy chủ thì tải về, liên kết ngoài thì mở tab mới.
-import { useState } from 'react'
-import { download, upload } from './api.js'
+import BusyButton from './busy.jsx'
+import { useRef, useState } from 'react'
+import { blobUrl, download, upload } from './api.js'
+
+// Đóng hộp thoại thì giải phóng địa chỉ tạm.
+function Preview({ url, onError }) {
+  const dialog = useRef(null)
+  const [src, setSrc] = useState('')
+  async function open() {
+    try {
+      setSrc(await blobUrl(url))
+      dialog.current.showModal()
+    } catch (e) {
+      onError(e.message)
+    }
+  }
+  return (
+    <>
+      <BusyButton run={open}>Xem</BusyButton>
+      <dialog ref={dialog} className="preview" onClose={() => { URL.revokeObjectURL(src); setSrc('') }}>
+        {src && <iframe title="Xem tài liệu" src={src} />}
+        <div className="dialog-foot"><button type="button" className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>
+      </dialog>
+    </>
+  )
+}
 
 export function FileLink({ url }) {
   const [error, setError] = useState('')
   if (url.startsWith('/api/files/')) {
     return (
       <>
-        <button type="button" className="btn small" onClick={() => { setError(''); download(url).catch((e) => setError(e.message)) }}>Tải tệp</button>
+        {/\.pdf$/i.test(url) && <Preview url={url} onError={setError} />}
+        <BusyButton run={() => { setError(''); return download(url).catch((e) => setError(e.message)) }}>Tải tệp</BusyButton>
         {error && <span role="alert" className="file-error">{error}</span>}
       </>
     )
@@ -20,28 +45,31 @@ export function FileField({ f, value, set }) {
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
 
-  async function pick(e) {
-    const file = e.target.files[0]
-    if (!file) return
+  const [drag, setDrag] = useState(false)
+
+  async function send(file, input) {
+    if (!file || busy) return
     setBusy(true)
     setStatus('Đang tải lên…')
     try {
-      const data = await upload(file)
+      const data = await upload(file, (p) => setStatus(`Đang tải lên… ${p}%`))
       set(data.url)
       setStatus('Đã tải lên: ' + data.originalName)
     } catch (err) {
       setStatus(err.message)
-      e.target.value = ''
+      if (input) input.value = ''
     }
     setBusy(false)
   }
 
   return (
-    <div className="file-field">
+    <div className={'file-field' + (drag ? ' drag' : '')} onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+      onDrop={(e) => { e.preventDefault(); setDrag(false); send(e.dataTransfer.files[0]) }}>
       <label><span>{f.label}{f.required && <em> *</em>}</span>
         <input type="text" placeholder="Dán liên kết hoặc chọn tệp bên dưới" value={value ?? ''} required={f.required} onChange={(e) => set(e.target.value)} />
       </label>
-      <input type="file" accept=".pdf,.doc,.docx,.pptx,.zip" aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={pick} />
+      <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.zip" aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={(e) => send(e.target.files[0], e.target)} />
+      <small>Có thể kéo tệp thả vào đây.</small>
       {status && <small role="status">{status}</small>}
     </div>
   )

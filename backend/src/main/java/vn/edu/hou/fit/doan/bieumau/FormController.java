@@ -44,6 +44,15 @@ public class FormController {
         return file(code, s.document(id, code), format);
     }
 
+    @Operation(summary = "Tải trọn bộ biểu mẫu của một hội đồng (.zip)")
+    @GetMapping("/councils/{id}/forms.zip")
+    public ResponseEntity<byte[]> council(@PathVariable long id) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("hoi-dong-" + id + ".zip").build().toString())
+                .body(s.councilBundle(id));
+    }
+
     @Operation(summary = "Xuất đơn BM-01 ra Word hoặc PDF (format=pdf)")
     @GetMapping("/petitions/{id}/form")
     public ResponseEntity<byte[]> petition(@PathVariable long id, @RequestParam(defaultValue = "docx") String format) {
