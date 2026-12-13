@@ -1,7 +1,8 @@
 import { Fragment, useRef, useState, useEffect } from 'react'
-import { api } from './api.js'
+import { api, readXlsx } from './api.js'
 import Due, { nextDays } from './due.jsx'
-import { saveCsv } from './exports.js'
+import { saveXlsx } from './exports.js'
+import BusyButton from './busy.jsx'
 import TopicDetail from './detail.jsx'
 import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
@@ -37,7 +38,7 @@ export function Table({ title, rows, cols, state, rowActions, search, empty }) {
   const statusKey = cols.map(([, f]) => f).find((f) => typeof f === 'string' && f.includes('trang_thai'))
   const statuses = statusKey ? [...new Set(all.map((r) => r[statusKey]).filter(Boolean))] : []
   const plain = (v) => (v === true ? 'Có' : v === false ? 'Không' : v == null ? '' : badge(v)?.[0] || date(String(v)))
-  const exportRows = () => saveCsv(title, [cols.map(([h]) => h), ...shown.map((r) => cols.map(([h, f]) => plain(value(r, f, h))))])
+  const exportRows = () => saveXlsx(title, [cols.map(([h]) => h), ...shown.map((r) => cols.map(([h, f]) => plain(value(r, f, h))))])
   const shown = all.filter((r) => !status || r[statusKey] === status).filter((r) => cols.some(([h, f]) => String(value(r, f, h) ?? '').toLowerCase().includes(query.toLowerCase())))
   return (
     <section className="card">
@@ -50,7 +51,7 @@ export function Table({ title, rows, cols, state, rowActions, search, empty }) {
             {statuses.map((v) => <option key={v} value={v}>{plain(v)}</option>)}
           </select>
         )}
-        {['ADMIN', 'BCN', 'GVU', 'TBM'].includes(state.activeRole) && shown.length > 0 && <button type="button" className="btn small" onClick={exportRows}>Xuất CSV</button>}
+        {['ADMIN', 'BCN', 'GVU', 'TBM'].includes(state.activeRole) && shown.length > 0 && <BusyButton run={() => exportRows().catch((e) => alert(e.message))}>Xuất Excel</BusyButton>}
         {(search || all.length > 5) && <input type="search" placeholder="Tìm trong bảng…" aria-label={'Tìm trong ' + title} value={query} onChange={(e) => setQuery(e.target.value)} />}
         </span>
       </div>
@@ -77,6 +78,32 @@ export function Table({ title, rows, cols, state, rowActions, search, empty }) {
         </div>
       )}
     </section>
+  )
+}
+
+// Đổ các dòng của tệp Excel vào ô nhập, để người dùng xem lại trước khi gửi.
+function ExcelImport({ header, sample, set }) {
+  const [error, setError] = useState('')
+  async function pick(e) {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    setError('')
+    try {
+      const rows = await readXlsx(file)
+      const body = rows[0]?.[0]?.trim().toLowerCase() === header[0].toLowerCase() ? rows.slice(1) : rows
+      // dấu phẩy là dấu ngăn cột của ô nhập nên phải bỏ khỏi nội dung từng ô
+      set(body.map((r) => r.map((x) => x.replace(/,/g, ' ')).join(', ')).join('\n'))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+  return (
+    <div className="excel">
+      <label className="btn small">Chọn tệp Excel<input type="file" accept=".xlsx" onChange={pick} hidden /></label>
+      <BusyButton run={() => saveXlsx('mau-danh-sach', [header, sample]).catch((e) => setError(e.message))}>Tải tệp mẫu</BusyButton>
+      {error && <span role="alert" className="file-error">{error}</span>}
+    </div>
   )
 }
 
@@ -176,6 +203,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
               <Fragment key={f.name}>
                 <Field f={f} value={values[f.name] ?? current[f.name] ?? undefined} options={f.options?.(state, { ...values, ...preset }) || []}
                   set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />
+                {f.excel && <ExcelImport {...f.excel} set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />}
                 {f.name === 'ten_de_tai' && !action.check && (
                   <button type="button" className="btn small" disabled={!title} onClick={checkTitle}>Kiểm tra trùng</button>
                 )}

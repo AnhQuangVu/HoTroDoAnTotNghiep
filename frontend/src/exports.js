@@ -1,4 +1,6 @@
-// Tải dữ liệu đang hiển thị về máy: CSV (mở bằng Excel) và lịch .ics (Google Calendar, Outlook).
+// Tải dữ liệu đang hiển thị về máy: Excel và lịch .ics (Google Calendar, Outlook).
+import { writeXlsx } from './api.js'
+
 function save(name, type, content) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([content], { type }))
@@ -7,10 +9,9 @@ function save(name, type, content) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-export function saveCsv(name, rows) {
-  // ô bắt đầu bằng = + - @ sẽ bị Excel hiểu là công thức
-  const cell = (x) => '"' + String(x ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"'
-  save(name + '.csv', 'text/csv;charset=utf-8', '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n'))
+export async function saveXlsx(name, rows) {
+  const text = rows.map((r) => r.map((x) => String(x ?? '')))
+  save(name + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', await writeXlsx(text))
 }
 
 // Giờ họp lưu theo giờ Việt Nam không kèm múi giờ, ghi nguyên vào lịch (giờ địa phương).

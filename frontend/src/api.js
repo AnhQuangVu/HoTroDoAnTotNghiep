@@ -39,6 +39,18 @@ export async function api(path, body) {
     : {}))
 }
 
+export async function writeXlsx(rows) {
+  const res = await request('/api/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows }) })
+  if (!res.ok) await unwrap(res)
+  return res.blob()
+}
+
+export async function readXlsx(file) {
+  const form = new FormData()
+  form.append('file', file)
+  return (await unwrap(await request('/api/xlsx/read', { method: 'POST', body: form }))).data
+}
+
 // fetch không báo được tiến trình gửi nên dùng XMLHttpRequest.
 export async function upload(file, onProgress) {
   await api('/auth/me') // làm mới token trước, vì yêu cầu dưới đây không tự làm mới

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import BusyButton from './busy.jsx'
+import Notices from './notices.jsx'
 import Insights from './pages/Insights.jsx'
 import { saveIcs } from './exports.js'
 import Login from './pages/Login.jsx'
@@ -202,6 +203,7 @@ function Workspace({ user, onLogout }) {
               {user.roles.map((r) => <option key={r} value={r}>{ROLE_NAMES[r]}</option>)}
             </select>
           )}
+          {state.currentUserId && !state.mustChangePassword && <Notices state={state} />}
           <button className="btn ghost" onClick={reload}>Tải lại</button>
           <Action action={PASSWORD} state={state} reload={reload} notify={setToast} autoOpen={state.mustChangePassword} />
           <button className="btn" onClick={logout}>Đăng xuất</button>

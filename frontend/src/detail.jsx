@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { badge, date } from './labels.js'
 import { FileLink } from './files.jsx'
+import Comments from './comments.jsx'
 
 const STEPS = ['Lập nhóm', 'Đề cương', 'BC1', 'BC2', 'Phản biện', 'Bảo vệ', 'Lưu chiểu']
 const AT = {
@@ -56,6 +57,23 @@ export default function TopicDetail({ topic, state }) {
     return () => window.removeEventListener('popstate', back)
   }, [open])
 
+  // hội đồng theo thứ tự thời gian; mỗi lần bảo vệ giữ biên bản và điểm riêng của hội đồng đó
+  const slots = of('phan_bo_de_tai_hoi_dong').sort((a, b) => String(council(a.ma_hd)?.ca_hop).localeCompare(String(council(b.ma_hd)?.ca_hop)))
+  const defenses = slots.filter((p) => council(p.ma_hd)?.loai_hd === 'BAO_VE')
+  const progress = slots.filter((p) => council(p.ma_hd)?.loai_hd !== 'BAO_VE')
+  const attempt = (p, name) => {
+    const h = council(p.ma_hd)
+    const b = of('bien_ban_hoi_dong').find((x) => x.ma_hd === p.ma_hd)
+    const marks = of('diem_hoi_dong_theo_lan').filter((x) => x.ma_hd === p.ma_hd)
+    return (
+      <li key={p.ma_hd}>{name}{h?.ca_hop ? `, ${date(h.ca_hop)}` : ''}{h?.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}
+        {['DAT_CHO_SUA', 'KHONG_DAT'].includes(p.ket_luan_hd) && <><br />Kết luận: <b>{p.ket_luan_hd === 'KHONG_DAT' ? 'Không đạt' : 'Đạt, chờ chỉnh sửa'}</b></>}
+        {marks.length > 0 && <><br />Điểm hội đồng: {marks.map((m) => `${person(m.ma_sv)} ${m.diem}`).join(', ')}</>}
+        {b && <><br />Hỏi đáp: {b.noi_dung_hoi_dap || '—'}<br />Yêu cầu chỉnh sửa: {b.yeu_cau_chinh_sua || '—'}</>}
+      </li>
+    )
+  }
+
   function closed(e) {
     if (e.target !== dialog.current) return // khung xem PDF bên trong đóng thì giữ nguyên trang chi tiết
     setOpen(false)
@@ -100,15 +118,16 @@ export default function TopicDetail({ topic, state }) {
                   {n.cau_hoi_phan_bien?.length > 0 && <><br />Câu hỏi phản biện:<ol>{n.cau_hoi_phan_bien.map((q, i) => <li key={i}>{q}</li>)}</ol></>}
                 </li>
               ))} />
-              <Block title="Điểm học phần" rows={of('diem_hoc_phan_sv').map((d) => (
+              <Block title={defenses.length > 1 ? 'Điểm học phần (kết quả mới nhất)' : 'Điểm học phần'} rows={of('diem_hoc_phan_sv').map((d) => (
                 <li key={d.ma_sv}>{person(d.ma_sv)}: A11 {d.a11_5 ?? '—'}, A12 {d.a12_10 ?? '—'}, A13 {d.a13_15 ?? '—'}, A14 {d.a14_15 ?? '—'}, A22 {d.a22_55 ?? '—'}, tổng kết <b>{d.diem_tong_ket ?? '—'}</b></li>
               ))} />
-              <Block title="Hội đồng và biên bản" rows={of('phan_bo_de_tai_hoi_dong').map((p) => {
-                const h = council(p.ma_hd)
-                const b = of('bien_ban_hoi_dong').find((x) => x.ma_hd === p.ma_hd)
-                return <li key={p.ma_hd}>{h?.ten_hd || p.ma_hd}{h?.ca_hop ? `, ${date(h.ca_hop)}` : ''}{h?.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}
-                  {b ? <><br />Hỏi đáp: {b.noi_dung_hoi_dap || '—'}<br />Yêu cầu chỉnh sửa: {b.yeu_cau_chinh_sua || '—'}</> : null}</li>
-              })} />
+              {progress.length > 0 && <Block title="Hội đồng báo cáo tiến độ" rows={progress.map((p) => attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd))} />}
+              {defenses.length === 0 && <Block title="Bảo vệ" rows={[]} />}
+              {defenses.map((p, i) => <Block key={p.ma_hd} title={`Bảo vệ lần ${i + 1}`} rows={[attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd)]} />)}
+              {of('hoan_bao_ve').length > 0 && <Block title="Hoãn bảo vệ" rows={of('hoan_bao_ve').map((h, i) => (
+                <li key={i}>{h.ten_hd}, hoãn ngày {date(h.thoi_gian.slice(0, 10))}: {h.ly_do}</li>
+              ))} />}
+              {open && (state.activeRole === 'SV' || (state.activeRole === 'GV' && [group?.ma_gvhd, topic.ma_gvpb].includes(state.currentUserId))) && <Comments id={id} />}
             </>
           )}
           <div className="dialog-foot"><button type="button" className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>

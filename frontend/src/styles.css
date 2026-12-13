@@ -70,6 +70,23 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 .files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .files .buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .blank .btn { margin-left: 10px; }
+.excel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.excel label { display: inline-block; cursor: pointer; }
+.chat { list-style: none; padding: 0 !important; }
+.chat li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.chat p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat small, .notices small { color: var(--muted); }
+.assistant textarea { width: 100%; box-sizing: border-box; }
+.chat-foot { display: flex; justify-content: space-between; margin-top: 6px; }
+.notices { position: relative; }
+.notices summary { list-style: none; cursor: pointer; }
+.notices summary::-webkit-details-marker { display: none; }
+.notices summary b { margin-left: 6px; padding: 0 6px; border-radius: 9px; background: #b91c1c; color: #fff; font-size: 12px; }
+.notices ul { position: absolute; right: 0; z-index: 30; width: min(360px, 90vw); max-height: 60vh; overflow: auto; margin: 6px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid var(--line); box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+.notices li { padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.notices li.new { background: #eef4ff; font-weight: 600; }
+.notices small { display: block; font-weight: 400; }
+@media (max-width: 600px) { .notices { position: static; } .notices ul { left: 8px; right: 8px; width: auto; } }
 .blank { margin: 0; padding: 28px 16px; text-align: center; color: var(--muted); }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
