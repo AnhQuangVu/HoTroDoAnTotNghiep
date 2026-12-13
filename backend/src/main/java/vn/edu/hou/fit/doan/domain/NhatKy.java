@@ -11,6 +11,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
+@org.hibernate.annotations.Immutable // chỉ thêm, không để Hibernate tự ghi đè (NFR-05)
 @Table(name = "nhat_ky_he_thong")
 public class NhatKy {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) @Column(name = "ma_log") @JsonProperty("ma_log")
