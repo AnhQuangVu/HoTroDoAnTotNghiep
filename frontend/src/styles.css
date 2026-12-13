@@ -42,6 +42,9 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 
 .btn.small { min-height: 28px; padding: 3px 10px; font-size: 12.5px; color: var(--primary); border-color: var(--line-2); }
 .btn.small.primary { color: #fff; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.reminders-body { padding: 10px 16px 0; }
+.reminders-body p { margin: 0 0 8px; }
 .row-actions { white-space: nowrap; }
 .row-actions .btn { margin-right: 6px; }
 .row-actions dialog { white-space: normal; }

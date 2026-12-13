@@ -82,6 +82,7 @@ function Workspace({ user, onLogout }) {
   const hash = useHash()
   const setCurrent = (name) => { location.hash = slug(name) }
   const [state, setState] = useState({})
+  const [adminTab, setAdminTab] = useState('dot')
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
 
@@ -217,14 +218,41 @@ function Workspace({ user, onLogout }) {
             .filter((a) => a.title === 'Đặt mốc hạn của đợt hiện tại' && allowed(a))
             .map((a) => <Action key={role} action={a} label="Sửa mốc hạn" state={state} reload={reload} notify={setToast} />)} />}
           {current === HOME && ['BCN', 'TBM', 'GVU'].includes(role) && !state.mustChangePassword && state.de_tai && <Insights state={state} />}
-          {!state.mustChangePassword && actions.length > 0 && (
+          {!state.mustChangePassword && current === 'Quản trị hệ thống' && (() => {
+            const tabs = [
+              { id: 'dot', label: 'Đợt đồ án', show: true },
+              { id: 'nhac', label: 'Nhắc hạn & Cảnh báo chậm', show: ['ADMIN', 'GVU'].includes(role) },
+              { id: 'taikhoan', label: 'Tài khoản & Nhật ký', show: role === 'ADMIN' },
+            ].filter((t) => t.show)
+            const active = tabs.some((t) => t.id === adminTab) ? adminTab : tabs[0]?.id
+            const dotTitles = new Set(['Mở đợt đồ án mới', 'Đặt mốc hạn của đợt hiện tại', 'Giới hạn dung lượng tệp', 'Cấu hình trọng số điểm'])
+            const shownActions = active === 'dot' ? actions.filter((a) => dotTitles.has(a.title))
+              : active === 'taikhoan' ? actions.filter((a) => !dotTitles.has(a.title) && a.custom !== 'reminders') : []
+            const shownTables = active === 'dot' ? page.tables.filter((t) => t.title === 'Đợt đồ án' && allowed(t))
+              : active === 'taikhoan' ? page.tables.filter((t) => t.title !== 'Đợt đồ án' && allowed(t)) : []
+            return (
+              <>
+                <div className="tabs" role="tablist">
+                  {tabs.map((t) => (
+                    <button key={t.id} role="tab" aria-selected={active === t.id} className={'btn' + (active === t.id ? ' primary' : '')} onClick={() => setAdminTab(t.id)}>{t.label}</button>
+                  ))}
+                </div>
+                {shownActions.length > 0 && (
+                  <div className="actions">
+                    {shownActions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
+                  </div>
+                )}
+                {active === 'nhac' && <Reminders notify={setToast} />}
+                {shownTables.map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
+              </>
+            )
+          })()}
+          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && actions.length > 0 && (
             <div className="actions">
-              {actions.map((a) => a.custom === 'reminders'
-                ? <Reminders key={current + role + a.title} notify={setToast} />
-                : <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
+              {actions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
             </div>
           )}
-          {!state.mustChangePassword && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
+          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
         </main>
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}
