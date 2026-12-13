@@ -95,6 +95,20 @@ class LuongXetBaoVeTest {
     }
 
     @Test
+    void quaHanThiKhongXinDoiTen() throws Exception {
+        db.update("UPDATE de_tai SET trang_thai_de_tai = 'DANG_THUC_HIEN' WHERE ma_de_tai = 900");
+        try {
+            String body = "{\"ten_moi\":\"Ten moi\",\"ly_do\":\"Doi pham vi\"}";
+            db.update("UPDATE dot_do_an SET han_doi_de_tai = CURRENT_DATE - 1 WHERE ma_dot = 'DOT-2026-1'");
+            assertEquals(409, send(sv, "/rename", body));
+            db.update("UPDATE dot_do_an SET han_doi_de_tai = CURRENT_DATE WHERE ma_dot = 'DOT-2026-1'");
+            assertEquals(200, send(sv, "/rename", body), "đúng ngày hạn vẫn được gửi");
+        } finally {
+            db.update("UPDATE de_tai SET trang_thai_de_tai = 'DA_CHAM_BC2' WHERE ma_de_tai = 900");
+        }
+    }
+
+    @Test
     void troLyChiDanhChoPhanBien() throws Exception {
         assertEquals(403, send(gv, "/assistant", "{}"));
     }
