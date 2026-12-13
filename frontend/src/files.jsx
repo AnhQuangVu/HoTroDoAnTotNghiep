@@ -1,4 +1,5 @@
 // Đường dẫn tài liệu: tệp trên máy chủ thì tải về, liên kết ngoài thì mở tab mới.
+import BusyButton from './busy.jsx'
 import { useState } from 'react'
 import { download, upload } from './api.js'
 
@@ -7,7 +8,7 @@ export function FileLink({ url }) {
   if (url.startsWith('/api/files/')) {
     return (
       <>
-        <button type="button" className="btn small" onClick={() => { setError(''); download(url).catch((e) => setError(e.message)) }}>Tải tệp</button>
+        <BusyButton run={() => { setError(''); return download(url).catch((e) => setError(e.message)) }}>Tải tệp</BusyButton>
         {error && <span role="alert" className="file-error">{error}</span>}
       </>
     )

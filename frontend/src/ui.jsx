@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useRef, useState, useEffect } from 'react'
 import { api } from './api.js'
 import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
@@ -90,7 +90,7 @@ function Field({ f, value, set, options }) {
 }
 
 // Nút thao tác mở hộp thoại nhập liệu: gửi đúng một API, hiện thông báo của máy chủ.
-export function Action({ action, state, reload, notify, preset, label }) {
+export function Action({ action, state, reload, notify, preset, label, autoOpen }) {
   const dialog = useRef(null)
   const [values, setValues] = useState({})
   const [error, setError] = useState('')
@@ -105,6 +105,9 @@ export function Action({ action, state, reload, notify, preset, label }) {
     setCheck(null)
     dialog.current.showModal()
   }
+
+  // mật khẩu được cấp: bật hộp thoại đổi mật khẩu ngay
+  useEffect(() => { if (autoOpen) open() }, [autoOpen])
 
   const title = values.ten_de_tai?.trim() || ''
   const goal = values.muc_tieu?.trim() || ''
@@ -157,7 +160,8 @@ export function Action({ action, state, reload, notify, preset, label }) {
                 {f.name === 'ten_de_tai' && check?.checked === checked && <SimilarityResult result={check.data} />}
               </Fragment>
             ))}
-            {fields.length === 0 && <p>Xác nhận thực hiện thao tác này?</p>}
+            {fields.length === 0 && <p>Xác nhận “{label || action.title}”?</p>}
+            {action.confirm && <p className="danger">{action.confirm}</p>}
           </div>
           {error && <p role="alert" className="alert">{error}</p>}
           <div className="dialog-foot">

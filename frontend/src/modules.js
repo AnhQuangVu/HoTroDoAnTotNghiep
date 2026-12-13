@@ -89,8 +89,8 @@ export const MODULES = [
       { title: 'Nhập tài khoản từ danh sách', roles: ['ADMIN'], path: () => '/admin/users-import', fields: [F('csv', 'Mỗi dòng: mã, họ tên, email, vai trò, mã bộ môn', { type: 'textarea' })], body: (v) => ({ rows: v.csv.split('\n').filter((l) => l.trim()).map((l) => { const [ma_nd = '', ho_ten = '', email = '', roles = 'SV', ma_bo_mon = ''] = l.split(',').map((x) => x.trim()); return { ma_nd, ho_ten, email, roles, ma_bo_mon } }) }) },
       { title: 'Cập nhật hồ sơ', roles: ['ADMIN'], path: (v) => `/admin/users/${v.id}/update`, fields: [Sel('id', 'Tài khoản', users), Opt('ho_ten', 'Họ tên'), Opt('email', 'Email'), Opt('ma_bo_mon', 'Bộ môn', { type: 'select', options: departments })], body: (v) => Object.fromEntries(Object.entries(v).filter(([k, x]) => k !== 'id' && x)) },
       { title: 'Phân vai trò', roles: ['ADMIN'], path: (v) => `/admin/users/${v.id}/roles`, fields: [Sel('id', 'Tài khoản', users), Opt('roles', 'Vai trò', { type: 'multi', options: roleList })], body: without('id') },
-      { title: 'Khóa hoặc mở khóa tài khoản', roles: ['ADMIN'], path: (v) => `/admin/users/${v.id}/toggle-lock`, fields: [Sel('id', 'Tài khoản', users)], body: empty },
-      { title: 'Đặt lại mật khẩu', roles: ['ADMIN'], path: (v) => `/admin/users/${v.id}/reset-password`, fields: [Sel('id', 'Tài khoản', users), Opt('new_password', 'Mật khẩu mới (để trống: sinh ngẫu nhiên)', { type: 'password' })], body: without('id') },
+      { title: 'Khóa hoặc mở khóa tài khoản', confirm: 'Nếu tài khoản đang mở: người dùng bị đăng xuất và không đăng nhập được cho tới khi mở khóa.', roles: ['ADMIN'], path: (v) => `/admin/users/${v.id}/toggle-lock`, fields: [Sel('id', 'Tài khoản', users)], body: empty },
+      { title: 'Đặt lại mật khẩu', confirm: 'Mật khẩu cũ mất hiệu lực ngay. Hãy chép mật khẩu mới để gửi cho người dùng.', roles: ['ADMIN'], path: (v) => `/admin/users/${v.id}/reset-password`, fields: [Sel('id', 'Tài khoản', users), Opt('new_password', 'Mật khẩu mới (để trống: sinh ngẫu nhiên)', { type: 'password' })], body: without('id') },
     ],
   },
   {
@@ -172,7 +172,7 @@ export const MODULES = [
       { title: 'Thay đổi thành viên hội đồng', roles: ['BCN'], path: (v) => `/councils/${v.id}/members`, fields: [Sel('id', 'Hội đồng', (s) => (s.hoi_dong || []).map((h) => [String(h.ma_hd), h.ten_hd])), Sel('chu_tich', 'Chủ tịch', lecturers), Sel('thu_ky', 'Thư ký', lecturers), Sel('uy_vien', 'Ủy viên 1', lecturers), Opt('uv2', 'Ủy viên 2', { type: 'select', options: lecturers }), Opt('uv3', 'Ủy viên 3', { type: 'select', options: lecturers }), F('ly_do', 'Lý do thay đổi', { type: 'textarea' })], body: (v) => ({ ly_do: v.ly_do, thanh_vien: [['CHU_TICH', v.chu_tich], ['THU_KY', v.thu_ky], ['UY_VIEN', v.uy_vien], ['UY_VIEN', v.uv2], ['UY_VIEN', v.uv3]].filter(([, gv]) => gv).map(([vai_tro_hd, ma_gv]) => ({ ma_gv, vai_tro_hd })) }) },
       { title: 'Lập hội đồng', roles: ['TBM'], path: () => '/councils', fields: [F('ten_hd', 'Tên hội đồng'), Sel('loai_hd', 'Loại', fixed([['BAO_VE', 'Bảo vệ'], ['BC1', 'BC1'], ['BC2', 'BC2']])), F('ca_hop', 'Ngày giờ họp', { type: 'datetime-local' }), Opt('de_tai_ids', 'Đề tài đủ điều kiện (chọn loại hội đồng trước)', { type: 'multi', options: (s, v) => (s.de_tai || []).filter((t) => (t.trang_thai_de_tai === `DU_DK_${v.loai_hd}` || (v.loai_hd === 'BAO_VE' && canRetake(s, t))) && inMyDepartment(s, t)).map((t) => [String(t.ma_de_tai), v.loai_hd === 'BAO_VE' && t.ma_gvpb ? `${t.ten_de_tai} (phản biện: ${person(s, t.ma_gvpb)}, nên mời vào hội đồng)` : t.ten_de_tai]) }), Sel('chu_tich', 'Chủ tịch', lecturers), Sel('thu_ky', 'Thư ký', lecturers), Sel('uy_vien', 'Ủy viên 1', lecturers), Opt('uv2', 'Ủy viên 2', { type: 'select', options: lecturers }), Opt('uv3', 'Ủy viên 3', { type: 'select', options: lecturers })], body: (v) => ({ ten_hd: v.ten_hd, loai_hd: v.loai_hd, ca_hop: v.ca_hop, de_tai_ids: v.de_tai_ids, thanh_vien: [['CHU_TICH', v.chu_tich], ['THU_KY', v.thu_ky], ['UY_VIEN', v.uy_vien], ['UY_VIEN', v.uv2], ['UY_VIEN', v.uv3]].filter(([, gv]) => gv).map(([vai_tro_hd, ma_gv]) => ({ ma_gv, vai_tro_hd })) }) },
       { title: 'Phê duyệt hội đồng', roles: ['BCN'], path: (v) => `/councils/${v.id}/decide`, fields: [Sel('id', 'Hội đồng', councils), approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa' })], body: without('id') },
-      { title: 'Công bố lịch hội đồng', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
+      { title: 'Công bố lịch hội đồng', confirm: 'Sinh viên và thành viên sẽ thấy lịch ngay, không rút công bố được.', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
       { title: 'Xếp phòng', roles: ['GVU'], path: (v) => `/councils/${v.id}/room`, fields: [Sel('id', 'Hội đồng', councils), F('phong_hoc', 'Phòng học')], body: without('id') },
       {
         title: 'Phiếu chấm của tôi',
@@ -208,7 +208,7 @@ export const MODULES = [
           return { scores, vang_bao_ve: flags(v.vang), khong_dat: flags(v.failed), vang_thanh_vien: v.away || [], noi_dung_hoi_dap: v.noi_dung_hoi_dap, yeu_cau_chinh_sua: v.yeu_cau_chinh_sua }
         },
       },
-      { title: 'Chủ tịch ký chốt biên bản', roles: ['GV'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/chair-sign`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
+      { title: 'Chủ tịch ký chốt biên bản', confirm: 'Ký chốt rồi thì biên bản và điểm chấm của đề tài này không sửa được nữa.', roles: ['GV'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/chair-sign`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
       { title: 'Giáo vụ đối chiếu biên bản', roles: ['GVU'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/verify-hardcopy`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
       { title: 'Hoãn bảo vệ', roles: ['BCN'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/postpone`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), F('ly_do', 'Lý do')], body: without('hd', 'topic') },
     ],
@@ -223,9 +223,9 @@ export const MODULES = [
     actions: [
       { title: 'Nộp bản chỉnh sửa BM-11', roles: ['SV'], path: (v) => `/topics/${v.id}/bm11`, fields: [pickTopic, F('noi_dung_da_sua', 'Giải trình chỉnh sửa', { type: 'textarea' }), F('tep_bao_cao_luu_chieu_url', 'Bản lưu chiểu')], body: without('id') },
       { title: 'Ký xác nhận BM-11', roles: ['GV', 'GVU'], path: (v) => `/bm11/${v.id}/sign`, fields: (s) => [Sel('id', 'Hồ sơ', () => (s.xac_nhan_chinh_sua_bm11 || []).map((x) => [String(x.ma_bm11), topicName(s, x.ma_de_tai)])), Sel('who', 'Ký với tư cách', fixed(s.activeRole === 'GVU' ? [['gvu', 'Giáo vụ nhận lưu chiểu']] : [['gvhd', 'Giảng viên hướng dẫn'], ['tk', 'Thư ký hội đồng']]))], body: without('id') },
-      { title: 'Ký duyệt bảng điểm', roles: ['BCN'], path: () => '/grades/sign', fields: [], body: empty },
+      { title: 'Ký duyệt bảng điểm', confirm: 'Chữ ký áp dụng cho bảng điểm đang hiện và không có chức năng rút lại.', roles: ['BCN'], path: () => '/grades/sign', fields: [], body: empty },
       { title: 'Xuất bảng điểm', roles: ['GVU'], run: exportGrades },
-      { title: 'Khóa sổ học phần', roles: ['GVU'], path: (v) => `/topics/${v.id}/lock-grades`, fields: [pickTopic], body: empty },
+      { title: 'Khóa sổ học phần', confirm: 'Sau khi khóa sổ, điểm của đề tài không sửa được nữa và không có chức năng mở lại.', roles: ['GVU'], path: (v) => `/topics/${v.id}/lock-grades`, fields: [pickTopic], body: empty },
     ],
   },
   {

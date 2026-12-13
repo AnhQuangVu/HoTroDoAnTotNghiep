@@ -1,6 +1,7 @@
 // Xuất biểu mẫu BM ra Word cho một đề tài: máy chủ chỉ liệt kê mẫu đã có dữ liệu.
 import { useRef, useState } from 'react'
 import { api, download } from './api.js'
+import BusyButton from './busy.jsx'
 
 export default function Forms({ topic }) {
   const dialog = useRef(null)
@@ -31,7 +32,7 @@ export default function Forms({ topic }) {
           {error && <p role="alert" className="alert">{error}</p>}
           {!list && !error && <p className="muted">Đang tải…</p>}
           {list?.map((f) => (
-            <p key={f.ma}><button className="btn small" onClick={() => save(f.ma, 'docx')}>Word</button> <button className="btn small" onClick={() => save(f.ma, 'pdf')}>PDF</button> {f.ma} · {f.ten}</p>
+            <p key={f.ma}><BusyButton run={() => save(f.ma, 'docx')}>Word</BusyButton> <BusyButton run={() => save(f.ma, 'pdf')}>PDF</BusyButton> {f.ma} · {f.ten}</p>
           ))}
           <div className="dialog-foot"><button className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>
         </div>

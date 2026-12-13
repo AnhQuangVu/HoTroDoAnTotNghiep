@@ -8,7 +8,7 @@ async function request(url, init = {}) {
     },
   })
   let res = await send()
-  if (res.status === 401 && sessionStorage.getItem('refreshToken') && !url.startsWith('/api/auth/')) {
+  if (res.status === 401 && sessionStorage.getItem('refreshToken') && !['/api/auth/login', '/api/auth/refresh'].includes(url)) {
     const r = await fetch('/api/auth/refresh', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -17,6 +17,10 @@ async function request(url, init = {}) {
     if (r.ok) {
       sessionStorage.setItem('token', (await r.json()).data.token)
       res = await send()
+    } else if (r.status === 401 || r.status === 403) {
+      // refresh token hết hạn hoặc bị thu hồi: xóa phiên, App đưa về màn đăng nhập
+      sessionStorage.clear()
+      window.dispatchEvent(new Event('session-expired'))
     }
   }
   return res
