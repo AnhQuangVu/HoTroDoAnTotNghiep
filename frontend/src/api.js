@@ -42,12 +42,12 @@ export async function upload(file) {
 }
 
 // Tệp trên máy chủ cần token nên không mở bằng thẻ <a> được: tải về rồi lưu.
-export async function download(url) {
+export async function download(url, name) {
   const res = await request(url)
   if (!res.ok) return unwrap(res)
   const link = document.createElement('a')
   link.href = URL.createObjectURL(await res.blob())
-  link.download = url.split('/').pop()
+  link.download = name || url.split('/').pop()
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }

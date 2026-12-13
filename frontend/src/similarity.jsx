@@ -27,7 +27,13 @@ export default function SimilarityResult({ result }) {
           </tbody>
         </table>
       )}
-      <p className="muted">Kết quả so theo từ khóa trong tên đề tài, chỉ để tham khảo. Giảng viên hướng dẫn quyết định.</p>
+      {result.ngu_nghia?.length > 0 && (
+        <>
+          <p>Đề tài gần nghĩa nhất (so bằng AI, điểm tương đồng vector):</p>
+          <ul>{result.ngu_nghia.map((m) => <li key={m.ma_de_tai}>{m.ten_de_tai} ({m.ma_dot}): {Number(m.similarity)}</li>)}</ul>
+        </>
+      )}
+      <p className="muted">Mức trùng ở bảng trên so theo từ khóa trong tên đề tài. Kết quả chỉ để tham khảo, giảng viên hướng dẫn quyết định.</p>
     </div>
   )
 }
