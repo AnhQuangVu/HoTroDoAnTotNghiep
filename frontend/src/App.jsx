@@ -254,7 +254,7 @@ function Workspace({ user, onLogout }) {
             const hasTopic = !!state.de_tai?.length
             const step = !eligible ? 0 : !group?.ma_gvhd ? 1 : !hasTopic ? 2 : 3
             const hint = !eligible
-              ? 'Bước tiếp theo: Bấm “Nộp form đăng ký làm đồ án” để Giáo vụ rà soát và Khoa duyệt danh sách.'
+              ? 'Bước tiếp theo: Bấm “Đăng ký làm đồ án, khóa luận” để chọn loại học phần và gửi Giáo vụ rà soát.'
               : !group
                 ? 'Bạn đã đủ điều kiện. Bước tiếp theo: Bấm “Lập nhóm và đăng ký nguyện vọng” để lập nhóm và chọn giảng viên mong muốn.'
                 : !group.ma_gvhd

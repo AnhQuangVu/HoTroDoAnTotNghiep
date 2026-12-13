@@ -165,7 +165,7 @@ export const MODULES = [
       { title: 'Yêu cầu đổi tên đề tài', kind: 'rename', rows: (s) => s.yeu_cau_doi_de_tai, cols: [['Tên cũ', 'ten_cu'], ['Tên mới', 'ten_moi'], ['Lý do', 'ly_do'], ['Trạng thái', 'trang_thai']] },
     ],
     actions: [
-      { title: 'Nộp form đăng ký làm đồ án', roles: ['SV'], when: (s) => s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)?.dk_trang_thai !== 'DA_DUYET', path: () => '/course-registration', fields: [Sel('loai_hoc_phan', 'Loại', fixed([['DATN', 'Đồ án'], ['KLTN', 'Khóa luận']]))] },
+      { title: 'Đăng ký làm đồ án, khóa luận', roles: ['SV'], when: (s) => s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)?.dk_trang_thai !== 'DA_DUYET', path: () => '/course-registration', fields: [Sel('loai_hoc_phan', 'Loại học phần', fixed([['DATN', 'Đồ án tốt nghiệp'], ['KLTN', 'Khóa luận tốt nghiệp']]))] },
       { title: 'Đối chiếu tự động 4 điều kiện', roles: ['GVU'], path: () => '/course-registration/auto-check', fields: [num('so_tc_toi_thieu', 'Số tín chỉ tích lũy tối thiểu')] },
       { title: 'Rà soát điều kiện tham gia', roles: ['GVU'], path: (v) => `/course-registration/${v.id}/review`, fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), approve('Kết quả (tín chỉ, môn bắt buộc, học phí, kỷ luật)', { name: 'eligible', yes: 'Đủ điều kiện', no: 'Không đủ điều kiện' }), Opt('ghi_chu', 'Điều kiện còn thiếu', { type: 'textarea' })], body: without('id') },
       { title: 'Duyệt danh sách đủ điều kiện', roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
