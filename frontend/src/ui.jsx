@@ -153,7 +153,7 @@ function Field({ f, value, set, options }) {
         {options.length === 0 && <span className="muted">Không có lựa chọn.</span>}
         {options.map(([v, l]) => (
           <label key={v} className="check">
-            <input type="checkbox" checked={chosen.includes(v)}
+            <input type="checkbox" checked={chosen.includes(v)} disabled={f.max && !chosen.includes(v) && chosen.length >= f.max}
               onChange={(e) => set(e.target.checked ? [...chosen, v] : chosen.filter((x) => x !== v))} />{text(l)}
           </label>
         ))}
