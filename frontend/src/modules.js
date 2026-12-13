@@ -20,7 +20,7 @@ const inMyDepartment = (s, t) => {
 const label = (u) => [u.ma_nd, `${u.ho_ten} (${u.ma_nd})`]
 const users = (s) => (s.nguoi_dung || []).map(label)
 const withRole = (role) => (s) => (s.nguoi_dung || []).filter((u) => u.roles.includes(role)).map(label)
-const lecturers = withRole('GV')
+const lecturers = (s) => (s.nguoi_dung || []).filter((u) => u.roles.includes('GV')).map((u) => [u.ma_nd, u.ma_bo_mon ? `${u.ho_ten} · ${u.ma_bo_mon}` : u.ho_ten])
 const departments = (s) => (s.bo_mon || []).map((b) => [b.ma_bo_mon, b.ten_bo_mon])
 const groups = (s) => (s.nhom_sv || []).map((g) => [String(g.ma_nhom), g.ten_nhom])
 const topics = (s) => (s.de_tai || []).map((t) => [String(t.ma_de_tai), t.ten_de_tai])
