@@ -18,7 +18,7 @@ export default function Forms({ topic }) {
     }
   }
 
-  const save = (ma) => download(`/api/topics/${topic.ma_de_tai}/forms/${ma}`, ma + '.docx').catch((e) => setError(e.message))
+  const save = (ma, kind) => download(`/api/topics/${topic.ma_de_tai}/forms/${ma}?format=${kind}`, `${ma}.${kind}`).catch((e) => setError(e.message))
 
   return (
     <>
@@ -30,7 +30,7 @@ export default function Forms({ topic }) {
           {error && <p role="alert" className="alert">{error}</p>}
           {!list && !error && <p className="muted">Đang tải…</p>}
           {list?.map((f) => (
-            <p key={f.ma}><button className="btn small" onClick={() => save(f.ma)}>Tải Word</button> {f.ma} · {f.ten}</p>
+            <p key={f.ma}><button className="btn small" onClick={() => save(f.ma, 'docx')}>Word</button> <button className="btn small" onClick={() => save(f.ma, 'pdf')}>PDF</button> {f.ma} · {f.ten}</p>
           ))}
           <div className="dialog-foot"><button className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>
         </div>

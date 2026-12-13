@@ -22,7 +22,7 @@
 | Hội đồng | Lập, duyệt, hoãn, phân bổ đề tài, phiếu chấm cá nhân, biên bản, Chủ tịch ký chốt, điều kiện họp hợp lệ | ✅ |
 | Điểm | Đối chiếu biên bản, BM-11, Khoa ký bảng điểm, khóa sổ, xuất bảng điểm CSV | ✅ |
 | | Xuất biểu mẫu BM-01 đến BM-11 ra Word (BM-03 là đề cương do sinh viên tự soạn) | ✅ |
-| | Xuất biểu mẫu ra PDF | ⬜ |
+| | Xuất biểu mẫu ra PDF (cần phông tiếng Việt trên máy chủ, xem `PDF_FONT`) | ✅ |
 | Hỗ trợ tra cứu | Danh sách người dùng, kho đề tài đã hoàn thành, nhật ký (quản trị) | ✅ |
 | | Thông báo nhắc hạn (FR-09.4): màn hình Tổng quan và email (tự gửi 7 giờ sáng khi còn 3 và 1 ngày, hoặc bấm gửi) | ✅ mới thử với máy chủ thư giả |
 | Tệp | Tải tệp lên và mở tệp | ✅ |

@@ -3,6 +3,7 @@ package vn.edu.hou.fit.doan.bieumau;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -11,6 +12,13 @@ import java.util.zip.ZipOutputStream;
 /** Tạo tệp .docx tối giản (đoạn văn, bảng, ngắt trang), khổ A4, Times New Roman. */
 public class Docx {
     private final StringBuilder body = new StringBuilder();
+
+    /** Nội dung theo thứ tự, để dựng lại thành PDF. */
+    sealed interface Block {}
+    record Para(String text, String align, boolean bold) implements Block {}
+    record Table(List<List<String>> rows, boolean border) implements Block {}
+    record Break() implements Block {}
+    private final List<Block> blocks = new ArrayList<>();
 
     static String esc(String s) {
         return s.replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]", "")
@@ -29,13 +37,24 @@ public class Docx {
                 + (bold ? "<w:b/>" : "") + "<w:sz w:val=\"26\"/></w:rPr>" + r + "</w:r></w:p>";
     }
 
-    public Docx p(String text) { body.append(para(text, "left", false)); return this; }
-    public Docx bold(String text) { body.append(para(text, "left", true)); return this; }
-    public Docx center(String text) { body.append(para(text, "center", true)); return this; }
-    public Docx right(String text) { body.append(para(text, "right", false)); return this; }
-    public Docx pageBreak() { body.append("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>"); return this; }
+    private Docx add(String text, String align, boolean bold) {
+        blocks.add(new Para(text == null ? "" : text, align, bold));
+        body.append(para(text, align, bold));
+        return this;
+    }
+
+    public Docx p(String text) { return add(text, "left", false); }
+    public Docx bold(String text) { return add(text, "left", true); }
+    public Docx center(String text) { return add(text, "center", true); }
+    public Docx right(String text) { return add(text, "right", false); }
+    public Docx pageBreak() {
+        blocks.add(new Break());
+        body.append("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
+        return this;
+    }
 
     private Docx grid(List<List<String>> rows, boolean border) {
+        blocks.add(new Table(rows, border));
         String line = border ? "single" : "nil";
         body.append("<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders>");
         for (String side : List.of("top", "left", "bottom", "right", "insideH", "insideV")) {
@@ -61,6 +80,8 @@ public class Docx {
         return grid(List.of(List.of(titles), Arrays.stream(titles)
                 .map(x -> x.isEmpty() ? "" : "(Ký và ghi rõ họ tên)\n\n\n\n").toList()), false);
     }
+
+    List<Block> blocks() { return blocks; }
 
     public byte[] build() {
         String head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";

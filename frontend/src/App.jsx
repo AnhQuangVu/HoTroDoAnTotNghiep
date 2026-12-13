@@ -109,6 +109,7 @@ function Workspace({ user, onLogout }) {
         reportUrl={state.ho_so_bao_ve_bm09?.find((h) => h.ma_de_tai === row.ma_de_tai)?.bao_cao_url} />)
       if (kind === 'topic') buttons.push(<Forms key="forms" topic={row} />)
       if (kind === 'bm01') {
+        buttons.push(<button key="pdf" className="btn small" onClick={() => download(`/api/petitions/${row.ma_bm01}/form?format=pdf`, 'BM-01.pdf').catch((e) => setToast(e.message))}>Tải PDF</button>)
         buttons.push(<button key="word" className="btn small" onClick={() => download(`/api/petitions/${row.ma_bm01}/form`, 'BM-01.docx').catch((e) => setToast(e.message))}>Tải Word</button>)
       }
       return buttons.length ? buttons : <span className="muted">—</span>
