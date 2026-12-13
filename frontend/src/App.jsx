@@ -247,35 +247,13 @@ function Workspace({ user, onLogout }) {
               </>
             )
           })()}
-          {!state.mustChangePassword && current === 'Đăng ký đề tài' && role === 'SV' && (() => {
-            const me = state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)
-            const eligible = me?.dk_trang_thai === 'DA_DUYET'
-            const group = state.nhom_sv?.[0]
-            const hasTopic = !!state.de_tai?.length
-            const step = !eligible ? 0 : !group?.ma_gvhd ? 1 : !hasTopic ? 2 : 3
-            const hint = !eligible
-              ? 'Bước tiếp theo: Bấm “Đăng ký làm đồ án, khóa luận” để chọn loại học phần và gửi Giáo vụ rà soát.'
-              : !group
-                ? 'Bạn đã đủ điều kiện. Bước tiếp theo: Bấm “Lập nhóm và đăng ký nguyện vọng” để lập nhóm và chọn giảng viên mong muốn.'
-                : !group.ma_gvhd
-                  ? 'Nhóm đã lập. Đang chờ Trưởng bộ môn phân công và Ban Chủ nhiệm Khoa duyệt giảng viên hướng dẫn.'
-                  : !hasTopic
-                    ? 'Nhóm đã có giảng viên hướng dẫn. Bước tiếp theo: Bấm “Đăng ký đề tài và nộp đề cương”.'
-                    : 'Đã nộp đề tài. Theo dõi trạng thái duyệt đề cương ở bảng Đề tài bên dưới.'
-            return (
-              <section className="card guide">
-                <ol className="stepper">
-                  {['Đăng ký làm đồ án', 'Lập nhóm & phân GVHD', 'Đăng ký đề tài & đề cương'].map((label, i) => (
-                    <li key={label} className={i < step ? 'done' : i === step ? 'now' : ''}>{label}</li>
-                  ))}
-                </ol>
-                <p className="muted">{hint}</p>
-              </section>
-            )
-          })()}
           {!state.mustChangePassword && current !== 'Quản trị hệ thống' && actions.length > 0 && (
             <div className="actions">
-              {actions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
+              {actions.map((a, i) => {
+                const t = titled(a)
+                const lbl = current === 'Đăng ký đề tài' && role === 'SV' ? `${i + 1}. ${t.title}` : undefined
+                return <Action key={current + role + a.title} action={t} label={lbl} state={state} reload={reload} notify={setToast} />
+              })}
             </div>
           )}
           {!state.mustChangePassword && current !== 'Quản trị hệ thống' && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
