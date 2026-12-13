@@ -80,7 +80,7 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 .assistant textarea { width: 100%; box-sizing: border-box; }
 .chat-foot { display: flex; justify-content: space-between; margin-top: 6px; }
 .notices { position: relative; }
-.notices summary { list-style: none; cursor: pointer; }
+.notices summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .notices summary::-webkit-details-marker { display: none; }
 .notices summary b { margin-left: 6px; padding: 0 6px; border-radius: 9px; background: #b91c1c; color: #fff; font-size: 12px; }
 .notices ul { position: absolute; right: 0; z-index: 30; width: min(360px, 90vw); max-height: 60vh; overflow: auto; margin: 6px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid var(--line); box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
