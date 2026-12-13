@@ -272,7 +272,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
         <dialog ref={confirmDialog}>
           <div className="assistant">
             <h3>Xác nhận thao tác</h3>
-            <p>{typeof action.confirmSubmit === 'function' ? action.confirmSubmit({ ...values, ...preset }) : action.confirmSubmit}</p>
+            <p>{typeof action.confirmSubmit === 'function' ? action.confirmSubmit({ ...values, ...preset }, state) : action.confirmSubmit}</p>
             <div className="dialog-foot">
               <button type="button" className="btn ghost" disabled={busy} onClick={() => confirmDialog.current.close()}>Quay lại</button>
               <button type="button" className="btn primary" disabled={busy} onClick={sendRequest}>{busy ? 'Đang gửi…' : 'Xác nhận'}</button>

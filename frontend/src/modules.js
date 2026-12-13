@@ -97,7 +97,28 @@ export const MODULES = [
         fields: [F('nam_hoc', 'Năm học (ví dụ 2026-2027)'), F('ngay_bat_dau', 'Ngày bắt đầu', { type: 'date' }), F('ngay_ket_thuc', 'Ngày kết thúc', { type: 'date' })],
       },
       { title: 'Gửi email nhắc hạn và cảnh báo chậm', custom: 'reminders', roles: ['ADMIN', 'GVU'], path: () => '/admin/reminders', fields: [], body: empty },
-      { title: 'Đặt mốc hạn của đợt hiện tại', roles: ['GVU'], path: () => '/admin/cohort', initial: (s) => s.dot_do_an, fields: (s) => DEADLINES.map(([n, l]) => Opt(n, l, { type: 'date', min: s.dot_do_an?.ngay_bat_dau })) },
+      {
+        title: 'Đặt mốc hạn của đợt hiện tại',
+        roles: ['GVU'],
+        path: () => '/admin/cohort',
+        initial: (s) => s.dot_do_an,
+        onChange: (name, val, v) => {
+          if (name !== 'han_nop_don_bm01' || !/^\d{4}-\d{2}-\d{2}$/.test(val || '')) return v
+          return {
+            ...v,
+            han_dang_ky_nhom: addDays(val, 7),
+            han_nop_de_cuong: addDays(val, 21),
+            han_nop_bc1: addDays(val, 42),
+            han_doi_de_tai: addDays(val, 49),
+            han_nop_bc2: addDays(val, 63),
+            han_nop_ho_so_bv: addDays(val, 91),
+            han_bao_ve: addDays(val, 98),
+            han_chinh_sua_bm11: addDays(val, 112),
+          }
+        },
+        confirmSubmit: (_v, s) => `Xác nhận cập nhật các mốc hạn cho đợt ${s?.dot_do_an?.ma_dot || 'hiện tại'}?`,
+        fields: (s) => DEADLINES.map(([n, l]) => Opt(n, l, { type: 'date', min: s.dot_do_an?.ngay_bat_dau })),
+      },
       { title: 'Giới hạn dung lượng tệp', roles: ['ADMIN'], path: () => '/admin/cohort', initial: (s) => s.dot_do_an?.cau_hinh_trong_so_json, fields: [num('max_pdf_mb', 'Báo cáo, slide (MB, tối đa 200)'), num('max_zip_mb', 'Mã nguồn .zip (MB, tối đa 200)')], body: (v) => ({ cau_hinh_trong_so_json: { max_pdf_mb: Number(v.max_pdf_mb), max_zip_mb: Number(v.max_zip_mb) } }) },
       { title: 'Cấu hình trọng số điểm', roles: ['ADMIN'], path: () => '/admin/cohort', initial: (s) => s.dot_do_an?.cau_hinh_trong_so_json, fields: ['a11', 'a12', 'a13', 'a14', 'a22'].map((k) => num(k, `Trọng số ${k.toUpperCase()} (0 đến 1)`)), body: (v) => ({ cau_hinh_trong_so_json: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Number(x)])) }) },
       { title: 'Tạo tài khoản', roles: ['ADMIN'], path: () => '/admin/users', fields: [F('ma_nd', 'Mã người dùng'), F('ho_ten', 'Họ tên'), F('email', 'Email', { type: 'email' }), Opt('password', 'Mật khẩu (để trống: mặc định)', { type: 'password' }), Opt('roles', 'Vai trò', { type: 'multi', options: roleList }), Opt('ma_bo_mon', 'Bộ môn', { type: 'select', options: departments })] },
