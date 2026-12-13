@@ -273,6 +273,12 @@ public class QuanTriService {
                     throw ApiException.sai("Tổng trọng số các thành phần điểm phải bằng 100%.");
                 }
             }
+            for (String k : List.of("max_pdf_mb", "max_zip_mb")) { // giới hạn dung lượng tệp (FR-01.4)
+                if (cfg.containsKey(k) && (!Body.isNumber(cfg.get(k)) || new BigDecimal(Body.text(cfg.get(k))).compareTo(BigDecimal.ONE) < 0
+                        || new BigDecimal(Body.text(cfg.get(k))).compareTo(BigDecimal.valueOf(200)) > 0)) {
+                    throw ApiException.sai("Giới hạn dung lượng tệp phải từ 1 đến 200 MB.");
+                }
+            }
             Map<String, Object> merged = new LinkedHashMap<>(dot.cauHinhTrongSoJson);
             merged.putAll(cfg);
             dot.cauHinhTrongSoJson = merged;

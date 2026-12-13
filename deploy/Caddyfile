@@ -1,0 +1,12 @@
+# HTTPS khi triển khai (NFR-01). Caddy tự xin và gia hạn chứng chỉ cho tên miền thật.
+# Build giao diện (npm run build trong frontend), chạy backend ở cổng 8081, rồi: caddy run --config deploy/Caddyfile
+{$TEN_MIEN:localhost} {
+    handle /api/* {
+        reverse_proxy 127.0.0.1:8081
+    }
+    handle {
+        root * frontend/dist
+        try_files {path} /index.html
+        file_server
+    }
+}
