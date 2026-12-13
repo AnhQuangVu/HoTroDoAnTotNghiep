@@ -150,12 +150,15 @@ export const MODULES = [
         roles: ['ADMIN'],
         path: () => '/admin/cohort',
         initial: (s) => ({
+          min_group_members: s.dot_do_an?.cau_hinh_trong_so_json?.min_group_members ?? 1,
           max_group_members: s.dot_do_an?.cau_hinh_trong_so_json?.max_group_members ?? 5,
           pass_score: s.dot_do_an?.cau_hinh_trong_so_json?.pass_score ?? 4.0,
           max_pdf_mb: s.dot_do_an?.cau_hinh_trong_so_json?.max_pdf_mb ?? 50,
           max_zip_mb: s.dot_do_an?.cau_hinh_trong_so_json?.max_zip_mb ?? 200,
         }),
+        validate: (v) => (Number(v.min_group_members) > Number(v.max_group_members) ? 'Số thành viên tối thiểu không được lớn hơn số thành viên tối đa.' : ''),
         fields: [
+          num('min_group_members', 'Số thành viên tối thiểu mỗi nhóm (1 đến 10)'),
           num('max_group_members', 'Số thành viên tối đa mỗi nhóm (1 đến 10)'),
           num('pass_score', 'Điểm tổng kết tối thiểu để Đạt (0 đến 10)'),
           num('max_pdf_mb', 'Dung lượng báo cáo, slide tối đa (MB, tối đa 200)'),
@@ -163,6 +166,7 @@ export const MODULES = [
         ],
         body: (v) => ({
           cau_hinh_trong_so_json: {
+            min_group_members: Number(v.min_group_members),
             max_group_members: Number(v.max_group_members),
             pass_score: Number(v.pass_score),
             max_pdf_mb: Number(v.max_pdf_mb),
@@ -196,7 +200,41 @@ export const MODULES = [
       { title: 'Duyệt tất cả đủ điều kiện', confirm: 'Thao tác này sẽ duyệt toàn bộ sinh viên đang ở trạng thái Đủ điều kiện.', roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
       { title: 'Ghi nhận sức khỏe, kỷ luật, học phí', roles: ['GVU'], path: (v) => `/students/${v.id}/conditions`, fields: [Sel('id', 'Sinh viên', withRole('SV')), F('hoc_phi_ok', 'Học phí', { type: 'bool', ...yesNo }), F('ky_luat_ok', 'Kỷ luật', { type: 'bool', ...yesNo }), F('suc_khoe_ok', 'Sức khỏe', { type: 'bool', ...yesNo }), Opt('mon_bat_buoc_ok', 'Môn bắt buộc (để trống: giữ nguyên)', { type: 'select', options: fixed([['true', 'Đã học xong'], ['false', 'Còn thiếu']]) }), Opt('so_tc_tich_luy', 'Số tín chỉ tích lũy (để trống: giữ nguyên)', { type: 'number' })], body: (v) => Object.fromEntries(Object.entries(v).filter(([k, x]) => k !== 'id' && x !== '')) },
       { title: 'Phê duyệt đề tài', roles: ['BCN'], path: (v) => `/topics/${v.id}/approve-topic`, fields: [pickTopic, approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa hoặc đổi đề tài' }), Opt('ly_do', 'Lý do (khi trả lại)', { type: 'textarea' })], body: without('id') },
-      { title: 'Lập nhóm và đăng ký nguyện vọng', roles: ['SV'], when: (s) => !s.nhom_sv?.length, path: () => '/groups', fields: (s) => { const max = s.dot_do_an?.cau_hinh_trong_so_json?.max_group_members ?? 5; return [Opt('members', `Thành viên cùng nhóm (chọn tối đa ${Math.max(0, max - 1)} bạn, cả bạn là tối đa ${max})`, { type: 'multi', max: Math.max(0, max - 1), options: (st) => (st.sv_chua_co_nhom || []).map(label) }), Sel('ma_bo_mon', 'Bộ môn chủ quản (phụ trách phân công GVHD)', departments), Sel('nv1', 'Nguyện vọng 1', lecturers), Opt('nv2', 'Nguyện vọng 2', { type: 'select', options: lecturers })] } },
+      {
+        title: 'Lập nhóm và đăng ký nguyện vọng',
+        roles: ['SV'],
+        when: (s) => !s.nhom_sv?.length,
+        path: () => '/groups',
+        validate: (v, s) => {
+          const min = s.dot_do_an?.cau_hinh_trong_so_json?.min_group_members ?? 1
+          const chosen = v.members || []
+          return chosen.length + 1 < min ? `Nhóm cần tối thiểu ${min} sinh viên (vui lòng chọn thêm ít nhất ${min - 1} bạn).` : ''
+        },
+        fields: (s) => {
+          const min = s.dot_do_an?.cau_hinh_trong_so_json?.min_group_members ?? 1
+          const max = s.dot_do_an?.cau_hinh_trong_so_json?.max_group_members ?? 5
+          const hint = min > 1 ? `chọn từ ${Math.max(0, min - 1)} đến ${Math.max(0, max - 1)} bạn, cả bạn là ${min}–${max}` : `chọn tối đa ${Math.max(0, max - 1)} bạn, cả bạn là tối đa ${max}`
+          return [
+            Opt('members', `Thành viên cùng nhóm (${hint})`, { type: 'multi', max: Math.max(0, max - 1), options: (st) => (st.sv_chua_co_nhom || []).map(label) }),
+            Sel('ma_bo_mon', 'Bộ môn chủ quản (phụ trách phân công GVHD)', departments),
+            Sel('nv1', 'Nguyện vọng 1', lecturers),
+            Opt('nv2', 'Nguyện vọng 2', { type: 'select', options: lecturers }),
+          ]
+        },
+      },
+      {
+        title: 'Thêm thành viên vào nhóm',
+        roles: ['TBM', 'BCN'],
+        path: (v) => `/groups/${v.id}/add-member`,
+        fields: [
+          Sel('id', 'Nhóm', groups),
+          Sel('ma_sv', 'Sinh viên chưa có nhóm', (s) => {
+            const grouped = new Set((s.nhom_sv || []).flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
+            return (s.nguoi_dung || []).filter((u) => u.roles.includes('SV') && !grouped.has(u.ma_nd) && u.dk_trang_thai === 'DA_DUYET').map(label)
+          }),
+        ],
+        body: without('id'),
+      },
       { title: 'Đăng ký đề tài và nộp đề cương', roles: ['SV'], when: (s) => !!s.nhom_sv?.[0]?.ma_gvhd && !s.de_tai?.length, path: () => '/topics', fields: [F('ten_de_tai', 'Tên đề tài'), Sel('loai_hoc_phan', 'Loại', fixed([['DATN', 'Đồ án'], ['KLTN', 'Khóa luận']])), F('muc_tieu', 'Mục tiêu', { type: 'textarea' }), F('pham_vi', 'Phạm vi', { type: 'textarea' }), F('cong_nghe', 'Công nghệ sử dụng'), F('de_cuong_bm03_url', 'Tệp đề cương')] },
       { title: 'Kiểm tra trùng đề tài', check: true, roles: ['SV', 'GV', 'BCN'], path: () => '/topics/check-similarity', fields: [F('ten_de_tai', 'Tên đề tài'), Opt('muc_tieu', 'Mục tiêu (để so kỹ hơn)', { type: 'textarea' })] },
       { title: 'Nộp đơn xin điều chỉnh đăng ký', roles: ['SV'], when: (s) => !s.don_bm01?.length, path: () => '/bm01', fields: [F('ly_do', 'Lý do', { type: 'textarea' }), Opt('ma_gvhd_du_kien', 'Giảng viên dự kiến', { type: 'select', options: lecturers })] },

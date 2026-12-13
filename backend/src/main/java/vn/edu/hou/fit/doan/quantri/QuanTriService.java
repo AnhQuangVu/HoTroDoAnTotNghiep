@@ -279,12 +279,21 @@ public class QuanTriService {
                     throw ApiException.sai("Giới hạn dung lượng tệp phải từ 1 đến 200 MB.");
                 }
             }
+            if (cfg.containsKey("min_group_members")) {
+                if (!Body.isNumber(cfg.get("min_group_members")) || new BigDecimal(Body.text(cfg.get("min_group_members"))).compareTo(BigDecimal.ONE) < 0
+                        || new BigDecimal(Body.text(cfg.get("min_group_members"))).compareTo(BigDecimal.TEN) > 0) {
+                    throw ApiException.sai("Số thành viên tối thiểu mỗi nhóm phải từ 1 đến 10.");
+                }
+            }
             if (cfg.containsKey("max_group_members")) {
                 if (!Body.isNumber(cfg.get("max_group_members")) || new BigDecimal(Body.text(cfg.get("max_group_members"))).compareTo(BigDecimal.ONE) < 0
                         || new BigDecimal(Body.text(cfg.get("max_group_members"))).compareTo(BigDecimal.TEN) > 0) {
                     throw ApiException.sai("Số thành viên tối đa mỗi nhóm phải từ 1 đến 10.");
                 }
             }
+            int effMin = new BigDecimal(Body.text(cfg.getOrDefault("min_group_members", dot.cauHinhTrongSoJson.getOrDefault("min_group_members", 1)))).intValue();
+            int effMax = new BigDecimal(Body.text(cfg.getOrDefault("max_group_members", dot.cauHinhTrongSoJson.getOrDefault("max_group_members", 5)))).intValue();
+            if (effMin > effMax) throw ApiException.sai("Số thành viên tối thiểu không được lớn hơn số thành viên tối đa.");
             if (cfg.containsKey("pass_score")) {
                 if (!Body.isNumber(cfg.get("pass_score")) || new BigDecimal(Body.text(cfg.get("pass_score"))).signum() < 0
                         || new BigDecimal(Body.text(cfg.get("pass_score"))).compareTo(BigDecimal.TEN) > 0) {

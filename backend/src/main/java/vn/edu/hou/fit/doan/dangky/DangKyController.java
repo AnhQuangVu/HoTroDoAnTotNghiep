@@ -43,6 +43,10 @@ public class DangKyController {
     @PostMapping("/groups/{id}/remove-member")
     public Res remove(@PathVariable long id, @RequestBody(required = false) Map<String, Object> in) { return s.removeMember(id, new Body(in)); }
 
+    @Operation(summary = "Thêm thành viên vào nhóm")
+    @PostMapping("/groups/{id}/add-member")
+    public Res addMember(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.addMember(id, new Body(in)); }
+
     @Operation(summary = "Kiểm tra trùng đề tài")
     @PostMapping("/topics/check-similarity")
     public Res similarity(@RequestBody Map<String, Object> in) { return s.checkSimilarity(new Body(in)); }

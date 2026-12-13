@@ -96,9 +96,13 @@ public class DangKyService {
         Set<String> ids = new LinkedHashSet<>();
         ids.add(me.id());
         in.list("members").stream().map(Body::text).filter(s -> !s.isEmpty()).forEach(ids::add);
+        Object rawMin = dot.cauHinhTrongSoJson != null ? dot.cauHinhTrongSoJson.get("min_group_members") : null;
         Object rawMax = dot.cauHinhTrongSoJson != null ? dot.cauHinhTrongSoJson.get("max_group_members") : null;
+        int minMembers = rawMin instanceof Number n ? n.intValue() : 1;
         int maxMembers = rawMax instanceof Number n ? n.intValue() : 5;
-        if (ids.size() > maxMembers) throw ApiException.sai("Mỗi nhóm có từ 1 đến tối đa " + maxMembers + " sinh viên.");
+        if (ids.size() < minMembers || ids.size() > maxMembers) {
+            throw ApiException.sai("Mỗi nhóm có từ " + minMembers + " đến tối đa " + maxMembers + " sinh viên.");
+        }
         for (String id : ids) {
             if (!rules.hasRole(id, "SV")) throw ApiException.sai("Danh sách thành viên có tài khoản không phải sinh viên.");
             NguoiDung sv = users.findById(id).orElseThrow();
@@ -230,6 +234,39 @@ public class DangKyService {
         members.delete(m);
         audit.log("RUT_KHOI_NHOM", "thanh_vien_nhom", maNhom + ":" + sv, null, null);
         return Res.ok(me.is("SV") ? "Bạn đã rút khỏi nhóm." : "Đã gỡ thành viên khỏi nhóm.");
+    }
+
+    public Res addMember(long maNhom, Body in) {
+        me.require("TBM", "BCN");
+        String sv = in.str("ma_sv");
+        if (sv.isEmpty()) throw ApiException.sai("Vui lòng chọn sinh viên cần thêm.");
+        NhomSv g = groups.findById(maNhom).orElseThrow(() -> ApiException.khongThay("Không tìm thấy nhóm sinh viên."));
+        if (topics.findByMaNhom(maNhom).filter(t -> TopicRules.rank(t) >= 2).isPresent()) {
+            throw ApiException.xungDot("Đề tài của nhóm đã được phê duyệt, không thể thêm thành viên mới.");
+        }
+        if (!rules.hasRole(sv, "SV")) throw ApiException.sai("Tài khoản được chọn không phải sinh viên.");
+        NguoiDung u = users.findById(sv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
+        boolean daDuyet = g.maDot.equals(u.dkMaDot) && "DA_DUYET".equals(u.dkTrangThai);
+        if (!daDuyet && !petitions.existsByMaDotAndMaSvAndTrangThai(g.maDot, sv, "DA_DUYET")) {
+            throw ApiException.xungDot("Sinh viên " + u.hoTen + " chưa được duyệt đủ điều kiện tham gia đợt này.");
+        }
+        if (members.findByMaDotAndMaSv(g.maDot, sv).isPresent()) {
+            throw ApiException.xungDot("Sinh viên " + u.hoTen + " đã thuộc một nhóm khác trong đợt này.");
+        }
+        DotDoAn dot = rules.currentCohort();
+        Object rawMax = dot.cauHinhTrongSoJson != null ? dot.cauHinhTrongSoJson.get("max_group_members") : null;
+        int maxMembers = rawMax instanceof Number n ? n.intValue() : 5;
+        if (members.findByMaNhom(maNhom).size() >= maxMembers) {
+            throw ApiException.xungDot("Nhóm đã đạt số thành viên tối đa (" + maxMembers + ").");
+        }
+        ThanhVienNhom m = new ThanhVienNhom();
+        m.maNhom = maNhom;
+        m.maDot = g.maDot;
+        m.maSv = sv;
+        m.laTruongNhom = false;
+        members.save(m);
+        audit.log("THEM_THANH_VIEN_NHOM", "nhom_sv", maNhom, null, Map.of("ma_sv", sv));
+        return Res.ok("Đã thêm sinh viên " + u.hoTen + " vào nhóm.");
     }
 
     // ---------- QT-03, QT-04 ----------
