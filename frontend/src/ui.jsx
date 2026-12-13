@@ -130,6 +130,8 @@ export function Action({ action, state, reload, notify, preset, label }) {
     setBusy(false)
   }
 
+  if (action.run) return <button className="btn" onClick={() => action.run(state)}>{action.title}</button>
+
   return (
     <>
       <button className={preset ? 'btn small' : 'btn'} onClick={open}>{label || action.title}</button>

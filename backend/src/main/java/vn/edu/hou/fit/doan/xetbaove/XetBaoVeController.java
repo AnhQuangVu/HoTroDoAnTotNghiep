@@ -35,6 +35,14 @@ public class XetBaoVeController {
     @PostMapping("/gvpb")
     public Res gvpb(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.assignGvpb(id, new Body(in)); }
 
+    @Operation(summary = "Giảng viên phản biện góp ý cần sửa")
+    @PostMapping("/pb-feedback")
+    public Res feedback(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.reviewerFeedback(id, new Body(in)); }
+
+    @Operation(summary = "Sinh viên trả lời góp ý, nộp bản sửa")
+    @PostMapping("/pb-response")
+    public Res response(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.reviewerResponse(id, new Body(in)); }
+
     @Operation(summary = "Nhận xét BM-07, BM-08")
     @PostMapping("/reviews")
     public Res review(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.saveReview(id, new Body(in)); }

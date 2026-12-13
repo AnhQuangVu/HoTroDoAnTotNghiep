@@ -43,6 +43,14 @@ public class NguoiDung {
     public Boolean kyLuatOk = true;
     @Column(name = "suc_khoe_ok") @JsonProperty("suc_khoe_ok")
     public Boolean sucKhoeOk = true;
+    @Column(name = "dk_ma_dot") @JsonProperty("dk_ma_dot")
+    public String dkMaDot;
+    @Column(name = "dk_loai_hoc_phan") @JsonProperty("dk_loai_hoc_phan")
+    public String dkLoaiHocPhan;
+    @Column(name = "dk_trang_thai") @JsonProperty("dk_trang_thai")
+    public String dkTrangThai;
+    @Column(name = "dk_ghi_chu") @JsonProperty("dk_ghi_chu")
+    public String dkGhiChu;
     @Column(name = "trang_thai_khoa") @JsonProperty("trang_thai_khoa")
     public Boolean trangThaiKhoa = false;
 }

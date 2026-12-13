@@ -4,22 +4,24 @@ import { rank, ROW_ACTIONS } from './rows.js'
 
 const groupOf = (s, t) => s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)
 const topicName = (s, id) => s.de_tai?.find((t) => t.ma_de_tai === id)?.ten_de_tai || ''
-const waiting = (s, t, moc) => s.nop_san_pham_dot?.some((n) => n.ma_de_tai === t.ma_de_tai && n.moc_tien_do === moc && !n.gvhd_xac_nhan_gate)
+const submitted = (s, t, moc) => s.nop_san_pham_dot?.some((n) => n.ma_de_tai === t.ma_de_tai && n.moc_tien_do === moc)
 const reviewed = (s, t, type) => s.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai === t.ma_de_tai && n.loai_phieu === type)
 const scored = (s, p) => s.bien_ban_hoi_dong?.some((b) => b.ma_hd === p.ma_hd && b.ma_de_tai === p.ma_de_tai)
 
 // [phân hệ, thao tác, việc, dữ liệu, điều kiện chưa làm, cột hạn]
 const RULES = [
+  ['Đăng ký đề tài', 'Rà soát điều kiện tham gia', 'Rà soát điều kiện tham gia', 'nguoi_dung', (s, u) => u.dk_trang_thai === 'CHO_RA_SOAT', null],
+  ['Đăng ký đề tài', 'Phê duyệt đề tài', 'Phê duyệt đề tài', 'de_tai', null, 'han_nop_de_cuong'],
   ['Đăng ký đề tài', 'Duyệt đơn BM-01', 'Duyệt đơn BM-01', 'don_bm01', null, 'han_nop_don_bm01'],
   ['Đăng ký đề tài', 'Phân công giảng viên hướng dẫn', 'Phân công giảng viên hướng dẫn', 'nhom_sv', (s, g) => !g.ma_gvhd && !g.ma_gvhd_de_xuat, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt phân công GVHD', 'Duyệt phân công GVHD', 'nhom_sv', null, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt đề cương', 'Duyệt đề cương', 'de_tai', null, 'han_nop_de_cuong'],
   ['Đăng ký đề tài', 'Nộp lại đề cương', 'Sửa và nộp lại đề cương', 'de_tai', null, 'han_nop_de_cuong'],
   ['Đăng ký đề tài', 'Duyệt đổi tên đề tài', 'Duyệt đổi tên đề tài', 'yeu_cau_doi_de_tai', null, 'han_doi_de_tai'],
-  ['Thực hiện đề tài', 'Nộp tiến độ, BC1, BC2', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => rank(t) === 2 && !waiting(s, t, 'BC1'), 'han_nop_bc1'],
-  ['Thực hiện đề tài', 'Nộp tiến độ, BC1, BC2', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => rank(t) === 3 && !waiting(s, t, 'BC2'), 'han_nop_bc2'],
-  ['Thực hiện đề tài', 'Xác nhận tiến độ, chấm BC1 và BC2', 'Chấm BC1', 'de_tai', (s, t) => rank(t) === 2 && waiting(s, t, 'BC1'), 'han_nop_bc1'],
-  ['Thực hiện đề tài', 'Xác nhận tiến độ, chấm BC1 và BC2', 'Chấm BC2', 'de_tai', (s, t) => rank(t) === 3 && waiting(s, t, 'BC2'), 'han_nop_bc2'],
+  ['Thực hiện đề tài', 'Xác nhận tiến độ, xét dự BC1 và BC2', 'Xét cho dự BC1', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DANG_THUC_HIEN', 'han_nop_bc1'],
+  ['Thực hiện đề tài', 'Xác nhận tiến độ, xét dự BC1 và BC2', 'Xét cho dự BC2', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DA_CHAM_BC1', 'han_nop_bc2'],
+  ['Thực hiện đề tài', 'Nộp tiến độ, BC1, BC2', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && !submitted(s, t, 'BC1'), 'han_nop_bc1'],
+  ['Thực hiện đề tài', 'Nộp tiến độ, BC1, BC2', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && !submitted(s, t, 'BC2'), 'han_nop_bc2'],
   ['Xét bảo vệ', 'Đăng ký bảo vệ', 'Đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Giảng viên cho phép bảo vệ', 'Xét cho phép bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Nộp hồ sơ bảo vệ BM-09', 'Nộp hồ sơ bảo vệ BM-09', 'de_tai', null, 'han_nop_ho_so_bv'],
@@ -30,6 +32,7 @@ const RULES = [
   ['Hội đồng', 'Xếp phòng', 'Xếp phòng', 'hoi_dong', (s, h) => h.trang_thai === 'CHO_XEP_PHONG', 'han_bao_ve'],
   ['Hội đồng', 'Công bố lịch hội đồng', 'Công bố lịch hội đồng', 'hoi_dong', (s, h) => h.trang_thai === 'DA_DUYET_CHO_CONG_BO', 'han_bao_ve'],
   ['Hội đồng', 'Thư ký nhập điểm và biên bản', 'Nhập điểm và biên bản', 'phan_bo_de_tai_hoi_dong', (s, p) => !scored(s, p), 'han_bao_ve'],
+  ['Hội đồng', 'Chủ tịch ký chốt biên bản', 'Ký chốt biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
   ['Hội đồng', 'Giáo vụ đối chiếu biên bản', 'Đối chiếu biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
   ['Điểm', 'Nộp bản chỉnh sửa BM-11', 'Nộp bản chỉnh sửa BM-11', 'de_tai', (s, t) => !s.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === t.ma_de_tai), 'han_chinh_sua_bm11'],
   ['Điểm', 'Ký xác nhận BM-11', 'Ký xác nhận BM-11', 'xac_nhan_chinh_sua_bm11', null, 'han_chinh_sua_bm11'],
@@ -48,7 +51,7 @@ export function tasks(state, allowed) {
     for (const row of state[key] || []) {
       if (!ROW_ACTIONS[action].when(row, state) || (pending && !pending(state, row))) continue
       const t = key === 'de_tai' ? row : null
-      const about = t?.ten_de_tai || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
+      const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
       const due = deadline && state.dot_do_an?.[deadline]
       out.push({ module, title, about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
     }

@@ -9,4 +9,5 @@ public interface NguoiDungRepo extends JpaRepository<NguoiDung, String> {
     @Query("select count(u) from NguoiDung u where u.maNd = ?1 or lower(u.email) = lower(?2)") long demTrung(String ma, String email);
     List<NguoiDung> findAllByOrderByMaNdAsc();
     @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select u from NguoiDung u where u.maNd = ?1") Optional<NguoiDung> khoaDong(String ma);
+    List<NguoiDung> findByDkMaDotAndDkTrangThai(String maDot, String trangThai);
 }

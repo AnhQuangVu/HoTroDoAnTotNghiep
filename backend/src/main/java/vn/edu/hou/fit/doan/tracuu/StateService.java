@@ -152,7 +152,8 @@ public class StateService {
             m.put("roles", roles.getOrDefault(u.maNd, List.of()));
             // Tối thiểu hóa dữ liệu: chỉ cán bộ quản lý hoặc chính chủ thấy hồ sơ điều kiện, thông tin riêng.
             if (!manager && !u.maNd.equals(uid)) {
-                List.of("hoc_phi_ok", "ky_luat_ok", "suc_khoe_ok", "consent_nd13", "trang_thai_khoa", "so_tc_tich_luy", "email")
+                List.of("hoc_phi_ok", "ky_luat_ok", "suc_khoe_ok", "consent_nd13", "trang_thai_khoa", "so_tc_tich_luy", "email",
+                        "dk_ma_dot", "dk_loai_hoc_phan", "dk_trang_thai", "dk_ghi_chu")
                         .forEach(m::remove);
             }
             people.add(m);

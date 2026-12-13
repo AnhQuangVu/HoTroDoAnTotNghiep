@@ -1,5 +1,7 @@
 package vn.edu.hou.fit.doan.common;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -10,11 +12,11 @@ import vn.edu.hou.fit.doan.domain.*;
 public class TopicRules {
     /** Thứ hạng giai đoạn của đề tài, dùng để chặn thao tác sai thứ tự quy trình. */
     private static final Map<String, Integer> RANK = Map.ofEntries(
-            Map.entry("CHO_SUA_DE_CUONG", 1), Map.entry("MOI_DANG_KY", 1),
+            Map.entry("CHO_SUA_DE_CUONG", 1), Map.entry("MOI_DANG_KY", 1), Map.entry("CHO_KHOA_DUYET", 1),
             Map.entry("DA_PHAN_GVHD", 2), Map.entry("DANG_THUC_HIEN", 2), Map.entry("DU_DK_BC1", 2),
             Map.entry("DA_CHAM_BC1", 3), Map.entry("DU_DK_BC2", 3),
-            Map.entry("DA_CHAM_BC2", 4), Map.entry("DU_DK_BAO_VE", 5),
-            Map.entry("DA_BAO_VE_CHO_SUA", 6), Map.entry("HOAN_THANH_LUU_CHIEU", 7));
+            Map.entry("DA_CHAM_BC2", 4), Map.entry("DU_DK_BAO_VE", 5), Map.entry("KHONG_DU_DK", 5),
+            Map.entry("DA_BAO_VE_CHO_SUA", 6), Map.entry("KHONG_DAT", 7), Map.entry("HOAN_THANH_LUU_CHIEU", 7));
 
     public record Topic(DeTai dt, NhomSv nhom) {}
 
@@ -58,6 +60,14 @@ public class TopicRules {
         return t;
     }
 
+    /** Điểm làm tròn một chữ số thập phân (QT-14). */
+    public static BigDecimal round1(BigDecimal v) { return v.setScale(1, RoundingMode.HALF_UP); }
+
+    /** Sức khỏe, kỷ luật, học phí tại thời điểm xét bảo vệ (Phụ lục 20.1, mục 5b đến 5e). */
+    public static boolean eligible(NguoiDung u) {
+        return !Boolean.FALSE.equals(u.hocPhiOk) && !Boolean.FALSE.equals(u.kyLuatOk) && !Boolean.FALSE.equals(u.sucKhoeOk);
+    }
+
     public List<String> memberIds(long maNhom) { return members.findByMaNhom(maNhom).stream().map(m -> m.maSv).toList(); }
 
     public boolean hasRole(String userId, String role) { return userRoles.existsByMaNdAndMaVaiTro(userId, role); }
@@ -74,6 +84,7 @@ public class TopicRules {
             audit.logBlocked("CHAN_SUA_SAU_KHOA_SO", "diem_hoc_phan_sv", maDeTai + "-" + maSv);
             throw ApiException.xungDot("Điểm học phần của sinh viên này đã khóa sổ, không thể chỉnh sửa.");
         }
+        d.bcnKyDuyet = false; // điểm đổi thì Ban Chủ nhiệm Khoa phải ký lại
         return d;
     }
 }

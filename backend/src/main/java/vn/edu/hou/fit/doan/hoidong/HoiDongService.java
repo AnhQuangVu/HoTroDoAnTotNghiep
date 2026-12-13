@@ -89,13 +89,16 @@ public class HoiDongService {
         // Đề tài đúng giai đoạn, chưa thuộc hội đồng cùng loại; GVHD không chấm nhóm của mình.
         String dept = users.findById(me.id()).orElseThrow().maBoMon;
         String boMon = dept != null ? dept : in.strOr("ma_bo_mon", "CNPM");
-        int needRank = Map.of("BC1", 2, "BC2", 3, "BAO_VE", 5).get(kind);
+        String need = "DU_DK_" + kind;
         for (Long id : topicIds) {
             var t = rules.topic(id);
             String title = "Đề tài \"" + t.dt().tenDeTai + "\"";
             if (!boMon.equals(t.nhom().maBoMon)) throw ApiException.cam(title + " không thuộc bộ môn của bạn.");
-            if (TopicRules.rank(t.dt()) != needRank) throw ApiException.xungDot(title + " chưa ở giai đoạn phù hợp để xếp vào hội đồng này.");
-            if (lecturers.contains(t.nhom().maGvhd)) {
+            if (!need.equals(t.dt().trangThaiDeTai)) throw ApiException.xungDot(title + " chưa ở giai đoạn phù hợp để xếp vào hội đồng này.");
+            // GVHD chỉ được ngồi hội đồng bảo vệ nhóm mình khi hội đồng hơn 3 người, làm Ủy viên không chấm (Phụ lục 20.1, 1a).
+            boolean gvhdUyVien = kind.equals("BAO_VE") && list.size() > 3 && list.stream()
+                    .anyMatch(m -> Body.text(m.get("ma_gv")).equals(t.nhom().maGvhd) && Body.text(m.get("vai_tro_hd")).equals("UY_VIEN"));
+            if (lecturers.contains(t.nhom().maGvhd) && !gvhdUyVien) {
                 throw ApiException.xungDot(title + " có giảng viên hướng dẫn trong hội đồng. Hãy bỏ giảng viên đó khỏi hội đồng hoặc bỏ đề tài ra.");
             }
             // Dự thảo bị yêu cầu sửa được lập lại: bỏ đề tài khỏi dự thảo cũ.
@@ -171,61 +174,124 @@ public class HoiDongService {
         return Res.ok("Đã công bố lịch hội đồng.");
     }
 
-    /** Thư ký nhập điểm từng thành viên: {scores:{ma_sv:{ma_gv:điểm}}, vang_bao_ve:{ma_sv:true}}. */
-    public Res submitScores(long maHd, long maDeTai, Body in) {
-        me.require("GV");
-        HoiDong h = council(maHd);
-        if (!h.loaiHd.equals("BAO_VE")) throw ApiException.khongThay("Không tìm thấy hội đồng bảo vệ.");
+    /** Trạng thái đề tài còn được nhập/sửa điểm ở từng loại hội đồng. */
+    private static final Map<String, List<String>> CON_CHAM = Map.of(
+            "BC1", List.of("DU_DK_BC1", "DA_CHAM_BC1"),
+            "BC2", List.of("DU_DK_BC2", "DA_CHAM_BC2"),
+            "BAO_VE", List.of("DU_DK_BAO_VE", "DA_BAO_VE_CHO_SUA", "KHONG_DAT"));
+
+    /** Hội đồng đã công bố, đề tài thuộc hội đồng, đúng giai đoạn và biên bản chưa được Chủ tịch ký chốt. */
+    private PhanBoDeTai openSlot(HoiDong h, long maDeTai) {
         if (!List.of("DA_CONG_BO", "DA_NHAP_BIEN_BAN").contains(h.trangThai)) {
             throw ApiException.xungDot("Hội đồng chưa công bố lịch hoặc biên bản đã được đối chiếu nên không nhập/sửa điểm được.");
         }
+        PhanBoDeTai slot = slots.findByMaHdAndMaDeTai(h.maHd, maDeTai)
+                .orElseThrow(() -> ApiException.khongThay("Đề tài này không thuộc hội đồng đang chọn."));
+        if (!CON_CHAM.get(h.loaiHd).contains(rules.topic(maDeTai).dt().trangThaiDeTai)) {
+            throw ApiException.xungDot("Đề tài không còn ở giai đoạn chấm của hội đồng này.");
+        }
+        if (minutes.findByMaHdAndMaDeTai(h.maHd, maDeTai).map(x -> x.kyChuTich).orElse(false)) {
+            throw ApiException.xungDot("Chủ tịch đã ký chốt biên bản, không sửa điểm được nữa.");
+        }
+        return slot;
+    }
+
+    private void putSheet(long maHd, String gv, long maDeTai, String sv, BigDecimal score) {
+        PhieuChamHoiDong p = sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(maHd, gv, maDeTai, sv).orElseGet(PhieuChamHoiDong::new);
+        p.maHd = maHd;
+        p.maGv = gv;
+        p.maDeTai = maDeTai;
+        p.maSv = sv;
+        p.diemCaNhan = score;
+        sheets.save(p);
+    }
+
+    /** Chủ tịch, Ủy viên tự ghi điểm của mình: {scores:{ma_sv:điểm}} (chức năng 6.1). */
+    public Res myScores(long maHd, long maDeTai, Body in) {
+        me.require("GV");
+        HoiDong h = council(maHd);
+        openSlot(h, maDeTai);
+        if (seats.findByMaHd(maHd).stream().noneMatch(m -> m.maGv.equals(me.id()) && !m.vaiTroHd.equals("THU_KY"))) {
+            throw ApiException.cam("Chỉ Chủ tịch và Ủy viên của hội đồng này tự ghi phiếu chấm; Thư ký nhập ở mục biên bản.");
+        }
+        var t = rules.topic(maDeTai);
+        if (me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Giảng viên hướng dẫn không chấm sinh viên của mình.");
+        Map<String, Object> scores = in.map("scores");
+        int saved = 0;
+        for (String sv : rules.memberIds(t.dt().maNhom)) {
+            if (!Body.isNumber(scores.get(sv))) continue;
+            putSheet(maHd, me.id(), maDeTai, sv, Body.score(scores.get(sv)));
+            saved++;
+        }
+        if (saved == 0) throw ApiException.sai("Vui lòng nhập điểm cho ít nhất một sinh viên (thang 0–10).");
+        audit.log("GHI_PHIEU_CHAM_CA_NHAN", "phieu_cham_hoi_dong", maHd + "-" + maDeTai, null, Map.of("so_sv", saved));
+        return Res.ok("Đã lưu phiếu chấm của bạn.");
+    }
+
+    /**
+     * Thư ký nhập điểm và lập biên bản: {scores:{ma_sv:{ma_gv:điểm}}, vang_bao_ve:{ma_sv:true},
+     * khong_dat:{ma_sv:true}, vang_thanh_vien:[ma_gv]}. Ô để trống thì lấy phiếu thành viên đã tự ghi.
+     */
+    public Res submitScores(long maHd, long maDeTai, Body in) {
+        me.require("GV");
+        HoiDong h = council(maHd);
         List<ThanhVienHoiDong> board = seats.findByMaHd(maHd);
         if (board.stream().noneMatch(m -> m.vaiTroHd.equals("THU_KY") && m.maGv.equals(me.id()))) {
             throw ApiException.cam("Chỉ Thư ký hội đồng mới được nhập điểm và lập biên bản.");
         }
-        PhanBoDeTai slot = slots.findByMaHdAndMaDeTai(maHd, maDeTai)
-                .orElseThrow(() -> ApiException.khongThay("Đề tài này không thuộc hội đồng đang chọn."));
+        PhanBoDeTai slot = openSlot(h, maDeTai);
         var t = rules.topic(maDeTai);
         List<String> team = rules.memberIds(t.dt().maNhom);
+
+        // Không họp khi vắng từ 1/3 số thành viên, hoặc vắng Chủ tịch hay Thư ký (Phụ lục 20.1, 3a).
+        Set<String> away = new HashSet<>(in.list("vang_thanh_vien").stream().map(Body::text).toList());
+        long missing = board.stream().filter(m -> away.contains(m.maGv)).count();
+        if (missing * 3 >= board.size() || board.stream().anyMatch(m -> away.contains(m.maGv) && !m.vaiTroHd.equals("UY_VIEN"))) {
+            throw ApiException.xungDot("Họp không hợp lệ: vắng Chủ tịch, Thư ký hoặc từ 1/3 tổng số thành viên.");
+        }
+        List<String> scorers = board.stream().map(m -> m.maGv)
+                .filter(gv -> !away.contains(gv) && !gv.equals(t.nhom().maGvhd)).toList();
+        if (scorers.isEmpty()) throw ApiException.xungDot("Không có thành viên nào được chấm đề tài này.");
+
         Map<String, Object> scores = in.map("scores");
         Map<String, Object> absent = in.map("vang_bao_ve");
-        for (String sv : team) {
-            if (Boolean.parseBoolean(Body.text(absent.get(sv)))) continue;
-            for (var m : board) {
-                if (!Body.isNumber(Body.asMap(scores.get(sv)).get(m.maGv))) {
-                    throw ApiException.sai("Vui lòng nhập đủ điểm của từng thành viên hội đồng cho mọi sinh viên có mặt (thang 0–10).");
-                }
-            }
-        }
-        Map<String, Object> w = rules.currentCohort().cauHinhTrongSoJson;
+        Map<String, Object> failed = in.map("khong_dat");
+        boolean defense = h.loaiHd.equals("BAO_VE");
+        int passed = 0;
 
         for (String sv : team) {
             boolean vang = Boolean.parseBoolean(Body.text(absent.get(sv)));
+            boolean ok = !defense || TopicRules.eligible(users.findById(sv).orElseThrow());
             DiemHocPhan d = rules.editableScore(maDeTai, sv);
-            BigDecimal sum = BigDecimal.ZERO;
-            if (!vang) {
-                for (var m : board) {
-                    BigDecimal v = Body.score(Body.asMap(scores.get(sv)).get(m.maGv));
+            BigDecimal avg = BigDecimal.ZERO;
+            if (!vang && ok) {
+                BigDecimal sum = BigDecimal.ZERO;
+                for (String gv : scorers) {
+                    Object typed = Body.asMap(scores.get(sv)).get(gv);
+                    BigDecimal v = Body.isNumber(typed) ? Body.score(typed)
+                            : sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(maHd, gv, maDeTai, sv).map(x -> x.diemCaNhan)
+                            .orElseThrow(() -> ApiException.sai("Vui lòng nhập đủ điểm của từng thành viên được chấm cho mọi sinh viên có mặt (thang 0–10)."));
+                    putSheet(maHd, gv, maDeTai, sv, v);
                     sum = sum.add(v);
-                    PhieuChamHoiDong p = sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(maHd, m.maGv, maDeTai, sv).orElseGet(PhieuChamHoiDong::new);
-                    p.maHd = maHd;
-                    p.maGv = m.maGv;
-                    p.maDeTai = maDeTai;
-                    p.maSv = sv;
-                    p.diemCaNhan = v;
-                    sheets.save(p);
                 }
+                avg = TopicRules.round1(sum.divide(BigDecimal.valueOf(scorers.size()), 4, RoundingMode.HALF_UP));
             }
-            BigDecimal avg = vang ? BigDecimal.ZERO : sum.divide(BigDecimal.valueOf(board.size()), 2, RoundingMode.HALF_UP);
+            if (h.loaiHd.equals("BC1")) { d.a13_15 = avg; continue; }
+            if (h.loaiHd.equals("BC2")) { d.a14_15 = avg; continue; }
+
             BigDecimal pb = reviews.findByMaDeTaiAndLoaiPhieu(maDeTai, "BM08_GVPB")
                     .flatMap(n -> reviewScores.findByMaNxAndMaSv(n.maNx, sv)).map(x -> x.diemPhanBien).orElse(avg);
-            BigDecimal a22 = vang ? BigDecimal.ZERO : pb.add(avg).divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+            // Vắng không phép: A22 = 0. Không đủ điều kiện bảo vệ (mục 5): điểm 0.
+            BigDecimal a22 = vang || !ok ? BigDecimal.ZERO
+                    : TopicRules.round1(pb.add(avg).divide(BigDecimal.valueOf(2), 4, RoundingMode.HALF_UP));
             d.diemTbcHd = avg;
             d.a22_55 = a22;
             d.vangBaoVe = vang;
-            d.diemTongKet = part(d.a11_5, w, "a11", "0.05").add(part(d.a12_10, w, "a12", "0.10"))
-                    .add(part(d.a13_15, w, "a13", "0.15")).add(part(d.a14_15, w, "a14", "0.15"))
-                    .add(part(a22, w, "a22", "0.55")).setScale(2, RoundingMode.HALF_UP);
+            d.diemTongKet = !ok ? BigDecimal.ZERO : TopicRules.round1(part(d.a11_5, w(), "a11", "0.05")
+                    .add(part(d.a12_10, w(), "a12", "0.10")).add(part(d.a13_15, w(), "a13", "0.15"))
+                    .add(part(d.a14_15, w(), "a14", "0.15")).add(part(a22, w(), "a22", "0.55")));
+            d.ketQuaBaoVe = !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) ? "KHONG_DAT" : "DAT";
+            if (d.ketQuaBaoVe.equals("DAT")) passed++;
         }
 
         BienBanHoiDong b = minutes.findByMaHdAndMaDeTai(maHd, maDeTai).orElseGet(BienBanHoiDong::new);
@@ -233,19 +299,42 @@ public class HoiDongService {
         b.maDeTai = maDeTai;
         b.noiDungHoiDap = in.str("noi_dung_hoi_dap");
         b.yeuCauChinhSua = in.str("yeu_cau_chinh_sua");
+        if (defense && passed < team.size() && b.noiDungHoiDap.isEmpty()) {
+            throw ApiException.sai("Có sinh viên bảo vệ không đạt: vui lòng ghi lý do vào nội dung biên bản.");
+        }
         b.kyThuKy = true;
-        b.kyChuTich = true;
+        b.kyChuTich = false;
         minutes.save(b);
-        slot.ketLuanHd = "DAT_CHO_SUA";
         h.trangThai = "DA_NHAP_BIEN_BAN";
-        t.dt().trangThaiDeTai = "DA_BAO_VE_CHO_SUA";
-        audit.log("NHAP_DIEM_HOI_DONG", "phieu_cham_hoi_dong", maHd + "-" + maDeTai, null, Map.of("so_sv", team.size()));
-        return Res.ok("Đã lưu phiếu chấm hội đồng, biên bản và cập nhật điểm A22.");
+        if (defense) {
+            slot.ketLuanHd = passed > 0 ? "DAT_CHO_SUA" : "KHONG_DAT";
+            t.dt().trangThaiDeTai = passed > 0 ? "DA_BAO_VE_CHO_SUA" : "KHONG_DAT";
+        } else {
+            t.dt().trangThaiDeTai = "DA_CHAM_" + h.loaiHd;
+        }
+        audit.log("NHAP_DIEM_HOI_DONG", "phieu_cham_hoi_dong", maHd + "-" + maDeTai, null, Map.of("so_sv", team.size(), "loai_hd", h.loaiHd));
+        return Res.ok("Đã lưu điểm và biên bản, chờ Chủ tịch ký chốt.");
     }
+
+    private Map<String, Object> w() { return rules.currentCohort().cauHinhTrongSoJson; }
 
     private static BigDecimal part(BigDecimal score, Map<String, Object> weights, String key, String def) {
         Object w = weights == null ? null : weights.get(key);
         return (score == null ? BigDecimal.ZERO : score).multiply(new BigDecimal(w == null ? def : String.valueOf(w)));
+    }
+
+    /** Chủ tịch ký chốt biên bản (chức năng 6.4). Không đồng ý thì không ký, Thư ký sửa lại. */
+    public Res chairSign(long maHd, long maDeTai) {
+        me.require("GV");
+        if (seats.findByMaHd(maHd).stream().noneMatch(m -> m.vaiTroHd.equals("CHU_TICH") && m.maGv.equals(me.id()))) {
+            throw ApiException.cam("Chỉ Chủ tịch hội đồng mới được ký chốt biên bản.");
+        }
+        BienBanHoiDong b = minutes.findByMaHdAndMaDeTai(maHd, maDeTai)
+                .orElseThrow(() -> ApiException.xungDot("Thư ký hội đồng chưa lập biên bản cho đề tài này."));
+        if (b.kyChuTich) throw ApiException.xungDot("Biên bản này đã được ký chốt.");
+        b.kyChuTich = true;
+        audit.log("CHU_TICH_KY_BIEN_BAN", "bien_ban_hoi_dong", maHd + "-" + maDeTai, null, Map.of("ky_chu_tich", true));
+        return Res.ok("Đã ký chốt biên bản.");
     }
 
     public Res verifyMinutes(long maHd, long maDeTai) {
@@ -253,6 +342,7 @@ public class HoiDongService {
         BienBanHoiDong b = minutes.findByMaHdAndMaDeTai(maHd, maDeTai)
                 .orElseThrow(() -> ApiException.xungDot("Thư ký hội đồng chưa lập biên bản cho đề tài này."));
         HoiDong h = council(maHd);
+        if (!b.kyChuTich) throw ApiException.xungDot("Chủ tịch hội đồng chưa ký chốt biên bản này.");
         b.giaoVuDoiChieuBanCung = true;
         // Hội đồng chỉ khóa nhập điểm khi mọi đề tài đã có biên bản và đã đối chiếu.
         boolean all = slots.findByMaHd(maHd).stream()

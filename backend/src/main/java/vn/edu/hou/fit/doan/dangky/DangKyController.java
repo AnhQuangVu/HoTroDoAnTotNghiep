@@ -55,6 +55,26 @@ public class DangKyController {
     @PostMapping("/topics/{id}/approve-outline")
     public Res approve(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.approveOutline(id, new Body(in)); }
 
+    @Operation(summary = "Ban Chủ nhiệm Khoa phê duyệt đề tài (QT-04)")
+    @PostMapping("/topics/{id}/approve-topic")
+    public Res approveTopic(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.approveTopic(id, new Body(in)); }
+
+    @Operation(summary = "Sinh viên nộp form đăng ký làm đồ án, khóa luận")
+    @PostMapping("/course-registration")
+    public Res registerCourse(@RequestBody Map<String, Object> in) { return s.registerCourse(new Body(in)); }
+
+    @Operation(summary = "Giáo vụ rà soát điều kiện")
+    @PostMapping("/course-registration/{sv}/review")
+    public Res reviewCourse(@PathVariable String sv, @RequestBody Map<String, Object> in) { return s.reviewCourse(sv, new Body(in)); }
+
+    @Operation(summary = "Ban Chủ nhiệm Khoa duyệt danh sách đủ điều kiện")
+    @PostMapping("/course-registration/approve")
+    public Res approveList() { return s.approveEligibleList(); }
+
+    @Operation(summary = "Giáo vụ ghi nhận sức khỏe, kỷ luật, học phí")
+    @PostMapping("/students/{sv}/conditions")
+    public Res conditions(@PathVariable String sv, @RequestBody Map<String, Object> in) { return s.updateConditions(sv, new Body(in)); }
+
     @Operation(summary = "Nộp lại đề cương")
     @PostMapping("/topics/{id}/resubmit-outline")
     public Res resubmit(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.resubmitOutline(id, new Body(in)); }

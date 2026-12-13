@@ -97,6 +97,11 @@ public class DangKyService {
         String maDot = rules.currentCohort().maDot;
         for (String id : ids) {
             if (!rules.hasRole(id, "SV")) throw ApiException.sai("Danh sách thành viên có tài khoản không phải sinh viên.");
+            NguoiDung sv = users.findById(id).orElseThrow();
+            boolean daDuyet = maDot.equals(sv.dkMaDot) && "DA_DUYET".equals(sv.dkTrangThai);
+            if (!daDuyet && !petitions.existsByMaDotAndMaSvAndTrangThai(maDot, id, "DA_DUYET")) {
+                throw ApiException.xungDot("Sinh viên " + sv.hoTen + " chưa có trong danh sách đủ điều kiện được Ban Chủ nhiệm Khoa duyệt.");
+            }
             if (members.findByMaDotAndMaSv(maDot, id).isPresent()) {
                 throw ApiException.xungDot("Sinh viên " + users.findById(id).orElseThrow().hoTen + " đã thuộc một nhóm khác trong đợt này.");
             }
@@ -283,9 +288,9 @@ public class DangKyService {
                 rules.editableScore(id, sv).a12_10 = Body.score(a12.get(sv));
             }
             dt.deCuongDuyet = true;
-            dt.trangThaiDeTai = "DANG_THUC_HIEN";
+            dt.trangThaiDeTai = "CHO_KHOA_DUYET";
             audit.log("DUYET_BM03_CHAM_A12", "de_tai", id, null, Map.of("trang_thai", dt.trangThaiDeTai, "a12", a12));
-            return Res.ok("Đã duyệt đề cương và ghi nhận điểm A12.");
+            return Res.ok("Đã duyệt đề cương, ghi điểm A12. Đề tài chờ Ban Chủ nhiệm Khoa phê duyệt.");
         }
         String reason = in.str("ly_do");
         if (reason.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ nội dung cần sinh viên chỉnh sửa.");
@@ -293,6 +298,78 @@ public class DangKyService {
         dt.trangThaiDeTai = "CHO_SUA_DE_CUONG";
         audit.log("TU_CHOI_YEU_CAU_SUA_BM03", "de_tai", id, null, Map.of("ly_do", reason));
         return Res.ok("Đã gửi yêu cầu chỉnh sửa đề cương.");
+    }
+
+    /** QT-04: Ban Chủ nhiệm Khoa phê duyệt đề tài. */
+    public Res approveTopic(long id, Body in) {
+        me.require("BCN");
+        boolean ok = in.requireBool("approve", "Thiếu quyết định phê duyệt hoặc yêu cầu sửa.");
+        DeTai dt = rules.topic(id).dt();
+        if (!dt.trangThaiDeTai.equals("CHO_KHOA_DUYET")) throw ApiException.xungDot("Đề tài này không ở trạng thái chờ Khoa phê duyệt.");
+        if (ok) {
+            dt.trangThaiDeTai = "DANG_THUC_HIEN";
+            audit.log("PHE_DUYET_DE_TAI", "de_tai", id, null, Map.of("trang_thai", dt.trangThaiDeTai));
+            return Res.ok("Đã phê duyệt đề tài.");
+        }
+        String reason = in.str("ly_do");
+        if (reason.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ nội dung nhóm cần chỉnh sửa hoặc đổi đề tài.");
+        dt.deCuongDuyet = false;
+        dt.trangThaiDeTai = "CHO_SUA_DE_CUONG";
+        audit.log("TU_CHOI_YEU_CAU_SUA_BM03", "de_tai", id, null, Map.of("ly_do", reason));
+        return Res.ok("Đã trả lại đề tài để nhóm chỉnh sửa.");
+    }
+
+    // ---------- QT-01: đăng ký làm đồ án, rà soát điều kiện (FR-02.1) ----------
+    public Res registerCourse(Body in) {
+        me.require("SV");
+        String kind = in.str("loai_hoc_phan");
+        if (!kind.equals("DATN") && !kind.equals("KLTN")) throw ApiException.sai("Vui lòng chọn Đồ án hoặc Khóa luận.");
+        String maDot = rules.currentCohort().maDot;
+        NguoiDung u = users.findById(me.id()).orElseThrow();
+        if (maDot.equals(u.dkMaDot) && "DA_DUYET".equals(u.dkTrangThai)) throw ApiException.xungDot("Bạn đã có trong danh sách đủ điều kiện của đợt này.");
+        u.dkMaDot = maDot;
+        u.dkLoaiHocPhan = kind;
+        u.dkTrangThai = "CHO_RA_SOAT";
+        u.dkGhiChu = null;
+        audit.log("NOP_FORM_DANG_KY", "nguoi_dung", me.id(), null, Map.of("loai_hoc_phan", kind));
+        return Res.ok("Đã nộp form đăng ký, chờ Giáo vụ Khoa rà soát điều kiện.");
+    }
+
+    public Res reviewCourse(String sv, Body in) {
+        me.require("GVU");
+        boolean ok = in.requireBool("eligible", "Vui lòng chọn đủ điều kiện hay không đủ điều kiện.");
+        String note = in.str("ghi_chu");
+        NguoiDung u = users.findById(sv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
+        if (!rules.currentCohort().maDot.equals(u.dkMaDot)) throw ApiException.xungDot("Sinh viên này chưa nộp form đăng ký trong đợt hiện tại.");
+        if ("DA_DUYET".equals(u.dkTrangThai)) throw ApiException.xungDot("Danh sách có sinh viên này đã được Ban Chủ nhiệm Khoa duyệt.");
+        if (!ok && note.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ điều kiện còn thiếu.");
+        u.dkTrangThai = ok ? "DU_DK" : "KHONG_DU_DK";
+        u.dkGhiChu = note.isEmpty() ? null : note;
+        audit.log("RA_SOAT_DIEU_KIEN", "nguoi_dung", sv, null, Map.of("trang_thai", u.dkTrangThai));
+        return Res.ok("Đã ghi kết quả rà soát.");
+    }
+
+    public Res approveEligibleList() {
+        me.require("BCN");
+        String maDot = rules.currentCohort().maDot;
+        List<NguoiDung> list = users.findByDkMaDotAndDkTrangThai(maDot, "DU_DK");
+        if (list.isEmpty()) throw ApiException.xungDot("Chưa có sinh viên đủ điều kiện nào chờ duyệt.");
+        list.forEach(u -> u.dkTrangThai = "DA_DUYET");
+        audit.log("BCN_DUYET_DS_DU_DIEU_KIEN", "dot_do_an", maDot, null, Map.of("so_sv", list.size()));
+        return Res.ok("Đã duyệt danh sách " + list.size() + " sinh viên đủ điều kiện.");
+    }
+
+    /** Giáo vụ ghi nhận sức khỏe, kỷ luật, học phí trước khi xét bảo vệ (FR-05.3). */
+    public Res updateConditions(String sv, Body in) {
+        me.require("GVU");
+        NguoiDung u = users.findById(sv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
+        if (!rules.hasRole(sv, "SV")) throw ApiException.sai("Tài khoản được chọn không phải sinh viên.");
+        u.hocPhiOk = in.requireBool("hoc_phi_ok", "Vui lòng chọn tình trạng học phí.");
+        u.kyLuatOk = in.requireBool("ky_luat_ok", "Vui lòng chọn tình trạng kỷ luật.");
+        u.sucKhoeOk = in.requireBool("suc_khoe_ok", "Vui lòng chọn tình trạng sức khỏe.");
+        audit.log("GHI_NHAN_DIEU_KIEN_BAO_VE", "nguoi_dung", sv, null,
+                Map.of("hoc_phi_ok", u.hocPhiOk, "ky_luat_ok", u.kyLuatOk, "suc_khoe_ok", u.sucKhoeOk));
+        return Res.ok("Đã ghi nhận điều kiện bảo vệ của sinh viên.");
     }
 
     public Res resubmitOutline(long id, Body in) {
