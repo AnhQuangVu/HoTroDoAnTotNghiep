@@ -18,7 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import vn.edu.hou.fit.doan.common.ApiException;
 import vn.edu.hou.fit.doan.common.Me;
-import vn.edu.hou.fit.doan.domain.ThanhVienNhomRepo;
+import vn.edu.hou.fit.doan.common.TopicRules;
+import vn.edu.hou.fit.doan.domain.*;
 
 /** Lưu tệp nộp trên đĩa máy chủ (thư mục app.upload-dir). Bản dùng MinIO chưa cài đặt. */
 @Service
@@ -26,11 +27,52 @@ public class FileService {
     private final Path dir;
     private final ThanhVienNhomRepo members;
     private final Me me;
+    private final DotDoAnRepo cohorts;
+    private final NhomSvRepo groups;
+    private final DeTaiRepo topics;
+    private final PhanBoDeTaiRepo slots;
+    private final ThanhVienHoiDongRepo seats;
+    private final NguoiDungRepo users;
+    private final TopicRules rules;
 
-    public FileService(@Value("${app.upload-dir:uploads}") String dir, ThanhVienNhomRepo members, Me me) {
+    public FileService(@Value("${app.upload-dir:uploads}") String dir, ThanhVienNhomRepo members, Me me, DotDoAnRepo cohorts,
+                       NhomSvRepo groups, DeTaiRepo topics, PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats,
+                       NguoiDungRepo users, TopicRules rules) {
         this.dir = Path.of(dir).toAbsolutePath();
         this.members = members;
         this.me = me;
+        this.cohorts = cohorts;
+        this.groups = groups;
+        this.topics = topics;
+        this.slots = slots;
+        this.seats = seats;
+        this.users = users;
+        this.rules = rules;
+    }
+
+    /** Giới hạn theo cấu hình của đợt hiện tại (FR-01.4), mặc định 50 MB và 200 MB cho mã nguồn. */
+    private long limitMb(String ext) {
+        String key = ext.equals("zip") ? "max_zip_mb" : "max_pdf_mb";
+        Object v = cohorts.findFirstByOrderByNgayBatDauDesc().map(d -> d.cauHinhTrongSoJson.get(key)).orElse(null);
+        return v instanceof Number n ? n.longValue() : ext.equals("zip") ? 200 : 50;
+    }
+
+    /** Sinh viên mà giảng viên đang hướng dẫn, phản biện hoặc chấm trong hội đồng. */
+    private Set<String> studentsOfLecturer(String gv) {
+        Set<Long> nhom = new HashSet<>();
+        groups.findAll().stream().filter(g -> gv.equals(g.maGvhd)).forEach(g -> nhom.add(g.maNhom));
+        for (DeTai t : topics.findAll()) {
+            boolean seated = slots.findByMaDeTai(t.maDeTai).stream()
+                    .anyMatch(p -> seats.findByMaHd(p.maHd).stream().anyMatch(s -> gv.equals(s.maGv)));
+            if (gv.equals(t.maGvpb) || seated) nhom.add(t.maNhom);
+        }
+        Set<String> out = new HashSet<>();
+        nhom.forEach(n -> members.findByMaNhom(n).forEach(m -> out.add(owner(m.maSv))));
+        return out;
+    }
+
+    private boolean isStudentFile(String uploader) {
+        return users.findAll().stream().anyMatch(u -> owner(u.maNd).equals(uploader) && rules.hasRole(u.maNd, "SV"));
     }
 
     private static String owner(String id) { return id.replaceAll("[^A-Za-z0-9]", ""); }
@@ -42,7 +84,8 @@ public class FileService {
         if (!List.of("pdf", "docx", "doc", "pptx", "zip").contains(ext)) {
             throw ApiException.sai("Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx, .pptx hoặc .zip.");
         }
-        if (file.getSize() > (ext.equals("zip") ? 200L : 50L) * 1024 * 1024) throw ApiException.sai("Kích thước tệp vượt quá giới hạn cho phép.");
+        long max = limitMb(ext);
+        if (file.getSize() > max * 1024 * 1024) throw ApiException.sai("Kích thước tệp vượt quá giới hạn " + max + " MB.");
         String base = original.substring(0, dot).replaceAll("[^a-zA-Z0-9_-]", "_");
         base = base.length() > 50 ? base.substring(0, 50) : base;
         String name = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + "_" + owner(me.id()) + "_"
@@ -63,7 +106,7 @@ public class FileService {
         return Map.of("url", "/api/files/" + name, "originalName", original, "size", file.getSize());
     }
 
-    /** Cán bộ, giảng viên được tải; sinh viên chỉ tải tệp do mình hoặc bạn cùng nhóm nộp. */
+    /** Cán bộ Khoa được tải mọi tệp; giảng viên tải bài của sinh viên mình phụ trách; sinh viên chỉ tải tệp của nhóm mình. */
     public ResponseEntity<Resource> load(String name) {
         if (!name.matches("[a-zA-Z0-9._-]+") || name.contains("..")) throw ApiException.sai("Tên tệp không hợp lệ.");
         if (me.is("SV")) {
@@ -72,6 +115,13 @@ public class FileService {
             String[] parts = name.split("_");
             if (parts.length < 4 || allowed.stream().map(FileService::owner).noneMatch(parts[2]::equals)) {
                 throw ApiException.cam("Bạn không có quyền tải tệp này.");
+            }
+        }
+        if (me.is("GV")) {
+            String[] parts = name.split("_");
+            String uploader = parts.length < 4 ? "" : parts[2];
+            if (!uploader.equals(owner(me.id())) && isStudentFile(uploader) && !studentsOfLecturer(me.id()).contains(uploader)) {
+                throw ApiException.cam("Đề tài này không thuộc phần bạn phụ trách.");
             }
         }
         Path path = dir.resolve(name);
