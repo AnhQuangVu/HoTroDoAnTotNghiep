@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.hoidong.HoiDongService;
 
 /** QT-15 và QT-16: xác nhận chỉnh sửa BM-11, lưu chiểu và khóa sổ điểm. */
 @Service
@@ -20,10 +21,12 @@ public class DiemService {
     private final NhomSvRepo groups;
     private final AuditService audit;
     private final Me me;
+    private final HoiDongService defense;
 
     public DiemService(XacNhanChinhSuaRepo corrections, LichSuTaiLieuRepo history, DiemHocPhanRepo scores, PhanBoDeTaiRepo slots,
                        ThanhVienHoiDongRepo seats, TopicRules rules, AuditService audit, Me me,
-                       DeTaiRepo topics, NhomSvRepo groups) {
+                       DeTaiRepo topics, NhomSvRepo groups, HoiDongService defense) {
+        this.defense = defense;
         this.topics = topics;
         this.groups = groups;
         this.corrections = corrections;
@@ -37,7 +40,8 @@ public class DiemService {
     }
 
     public Res submitBm11(long id, Body in) {
-        rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
+        var t = rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
+        if (t.dt().trangThaiDeTai.equals("CHO_BAO_VE_LAI")) throw ApiException.xungDot("Đề tài chưa bảo vệ đạt, đang chờ bảo vệ lần 2.");
         String content = in.str("noi_dung_da_sua"), url = in.str("tep_bao_cao_luu_chieu_url");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.");
         XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
@@ -80,7 +84,7 @@ public class DiemService {
     }
 
     /** Đề tài đã có kết quả cuối: bảo vệ xong, bảo vệ không đạt, hoặc không được bảo vệ. */
-    private static final List<String> CO_KET_QUA = List.of("DA_BAO_VE_CHO_SUA", "KHONG_DAT", "KHONG_DU_DK");
+    private static final List<String> CO_KET_QUA = List.of("DA_BAO_VE_CHO_SUA", "CHO_BAO_VE_LAI", "KHONG_DAT", "KHONG_DU_DK");
 
     /** Ban Chủ nhiệm Khoa ký duyệt bảng điểm tổng hợp của đợt hiện tại (chức năng 6.9). */
     public Res signGradeTable() {
@@ -90,7 +94,7 @@ public class DiemService {
         groups.findByMaDotOrderByMaNhomDesc(maDot).forEach(g -> groupIds.add(g.maNhom));
         int count = 0;
         for (DeTai dt : topics.findAll()) {
-            if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai)) continue;
+            if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai) || defense.waitingRetake(dt.maDeTai)) continue;
             var list = scores.findByMaDeTai(dt.maDeTai);
             if (list.stream().anyMatch(d -> d.diemTongKet == null)) continue;
             for (var d : list) {
@@ -108,6 +112,11 @@ public class DiemService {
         me.require("GVU");
         DeTai dt = rules.topic(id).dt();
         if (!CO_KET_QUA.contains(dt.trangThaiDeTai)) throw ApiException.xungDot("Đề tài chưa có kết quả cuối để khóa sổ.");
+        if (defense.waitingRetake(id)) {
+            throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên chờ bảo vệ lần 2 (trong 45 ngày kể từ lần 1).");
+        }
+        // Quá 45 ngày mà không bảo vệ lại: không đạt, đơn vị đào tạo giao đề tài khác (Phụ lục 20.1, 6e).
+        if (dt.trangThaiDeTai.equals("CHO_BAO_VE_LAI")) dt.trangThaiDeTai = "KHONG_DAT";
         var list = scores.findByMaDeTai(id);
         if (list.stream().allMatch(d -> d.daKhoaSoHocPhan)) throw ApiException.xungDot("Đề tài đã được khóa sổ.");
         boolean passed = dt.trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA");

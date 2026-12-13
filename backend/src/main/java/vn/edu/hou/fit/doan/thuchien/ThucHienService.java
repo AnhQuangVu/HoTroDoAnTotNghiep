@@ -1,5 +1,6 @@
 package vn.edu.hou.fit.doan.thuchien;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -77,8 +78,19 @@ public class ThucHienService {
         if (!t.dt().trangThaiDeTai.equals(waiting)) {
             throw ApiException.xungDot(moc.equals("BC1") ? "Đề tài đã được xét điều kiện dự BC1." : "Chỉ xét điều kiện dự BC2 sau khi đã chấm BC1.");
         }
+        // Không cho dự và không cho bổ sung: nhóm không báo cáo trước Hội đồng, điểm mốc đó bằng 0, đề tài đi tiếp.
+        boolean refused = !ok && Boolean.TRUE.equals(in.bool("khong_cho_du"));
+        if (refused) {
+            for (String sv : rules.memberIds(t.dt().maNhom)) {
+                DiemHocPhan d = rules.editableScore(id, sv);
+                if (moc.equals("BC1")) d.a13_15 = BigDecimal.ZERO;
+                else d.a14_15 = BigDecimal.ZERO;
+            }
+        }
         if (ok) t.dt().trangThaiDeTai = "DU_DK_" + moc;
-        audit.log("XET_DIEU_KIEN_" + moc, "de_tai", id, null, Map.of("dong_y", ok, "nhan_xet", in.str("nhan_xet")));
+        else if (refused) t.dt().trangThaiDeTai = "DA_CHAM_" + moc;
+        audit.log("XET_DIEU_KIEN_" + moc, "de_tai", id, null, Map.of("dong_y", ok, "khong_cho_du", refused, "nhan_xet", in.str("nhan_xet")));
+        if (refused) return Res.ok("Đã ghi nhận nhóm không được dự " + moc + ": điểm " + moc + " là 0.");
         return Res.ok(ok ? "Đã đồng ý cho nhóm dự " + moc + "." : "Đã ghi nhận nhóm chưa đủ điều kiện dự " + moc + ".");
     }
 

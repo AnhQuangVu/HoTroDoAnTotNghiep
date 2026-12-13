@@ -16,7 +16,7 @@ public class TopicRules {
             Map.entry("DA_PHAN_GVHD", 2), Map.entry("DANG_THUC_HIEN", 2), Map.entry("DU_DK_BC1", 2),
             Map.entry("DA_CHAM_BC1", 3), Map.entry("DU_DK_BC2", 3),
             Map.entry("DA_CHAM_BC2", 4), Map.entry("DU_DK_BAO_VE", 5), Map.entry("KHONG_DU_DK", 5),
-            Map.entry("DA_BAO_VE_CHO_SUA", 6), Map.entry("KHONG_DAT", 7), Map.entry("HOAN_THANH_LUU_CHIEU", 7));
+            Map.entry("DA_BAO_VE_CHO_SUA", 6), Map.entry("CHO_BAO_VE_LAI", 6), Map.entry("KHONG_DAT", 7), Map.entry("HOAN_THANH_LUU_CHIEU", 7));
 
     public record Topic(DeTai dt, NhomSv nhom) {}
 
@@ -77,6 +77,11 @@ public class TopicRules {
     }
 
     /** Bản ghi điểm của sinh viên; đã khóa sổ thì không cho sửa. */
+    public DiemHocPhan score(long maDeTai, String maSv) {
+        return scores.findByMaDeTaiAndMaSv(maDeTai, maSv)
+                .orElseThrow(() -> ApiException.sai("Sinh viên " + maSv + " không thuộc đề tài này."));
+    }
+
     public DiemHocPhan editableScore(long maDeTai, String maSv) {
         DiemHocPhan d = scores.findByMaDeTaiAndMaSv(maDeTai, maSv)
                 .orElseThrow(() -> ApiException.sai("Sinh viên " + maSv + " không thuộc đề tài này."));

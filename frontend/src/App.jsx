@@ -48,6 +48,8 @@ function Workspace({ user, onLogout }) {
     setError('')
     try {
       const { data } = await api('/state')
+      // đang dùng mật khẩu được cấp: máy chủ chặn mọi thứ khác cho tới khi đổi xong
+      if (data.mustChangePassword) return setState(data)
       // danh sách đợt chỉ dành cho cán bộ quản lý
       const dot = ['ADMIN', 'BCN', 'GVU', 'TBM'].includes(data.activeRole) ? (await api('/cohorts')).data : []
       const archive = (await api('/archive')).data
@@ -90,7 +92,7 @@ function Workspace({ user, onLogout }) {
   // ẩn phân hệ mà vai trò này không có bảng hay thao tác nào
   const menu = [HOME, ...MODULES.filter((m) => m.tables.some(allowed) || m.actions.some(allowed)).map((m) => m.name)]
 
-  const todo = tasks(state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
+  const todo = tasks(state.mustChangePassword ? {} : state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
 
   // Nút của từng dòng: chỉ gồm việc làm được ngay với dòng đó.
   const rowActions = (kind) => {
@@ -145,13 +147,13 @@ function Workspace({ user, onLogout }) {
           <h1>{current}</h1>
           {error && <p role="alert" className="alert">{error}</p>}
           {state.mustChangePassword && <p className="warning">Bạn đang dùng mật khẩu được cấp. Hãy bấm “Đổi mật khẩu” ở góc trên.</p>}
-          {current === HOME && <Overview state={state} todo={todo} open={setCurrent} />}
-          {actions.length > 0 && (
+          {current === HOME && !state.mustChangePassword && <Overview state={state} todo={todo} open={setCurrent} />}
+          {!state.mustChangePassword && actions.length > 0 && (
             <div className="actions">
               {actions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
             </div>
           )}
-          {page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} />)}
+          {!state.mustChangePassword && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} />)}
         </main>
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}

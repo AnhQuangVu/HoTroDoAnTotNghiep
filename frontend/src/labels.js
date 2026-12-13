@@ -6,7 +6,7 @@ const BADGES = {
   CHO_SUA_DE_CUONG: ['Chờ sửa đề cương', 'amber'], MOI_DANG_KY: ['Mới đăng ký', 'blue'], DA_PHAN_GVHD: ['Đã phân GVHD', 'blue'],
   DANG_THUC_HIEN: ['Đang thực hiện', 'blue'], DU_DK_BC1: ['Đủ điều kiện BC1', 'blue'], DA_CHAM_BC1: ['Đã chấm BC1', 'purple'],
   DU_DK_BC2: ['Đủ điều kiện BC2', 'blue'], DA_CHAM_BC2: ['Đã chấm BC2', 'purple'], DU_DK_BAO_VE: ['Đủ điều kiện bảo vệ', 'green'],
-  DA_BAO_VE_CHO_SUA: ['Đã bảo vệ, chờ sửa', 'amber'], HOAN_THANH_LUU_CHIEU: ['Hoàn thành', 'green'],
+  DA_BAO_VE_CHO_SUA: ['Đã bảo vệ, chờ sửa', 'amber'], CHO_BAO_VE_LAI: ['Chờ bảo vệ lần 2', 'amber'], HOAN_THANH_LUU_CHIEU: ['Hoàn thành', 'green'],
   CHO_PHE_DUYET: ['Chờ phê duyệt', 'amber'], YEU_CAU_SUA: ['Yêu cầu sửa', 'red'], CHO_XEP_PHONG: ['Chờ xếp phòng', 'blue'], DA_DUYET_CHO_CONG_BO: ['Đã duyệt, chờ công bố', 'blue'],
   DA_CONG_BO: ['Đã công bố', 'green'], DA_NHAP_BIEN_BAN: ['Đã có biên bản', 'purple'], DA_DOI_CHIEU_BAN_CUNG: ['Đã đối chiếu', 'green'],
   CHO_KHOA_DUYET: ['Chờ Khoa duyệt đề tài', 'amber'], KHONG_DU_DK: ['Không đủ điều kiện', 'red'], KHONG_DAT: ['Không đạt', 'red'],

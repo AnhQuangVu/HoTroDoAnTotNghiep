@@ -4,7 +4,7 @@
 // Thứ hạng giai đoạn của đề tài, khớp với TopicRules ở máy chủ.
 const RANK = {
   CHO_SUA_DE_CUONG: 1, MOI_DANG_KY: 1, CHO_KHOA_DUYET: 1, DA_PHAN_GVHD: 2, DANG_THUC_HIEN: 2, DU_DK_BC1: 2, DA_CHAM_BC1: 3,
-  DU_DK_BC2: 3, DA_CHAM_BC2: 4, DU_DK_BAO_VE: 5, KHONG_DU_DK: 5, DA_BAO_VE_CHO_SUA: 6, KHONG_DAT: 7, HOAN_THANH_LUU_CHIEU: 7,
+  DU_DK_BC2: 3, DA_CHAM_BC2: 4, DU_DK_BAO_VE: 5, KHONG_DU_DK: 5, DA_BAO_VE_CHO_SUA: 6, CHO_BAO_VE_LAI: 6, KHONG_DAT: 7, HOAN_THANH_LUU_CHIEU: 7,
 }
 export const rank = (t) => RANK[t?.trang_thai_de_tai] || 0
 
@@ -20,7 +20,7 @@ const secretaryOf = (s, maDeTai) => s.phan_bo_de_tai_hoi_dong?.some((p) => p.ma_
 // đề tài còn được chấm ở từng loại hội đồng, khớp với máy chủ
 const OPEN = {
   BC1: ['DU_DK_BC1', 'DA_CHAM_BC1'], BC2: ['DU_DK_BC2', 'DA_CHAM_BC2'],
-  BAO_VE: ['DU_DK_BAO_VE', 'DA_BAO_VE_CHO_SUA', 'KHONG_DAT'],
+  BAO_VE: ['DU_DK_BAO_VE', 'CHO_BAO_VE_LAI', 'DA_BAO_VE_CHO_SUA', 'KHONG_DAT'],
 }
 const openSlot = (s, p) => {
   const h = council(s, p.ma_hd)
@@ -28,7 +28,7 @@ const openSlot = (s, p) => {
   return ['DA_CONG_BO', 'DA_NHAP_BIEN_BAN'].includes(h?.trang_thai) && OPEN[h.loai_hd].includes(t?.trang_thai_de_tai) && !minutes(s, p)?.ky_chu_tich
 }
 const seatOf = (s, p) => council(s, p.ma_hd)?.thanh_vien.find((m) => m.ma_gv === s.currentUserId)?.vai_tro_hd
-export const FINAL = ['DA_BAO_VE_CHO_SUA', 'KHONG_DAT', 'KHONG_DU_DK']
+export const FINAL = ['DA_BAO_VE_CHO_SUA', 'CHO_BAO_VE_LAI', 'KHONG_DAT', 'KHONG_DU_DK']
 
 const topic = (label, when) => ({ on: 'topic', label, preset: (t) => ({ id: String(t.ma_de_tai) }), when })
 const byId = (on, field, label, when) => ({ on, label, preset: (r) => ({ id: String(r[field]) }), when })
@@ -68,6 +68,7 @@ export const ROW_ACTIONS = {
   'Nộp hồ sơ bảo vệ BM-09': topic('Nộp hồ sơ', (t, s) => rank(t) === 4 && t.dk_bao_ve_qt10 === 2 && !dossier(s, t)?.du_dieu_kien_ho_so),
   'Giáo vụ xác nhận hồ sơ': topic('Xác nhận hồ sơ', (t, s) => rank(t) === 4 && !!dossier(s, t) && !dossier(s, t).du_dieu_kien_ho_so),
   'Phân công phản biện': topic('Phân công phản biện', (t, s) => !!dossier(s, t)?.du_dieu_kien_ho_so && rank(t) >= 4 && rank(t) <= 5),
+  'Trả lại đề xuất phản biện': topic('Trả lại', (t) => !!t.ma_gvpb_de_xuat && t.ma_gvpb_de_xuat !== t.ma_gvpb && rank(t) >= 4 && rank(t) <= 5),
   'Góp ý yêu cầu chỉnh sửa': topic('Góp ý sửa', (t, s) => t.ma_gvpb === s.currentUserId && rank(t) >= 4 && rank(t) <= 5
     && !s.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai === t.ma_de_tai && n.loai_phieu === 'BM08_GVPB')),
   'Nộp bản sửa theo góp ý phản biện': topic('Nộp bản sửa', (t) => !!t.pb_yeu_cau_sua && rank(t) >= 4 && rank(t) <= 5),
@@ -84,7 +85,7 @@ export const ROW_ACTIONS = {
   'Giáo vụ đối chiếu biên bản': slot('Đối chiếu', (p, s) => !!minutes(s, p)?.ky_chu_tich && !minutes(s, p).giao_vu_doi_chieu_ban_cung),
   'Hoãn bảo vệ': slot('Hoãn', (p, s) => council(s, p.ma_hd)?.loai_hd === 'BAO_VE' && !minutes(s, p)),
 
-  'Nộp bản chỉnh sửa BM-11': topic('Nộp BM-11', (t) => rank(t) === 6),
+  'Nộp bản chỉnh sửa BM-11': topic('Nộp BM-11', (t) => t.trang_thai_de_tai === 'DA_BAO_VE_CHO_SUA'),
   'Ký xác nhận BM-11': byId('bm11', 'ma_bm11', 'Ký xác nhận', (x, s) => {
     if (s.activeRole === 'GVU') return !x.giao_vu_nhan_luu_chieu
     const t = s.de_tai?.find((d) => d.ma_de_tai === x.ma_de_tai)

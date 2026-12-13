@@ -2,6 +2,7 @@ package vn.edu.hou.fit.doan.hoidong;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.*;
@@ -14,6 +15,7 @@ import vn.edu.hou.fit.doan.domain.*;
 @Service
 @Transactional
 public class HoiDongService {
+    private static final int RETAKE_DAYS = 45;
     private final HoiDongRepo councils;
     private final ThanhVienHoiDongRepo seats;
     private final PhanBoDeTaiRepo slots;
@@ -44,6 +46,29 @@ public class HoiDongService {
 
     private HoiDong council(long id) {
         return councils.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy hội đồng."));
+    }
+
+    /** Các hội đồng bảo vệ đề tài đã được xếp vào, theo thứ tự thời gian (bỏ dự thảo bị yêu cầu sửa). */
+    private List<HoiDong> defenses(long maDeTai) {
+        return slots.findByMaDeTai(maDeTai).stream().map(p -> council(p.maHd))
+                .filter(h -> h.loaiHd.equals("BAO_VE") && !h.trangThai.equals("YEU_CAU_SUA"))
+                .sorted(Comparator.comparing((HoiDong h) -> h.caHop)).toList();
+    }
+
+    private boolean anyFailed(long maDeTai) {
+        return rules.memberIds(rules.topic(maDeTai).dt().maNhom).stream()
+                .anyMatch(sv -> "KHONG_DAT".equals(rules.score(maDeTai, sv).ketQuaBaoVe));
+    }
+
+    /**
+     * Còn chờ bảo vệ lần 2 (Phụ lục 20.1, mục 6d, 6e): có sinh viên chưa đạt ở lần 1, và hội đồng lần 2
+     * chưa chấm xong hoặc chưa lập nhưng còn trong 45 ngày. Không có lần thứ ba.
+     */
+    public boolean waitingRetake(long maDeTai) {
+        List<HoiDong> all = defenses(maDeTai);
+        if (all.isEmpty() || !anyFailed(maDeTai)) return false;
+        if (all.size() > 1) return minutes.findByMaHdAndMaDeTai(all.get(1).maHd, maDeTai).isEmpty();
+        return !LocalDate.now().isAfter(all.get(0).caHop.toLocalDate().plusDays(RETAKE_DAYS));
     }
 
     public Res create(Body in) {
@@ -94,7 +119,21 @@ public class HoiDongService {
             var t = rules.topic(id);
             String title = "Đề tài \"" + t.dt().tenDeTai + "\"";
             if (!boMon.equals(t.nhom().maBoMon)) throw ApiException.cam(title + " không thuộc bộ môn của bạn.");
-            if (!need.equals(t.dt().trangThaiDeTai)) throw ApiException.xungDot(title + " chưa ở giai đoạn phù hợp để xếp vào hội đồng này.");
+            // Bảo vệ lần 2: cả nhóm chưa đạt, hoặc chỉ một số sinh viên chưa đạt ở lần 1.
+            boolean retake = kind.equals("BAO_VE")
+                    && List.of("CHO_BAO_VE_LAI", "DA_BAO_VE_CHO_SUA").contains(t.dt().trangThaiDeTai) && anyFailed(id);
+            if (retake) {
+                List<HoiDong> before = defenses(id);
+                if (before.size() != 1) throw ApiException.xungDot(title + " đã được xếp bảo vệ lần 2; không tổ chức bảo vệ lần thứ ba.");
+                HoiDong first = before.get(0);
+                if (!minutes.findByMaHdAndMaDeTai(first.maHd, id).map(x -> x.kyChuTich).orElse(false)) {
+                    throw ApiException.xungDot(title + " chưa được Chủ tịch ký chốt biên bản bảo vệ lần 1.");
+                }
+                if (!time.isAfter(first.caHop) || time.toLocalDate().isAfter(first.caHop.toLocalDate().plusDays(RETAKE_DAYS))) {
+                    throw ApiException.xungDot(title + ": bảo vệ lần 2 phải diễn ra trong 45 ngày kể từ lần 1.");
+                }
+            }
+            if (!retake && !need.equals(t.dt().trangThaiDeTai)) throw ApiException.xungDot(title + " chưa ở giai đoạn phù hợp để xếp vào hội đồng này.");
             // GVHD chỉ được ngồi hội đồng bảo vệ nhóm mình khi hội đồng hơn 3 người, làm Ủy viên không chấm (Phụ lục 20.1, 1a).
             boolean gvhdUyVien = kind.equals("BAO_VE") && list.size() > 3 && list.stream()
                     .anyMatch(m -> Body.text(m.get("ma_gv")).equals(t.nhom().maGvhd) && Body.text(m.get("vai_tro_hd")).equals("UY_VIEN"));
@@ -103,7 +142,7 @@ public class HoiDongService {
             }
             // Dự thảo bị yêu cầu sửa được lập lại: bỏ đề tài khỏi dự thảo cũ.
             slots.findByMaDeTai(id).stream().filter(p -> council(p.maHd).trangThai.equals("YEU_CAU_SUA")).forEach(slots::delete);
-            if (slots.findByMaDeTai(id).stream().map(p -> council(p.maHd))
+            if (!retake && slots.findByMaDeTai(id).stream().map(p -> council(p.maHd))
                     .anyMatch(x -> x.loaiHd.equals(kind) && !x.trangThai.equals("YEU_CAU_SUA"))) {
                 throw ApiException.xungDot(title + " đã thuộc một hội đồng khác.");
             }
@@ -178,7 +217,7 @@ public class HoiDongService {
     private static final Map<String, List<String>> CON_CHAM = Map.of(
             "BC1", List.of("DU_DK_BC1", "DA_CHAM_BC1"),
             "BC2", List.of("DU_DK_BC2", "DA_CHAM_BC2"),
-            "BAO_VE", List.of("DU_DK_BAO_VE", "DA_BAO_VE_CHO_SUA", "KHONG_DAT"));
+            "BAO_VE", List.of("DU_DK_BAO_VE", "CHO_BAO_VE_LAI", "DA_BAO_VE_CHO_SUA", "KHONG_DAT"));
 
     /** Hội đồng đã công bố, đề tài thuộc hội đồng, đúng giai đoạn và biên bản chưa được Chủ tịch ký chốt. */
     private PhanBoDeTai openSlot(HoiDong h, long maDeTai) {
@@ -189,6 +228,9 @@ public class HoiDongService {
                 .orElseThrow(() -> ApiException.khongThay("Đề tài này không thuộc hội đồng đang chọn."));
         if (!CON_CHAM.get(h.loaiHd).contains(rules.topic(maDeTai).dt().trangThaiDeTai)) {
             throw ApiException.xungDot("Đề tài không còn ở giai đoạn chấm của hội đồng này.");
+        }
+        if (h.loaiHd.equals("BAO_VE") && defenses(maDeTai).stream().anyMatch(x -> x.caHop.isAfter(h.caHop))) {
+            throw ApiException.xungDot("Đề tài đã được xếp bảo vệ lần 2, không sửa điểm lần 1 được nữa.");
         }
         if (minutes.findByMaHdAndMaDeTai(h.maHd, maDeTai).map(x -> x.kyChuTich).orElse(false)) {
             throw ApiException.xungDot("Chủ tịch đã ký chốt biên bản, không sửa điểm được nữa.");
@@ -206,6 +248,18 @@ public class HoiDongService {
         sheets.save(p);
     }
 
+    private boolean isRetake(HoiDong h, long maDeTai) {
+        return h.loaiHd.equals("BAO_VE") && defenses(maDeTai).stream().anyMatch(x -> x.caHop.isBefore(h.caHop));
+    }
+
+    /** Sinh viên được chấm ở hội đồng này: lần 2 chỉ gồm người chưa đạt ở lần 1 (hoặc đã có phiếu ở lần 2). */
+    private List<String> examinees(HoiDong h, long maDeTai, List<String> team) {
+        if (!isRetake(h, maDeTai)) return team;
+        List<String> graded = seats.findByMaHd(h.maHd).stream().map(m -> m.maGv).toList();
+        return team.stream().filter(sv -> "KHONG_DAT".equals(rules.score(maDeTai, sv).ketQuaBaoVe)
+                || graded.stream().anyMatch(gv -> sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(h.maHd, gv, maDeTai, sv).isPresent())).toList();
+    }
+
     /** Chủ tịch, Ủy viên tự ghi điểm của mình: {scores:{ma_sv:điểm}} (chức năng 6.1). */
     public Res myScores(long maHd, long maDeTai, Body in) {
         me.require("GV");
@@ -218,7 +272,7 @@ public class HoiDongService {
         if (me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Giảng viên hướng dẫn không chấm sinh viên của mình.");
         Map<String, Object> scores = in.map("scores");
         int saved = 0;
-        for (String sv : rules.memberIds(t.dt().maNhom)) {
+        for (String sv : examinees(h, maDeTai, rules.memberIds(t.dt().maNhom))) {
             if (!Body.isNumber(scores.get(sv))) continue;
             putSheet(maHd, me.id(), maDeTai, sv, Body.score(scores.get(sv)));
             saved++;
@@ -241,7 +295,8 @@ public class HoiDongService {
         }
         PhanBoDeTai slot = openSlot(h, maDeTai);
         var t = rules.topic(maDeTai);
-        List<String> team = rules.memberIds(t.dt().maNhom);
+        boolean retake = isRetake(h, maDeTai);
+        List<String> team = examinees(h, maDeTai, rules.memberIds(t.dt().maNhom));
 
         // Không họp khi vắng từ 1/3 số thành viên, hoặc vắng Chủ tịch hay Thư ký (Phụ lục 20.1, 3a).
         Set<String> away = new HashSet<>(in.list("vang_thanh_vien").stream().map(Body::text).toList());
@@ -308,7 +363,10 @@ public class HoiDongService {
         h.trangThai = "DA_NHAP_BIEN_BAN";
         if (defense) {
             slot.ketLuanHd = passed > 0 ? "DAT_CHO_SUA" : "KHONG_DAT";
-            t.dt().trangThaiDeTai = passed > 0 ? "DA_BAO_VE_CHO_SUA" : "KHONG_DAT";
+            // Cả nhóm chưa đạt: lần 1 thì chờ bảo vệ lại, lần 2 thì kết thúc (Phụ lục 20.1, 6d, 6e).
+            boolean anyPassed = rules.memberIds(t.dt().maNhom).stream()
+                    .anyMatch(sv -> "DAT".equals(rules.score(maDeTai, sv).ketQuaBaoVe));
+            t.dt().trangThaiDeTai = anyPassed ? "DA_BAO_VE_CHO_SUA" : retake ? "KHONG_DAT" : "CHO_BAO_VE_LAI";
         } else {
             t.dt().trangThaiDeTai = "DA_CHAM_" + h.loaiHd;
         }

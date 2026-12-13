@@ -92,6 +92,8 @@ public class XetBaoVeService {
 
     public Res register(long id) {
         var t = rules.memberTopic(id, 4, 4, "Chỉ đăng ký bảo vệ sau khi đã hoàn thành báo cáo chuyên môn (BC2).");
+        // Bị từ chối (0) thì được xin lại; đang chờ hoặc đã được phép thì không gửi đè.
+        if (t.dt().dkBaoVeQt10 != 0) throw ApiException.xungDot("Đăng ký bảo vệ đang chờ cho phép hoặc đã được cho phép.");
         t.dt().dkBaoVeQt10 = 1;
         audit.log("NOP_PHIEU_TT_DK_BV_QT10", "de_tai", id, null, Map.of("dk_bao_ve_qt10", 1));
         return Res.ok("Đã gửi đăng ký bảo vệ, chờ giảng viên hướng dẫn cho phép.");
@@ -147,6 +149,7 @@ public class XetBaoVeService {
 
     public Res assignGvpb(long id, Body in) {
         me.require("TBM", "BCN");
+        if (Boolean.FALSE.equals(in.bool("approve"))) return returnGvpb(id);
         String gv = in.str("ma_gv");
         if (gv.isEmpty()) throw ApiException.sai("Vui lòng chọn giảng viên phản biện.");
         var t = rules.topic(id);
@@ -167,6 +170,17 @@ public class XetBaoVeService {
         audit.log("BCN_PHE_DUYET_GVPB_UC09B", "de_tai", id, Collections.singletonMap("ma_gvpb", t.dt().maGvpb), Map.of("ma_gvpb", gv));
         t.dt().maGvpb = gv;
         return Res.ok("Đã phê duyệt giảng viên phản biện.");
+    }
+
+    /** QT-11: Ban Chủ nhiệm Khoa không đồng ý thì trả lại để Trưởng bộ môn đề xuất người khác. */
+    private Res returnGvpb(long id) {
+        me.require("BCN");
+        var t = rules.topic(id);
+        String gv = t.dt().maGvpbDeXuat;
+        if (gv == null || gv.equals(t.dt().maGvpb)) throw ApiException.xungDot("Đề tài không có đề xuất phản biện đang chờ duyệt.");
+        t.dt().maGvpbDeXuat = null;
+        audit.log("BCN_KHONG_DUYET_GVPB", "de_tai", id, Map.of("ma_gvpb_de_xuat", gv), null);
+        return Res.ok("Đã trả lại để Trưởng bộ môn phân công lại.");
     }
 
     public Res saveReview(long id, Body in) {
