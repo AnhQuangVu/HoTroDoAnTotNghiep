@@ -240,6 +240,8 @@ public class DangKyService {
         String title = in.str("ten_de_tai");
         String url = in.str("de_cuong_bm03_url");
         if (title.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập tên đề tài và tải lên tệp đề cương BM-03.");
+        String goal = in.str("muc_tieu"), scope = in.str("pham_vi"), tech = in.str("cong_nghe");
+        if (goal.isEmpty() || scope.isEmpty() || tech.isEmpty()) throw ApiException.sai("Vui lòng nhập mục tiêu, phạm vi và công nghệ của đề tài.");
         ThanhVienNhom m = members.findByMaDotAndMaSv(rules.currentCohort().maDot, me.id())
                 .orElseThrow(() -> ApiException.sai("Bạn chưa thuộc nhóm nào trong đợt này."));
         NhomSv g = groups.findById(m.maNhom).orElseThrow();
@@ -251,6 +253,9 @@ public class DangKyService {
         dt.maNhom = g.maNhom;
         dt.loaiHocPhan = in.str("loai_hoc_phan").equals("KLTN") ? "KLTN" : "DATN";
         dt.tenDeTai = title;
+        dt.mucTieu = goal;
+        dt.phamVi = scope;
+        dt.congNghe = tech;
         dt.deCuongBm03Url = url;
         dt.tyLeTrungAi = BigDecimal.valueOf((double) sim.get("max_similarity"));
         topics.save(dt);
@@ -359,6 +364,38 @@ public class DangKyService {
         return Res.ok("Đã duyệt danh sách " + list.size() + " sinh viên đủ điều kiện.");
     }
 
+    /**
+     * Đối chiếu tự động 4 điều kiện (FR-02.1) cho các form đang chờ: tín chỉ, môn bắt buộc, học phí, kỷ luật.
+     * Thiếu dữ liệu thì để Giáo vụ rà tay, không tự kết luận.
+     */
+    public Res autoCheck(Body in) {
+        me.require("GVU");
+        int min = in.intOr("so_tc_toi_thieu", 0);
+        if (min < 1) throw ApiException.sai("Vui lòng nhập số tín chỉ tối thiểu.");
+        int passed = 0, failed = 0, unknown = 0;
+        for (NguoiDung u : users.findByDkMaDotAndDkTrangThai(rules.currentCohort().maDot, "CHO_RA_SOAT")) {
+            List<String> missing = new ArrayList<>();
+            if (u.soTcTichLuy != null && u.soTcTichLuy < min) missing.add("mới tích lũy " + u.soTcTichLuy + "/" + min + " tín chỉ");
+            if (Boolean.FALSE.equals(u.monBatBuocOk)) missing.add("chưa học xong môn bắt buộc");
+            if (Boolean.FALSE.equals(u.hocPhiOk)) missing.add("còn nợ học phí");
+            if (Boolean.FALSE.equals(u.kyLuatOk)) missing.add("đang bị kỷ luật");
+            if (!missing.isEmpty()) {
+                u.dkTrangThai = "KHONG_DU_DK";
+                u.dkGhiChu = String.join("; ", missing);
+                failed++;
+            } else if (u.soTcTichLuy == null || u.monBatBuocOk == null) {
+                u.dkGhiChu = "Chưa đủ dữ liệu tín chỉ hoặc môn bắt buộc, cần rà tay.";
+                unknown++;
+            } else {
+                u.dkTrangThai = "DU_DK";
+                u.dkGhiChu = null;
+                passed++;
+            }
+        }
+        audit.log("DOI_CHIEU_TU_DONG", "nguoi_dung", "", null, Map.of("du", passed, "khong_du", failed, "thieu_du_lieu", unknown));
+        return Res.ok("Đủ điều kiện: " + passed + ", không đủ: " + failed + ", thiếu dữ liệu: " + unknown + ".");
+    }
+
     /** Giáo vụ ghi nhận sức khỏe, kỷ luật, học phí trước khi xét bảo vệ (FR-05.3). */
     public Res updateConditions(String sv, Body in) {
         me.require("GVU");
@@ -367,6 +404,8 @@ public class DangKyService {
         u.hocPhiOk = in.requireBool("hoc_phi_ok", "Vui lòng chọn tình trạng học phí.");
         u.kyLuatOk = in.requireBool("ky_luat_ok", "Vui lòng chọn tình trạng kỷ luật.");
         u.sucKhoeOk = in.requireBool("suc_khoe_ok", "Vui lòng chọn tình trạng sức khỏe.");
+        if (in.bool("mon_bat_buoc_ok") != null) u.monBatBuocOk = in.bool("mon_bat_buoc_ok");
+        if (!in.str("so_tc_tich_luy").isEmpty()) u.soTcTichLuy = in.intOr("so_tc_tich_luy", 0);
         audit.log("GHI_NHAN_DIEU_KIEN_BAO_VE", "nguoi_dung", sv, null,
                 Map.of("hoc_phi_ok", u.hocPhiOk, "ky_luat_ok", u.kyLuatOk, "suc_khoe_ok", u.sucKhoeOk));
         return Res.ok("Đã ghi nhận điều kiện bảo vệ của sinh viên.");

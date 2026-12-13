@@ -86,4 +86,7 @@ public class DangKyController {
     @Operation(summary = "Duyệt đổi tên đề tài")
     @PostMapping("/renames/{id}/decide")
     public Res decideRename(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.decideRename(id, new Body(in)); }
+
+    @PostMapping("/course-registration/auto-check")
+    public Res autoCheck(@RequestBody Map<String, Object> in) { return s.autoCheck(new Body(in)); }
 }
