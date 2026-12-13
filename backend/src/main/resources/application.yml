@@ -24,6 +24,10 @@ app:
     api-key: ${AI_API_KEY:}
     model: ${AI_MODEL:}
     embed-model: ${AI_EMBED_MODEL:}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:15}
+  # Số trang tối thiểu của báo cáo; 0 là không kiểm tra.
+  report:
+    min-pages: ${REPORT_MIN_PAGES:0}
   # Để trống host thì không gửi email.
   smtp:
     host: ${SMTP_HOST:}
