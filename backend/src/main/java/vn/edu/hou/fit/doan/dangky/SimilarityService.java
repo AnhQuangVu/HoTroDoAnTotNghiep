@@ -46,11 +46,13 @@ public class SimilarityService {
         return Math.round(inter.size() * 10000.0 / union.size()) / 100.0;
     }
 
-    public Map<String, Object> check(String title) {
+    /** So tên và mục tiêu (FR-09.1); mức trùng là giá trị cao hơn của hai phép so. */
+    public Map<String, Object> check(String title, String goal) {
         List<Map<String, Object>> matches = new ArrayList<>();
         double max = 0;
         for (DeTai t : topics.findAll()) {
             double pct = jaccard(title, t.tenDeTai);
+            if (!goal.isBlank() && t.mucTieu != null) pct = Math.max(pct, jaccard(goal, t.mucTieu));
             max = Math.max(max, pct);
             if (pct >= 15) {
                 NhomSv g = groups.findById(t.maNhom).orElseThrow();
@@ -58,6 +60,6 @@ public class SimilarityService {
             }
         }
         matches.sort((p, q) -> Double.compare((double) q.get("similarity"), (double) p.get("similarity")));
-        return Map.of("max_similarity", max, "matches", matches.stream().limit(5).toList(), "ngu_nghia", semantic.closest(title));
+        return Map.of("max_similarity", max, "matches", matches.stream().limit(5).toList(), "ngu_nghia", semantic.closest(goal.isBlank() ? title : title + ". " + goal));
     }
 }

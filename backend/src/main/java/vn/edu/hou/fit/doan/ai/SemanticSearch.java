@@ -25,8 +25,8 @@ public class SemanticSearch {
     public List<Map<String, Object>> closest(String title) {
         var query = vector(title);
         if (query.isEmpty()) return List.of();
-        for (var row : db.queryForList("SELECT ma_de_tai, ten_de_tai FROM de_tai WHERE embedding IS NULL LIMIT " + BATCH)) {
-            var v = vector((String) row.get("ten_de_tai"));
+        for (var row : db.queryForList("SELECT ma_de_tai, concat_ws('. ', ten_de_tai, muc_tieu) AS noi_dung FROM de_tai WHERE embedding IS NULL LIMIT " + BATCH)) {
+            var v = vector((String) row.get("noi_dung"));
             if (v.isEmpty()) break;
             db.update("UPDATE de_tai SET embedding = CAST(? AS vector) WHERE ma_de_tai = ?", v.get(), row.get("ma_de_tai"));
         }
