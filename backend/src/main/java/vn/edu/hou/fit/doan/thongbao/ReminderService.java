@@ -167,31 +167,48 @@ public class ReminderService {
         return Optional.of(deadline.format(DAY));
     }
 
-    public record Result(int total, int sent) {}
+    public record Recipient(String ma_nd, String ho_ten, String email, List<String> viec, boolean da_gui) {}
+
+    public record Result(int total, int sent, List<Recipient> items) {}
+
+    public List<Recipient> previewUpcoming() {
+        return pending(n -> n <= WINDOW, true).entrySet().stream().map(e -> {
+            NguoiDung u = users.findById(e.getKey()).orElse(null);
+            return new Recipient(e.getKey(), u != null ? u.hoTen : e.getKey(), u != null ? u.email : null, e.getValue(), false);
+        }).toList();
+    }
 
     public Result send(Map<String, List<String>> tasks) {
-        if (mail == null) return new Result(tasks.size(), 0);
+        List<Recipient> items = new ArrayList<>();
         int sent = 0;
         for (var e : tasks.entrySet()) {
             NguoiDung u = users.findById(e.getKey()).orElse(null);
-            if (u == null || u.email == null || Boolean.TRUE.equals(u.trangThaiKhoa)) continue;
-            var message = new SimpleMailMessage();
-            message.setFrom(from);
-            message.setTo(u.email);
-            message.setSubject("[FITHOU] Nhắc hạn đồ án, khóa luận tốt nghiệp");
-            message.setText("Chào " + u.hoTen + ",\n\nBạn còn các việc sau:\n- " + String.join("\n- ", e.getValue())
-                    + "\n\nVui lòng đăng nhập hệ thống để thực hiện. Đây là thư tự động, không cần trả lời.");
-            try {
-                mail.send(message);
-                sent++;
-            } catch (RuntimeException ex) {
-                LOG.warn("Không gửi được thư nhắc hạn tới tài khoản {}: {}", u.maNd, ex.getMessage());
+            if (u == null || u.email == null || Boolean.TRUE.equals(u.trangThaiKhoa)) {
+                items.add(new Recipient(e.getKey(), u != null ? u.hoTen : e.getKey(), u != null ? u.email : null, e.getValue(), false));
+                continue;
             }
+            boolean ok = false;
+            if (mail != null) {
+                var message = new SimpleMailMessage();
+                message.setFrom(from);
+                message.setTo(u.email);
+                message.setSubject("[FITHOU] Nhắc hạn đồ án, khóa luận tốt nghiệp");
+                message.setText("Chào " + u.hoTen + ",\n\nBạn còn các việc sau:\n- " + String.join("\n- ", e.getValue())
+                        + "\n\nVui lòng đăng nhập hệ thống để thực hiện. Đây là thư tự động, không cần trả lời.");
+                try {
+                    mail.send(message);
+                    sent++;
+                    ok = true;
+                } catch (RuntimeException ex) {
+                    LOG.warn("Không gửi được thư nhắc hạn tới tài khoản {}: {}", u.maNd, ex.getMessage());
+                }
+            }
+            items.add(new Recipient(u.maNd, u.hoTen, u.email, e.getValue(), ok));
         }
-        return new Result(tasks.size(), sent);
+        return new Result(tasks.size(), sent, items);
     }
 
-    public Result sendUpcoming() { return send(pending(n -> n >= 0 && n <= WINDOW, true)); }
+    public Result sendUpcoming() { return send(pending(n -> n <= WINDOW, true)); }
 
     /** Tự gửi mỗi sáng, chỉ vào lúc còn 3 ngày và còn 1 ngày để không nhắc lặp. */
     @Scheduled(cron = "${app.smtp.cron:0 0 7 * * *}", zone = "Asia/Ho_Chi_Minh")

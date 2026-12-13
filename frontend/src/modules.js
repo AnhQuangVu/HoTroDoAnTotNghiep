@@ -82,7 +82,7 @@ export const MODULES = [
     ],
     actions: [
       { title: 'Mở đợt đồ án mới', roles: ['GVU'], path: () => '/admin/cohorts', fields: [F('nam_hoc', 'Năm học (ví dụ 2026-2027)'), F('ngay_bat_dau', 'Ngày bắt đầu', { type: 'date' }), F('ngay_ket_thuc', 'Ngày kết thúc', { type: 'date' })] },
-      { title: 'Gửi email nhắc hạn và cảnh báo chậm', roles: ['ADMIN', 'GVU'], path: () => '/admin/reminders', fields: [], body: empty },
+      { title: 'Gửi email nhắc hạn và cảnh báo chậm', custom: 'reminders', roles: ['ADMIN', 'GVU'], path: () => '/admin/reminders', fields: [], body: empty },
       { title: 'Đặt mốc hạn của đợt hiện tại', roles: ['GVU'], path: () => '/admin/cohort', initial: (s) => s.dot_do_an, fields: (s) => DEADLINES.map(([n, l]) => Opt(n, l, { type: 'date', min: s.dot_do_an?.ngay_bat_dau })) },
       { title: 'Giới hạn dung lượng tệp', roles: ['ADMIN'], path: () => '/admin/cohort', initial: (s) => s.dot_do_an?.cau_hinh_trong_so_json, fields: [num('max_pdf_mb', 'Báo cáo, slide (MB, tối đa 200)'), num('max_zip_mb', 'Mã nguồn .zip (MB, tối đa 200)')], body: (v) => ({ cau_hinh_trong_so_json: { max_pdf_mb: Number(v.max_pdf_mb), max_zip_mb: Number(v.max_zip_mb) } }) },
       { title: 'Cấu hình trọng số điểm', roles: ['ADMIN'], path: () => '/admin/cohort', initial: (s) => s.dot_do_an?.cau_hinh_trong_so_json, fields: ['a11', 'a12', 'a13', 'a14', 'a22'].map((k) => num(k, `Trọng số ${k.toUpperCase()} (0 đến 1)`)), body: (v) => ({ cau_hinh_trong_so_json: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Number(x)])) }) },

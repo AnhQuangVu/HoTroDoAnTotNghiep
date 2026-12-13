@@ -19,13 +19,21 @@ public class ReminderController {
         this.me = me;
     }
 
-    @Operation(summary = "Gửi email nhắc các hạn còn trong 3 ngày")
+    @Operation(summary = "Xem danh sách người sắp đến hạn hoặc trễ hạn")
+    @GetMapping
+    public Res preview() {
+        me.require("ADMIN", "GVU");
+        var list = s.previewUpcoming();
+        return Res.data(Map.of("can_nhac", list.size(), "smtp", s.configured(), "danh_sach", list));
+    }
+
+    @Operation(summary = "Gửi email nhắc các hạn sắp tới hoặc đã trễ")
     @PostMapping
     public Res send() {
         me.require("ADMIN", "GVU");
         var r = s.sendUpcoming();
         String message = !s.configured() ? "Chưa cấu hình máy chủ thư (SMTP): có " + r.total() + " người cần nhắc nhưng chưa gửi được."
                 : "Có " + r.total() + " người cần nhắc, đã gửi " + r.sent() + " thư.";
-        return Res.ok(Map.of("can_nhac", r.total(), "da_gui", r.sent()), message);
+        return Res.ok(Map.of("can_nhac", r.total(), "da_gui", r.sent(), "smtp", s.configured(), "danh_sach", r.items()), message);
     }
 }

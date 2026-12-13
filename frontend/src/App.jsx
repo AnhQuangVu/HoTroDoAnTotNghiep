@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import BusyButton from './busy.jsx'
 import Notices from './notices.jsx'
+import Reminders from './reminders.jsx'
 import Insights from './pages/Insights.jsx'
 import { saveIcs } from './exports.js'
 import Login from './pages/Login.jsx'
@@ -218,7 +219,9 @@ function Workspace({ user, onLogout }) {
           {current === HOME && ['BCN', 'TBM', 'GVU'].includes(role) && !state.mustChangePassword && state.de_tai && <Insights state={state} />}
           {!state.mustChangePassword && actions.length > 0 && (
             <div className="actions">
-              {actions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
+              {actions.map((a) => a.custom === 'reminders'
+                ? <Reminders key={current + role + a.title} notify={setToast} />
+                : <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
             </div>
           )}
           {!state.mustChangePassword && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
