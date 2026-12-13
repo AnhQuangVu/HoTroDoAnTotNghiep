@@ -41,6 +41,24 @@ public final class Report {
         throw new IOException("Chỉ đọc được tệp .docx hoặc .pdf.");
     }
 
+    /** Số trang; tệp Word lấy theo số Word ghi lúc lưu lần cuối. Không xác định được thì trả 0. */
+    public static int pages(Path file) throws IOException {
+        String name = file.getFileName().toString().toLowerCase();
+        if (name.endsWith(".pdf")) {
+            try (var doc = Loader.loadPDF(file.toFile())) {
+                return doc.getNumberOfPages();
+            }
+        }
+        try (var zip = new ZipFile(file.toFile())) {
+            var entry = zip.getEntry("docProps/app.xml");
+            if (entry == null) return 0;
+            try (var in = zip.getInputStream(entry)) {
+                Matcher m = Pattern.compile("<Pages>(\\d{1,5})</Pages>").matcher(new String(in.readNBytes(MAX_XML), StandardCharsets.UTF_8));
+                return m.find() ? Integer.parseInt(m.group(1)) : 0;
+            }
+        }
+    }
+
     static String plain(String xml) {
         return xml.replaceAll("</w:p>", "\n").replaceAll("<w:(tab|br)[^>]*/>", " ").replaceAll("<[^>]+>", "")
                 .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");

@@ -23,7 +23,8 @@ public class AiClient {
     private final RestClient http;
 
     public AiClient(@Value("${app.ai.base-url:}") String baseUrl, @Value("${app.ai.api-key:}") String apiKey,
-                    @Value("${app.ai.model:}") String model, @Value("${app.ai.embed-model:}") String embedModel) {
+                    @Value("${app.ai.model:}") String model, @Value("${app.ai.embed-model:}") String embedModel,
+                    @Value("${app.ai.timeout-seconds:15}") int timeout) {
         this.model = model;
         this.embedModel = embedModel;
         if (baseUrl.isBlank()) {
@@ -32,7 +33,7 @@ public class AiClient {
         }
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofSeconds(90));
+        factory.setReadTimeout(Duration.ofSeconds(timeout)); // NFR-09: chậm quá thì bỏ qua phần AI
         var builder = RestClient.builder().baseUrl(baseUrl).requestFactory(new BufferingClientHttpRequestFactory(factory)); // gửi kèm Content-Length
         if (!apiKey.isBlank()) builder.defaultHeader("Authorization", "Bearer " + apiKey);
         this.http = builder.build();
