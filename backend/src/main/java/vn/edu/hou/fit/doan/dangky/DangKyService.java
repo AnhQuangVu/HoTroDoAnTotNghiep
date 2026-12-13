@@ -232,7 +232,7 @@ public class DangKyService {
     public Res checkSimilarity(Body in) {
         String title = in.str("ten_de_tai");
         if (title.isEmpty()) throw ApiException.sai("Vui lòng nhập tên đề tài để kiểm tra.");
-        return Res.data(similarity.check(title));
+        return Res.data(similarity.check(title, in.str("muc_tieu")));
     }
 
     public Res registerTopic(Body in) {
@@ -250,7 +250,7 @@ public class DangKyService {
         var deadline = rules.currentCohort().hanNopDeCuong; // quá hạn thì khóa nộp (FR-04.1)
         if (deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp đề cương.");
 
-        Map<String, Object> sim = similarity.check(title);
+        Map<String, Object> sim = similarity.check(title, goal);
         DeTai dt = new DeTai();
         dt.maNhom = g.maNhom;
         dt.loaiHocPhan = in.str("loai_hoc_phan").equals("KLTN") ? "KLTN" : "DATN";

@@ -33,7 +33,7 @@ export default function SimilarityResult({ result }) {
           <ul>{result.ngu_nghia.map((m) => <li key={m.ma_de_tai}>{m.ten_de_tai} ({m.ma_dot}): {Number(m.similarity)}</li>)}</ul>
         </>
       )}
-      <p className="muted">Mức trùng ở bảng trên so theo từ khóa trong tên đề tài. Kết quả chỉ để tham khảo, giảng viên hướng dẫn quyết định.</p>
+      <p className="muted">Mức trùng ở bảng trên so theo từ khóa trong tên và mục tiêu đề tài. Kết quả chỉ để tham khảo, giảng viên hướng dẫn quyết định.</p>
     </div>
   )
 }
