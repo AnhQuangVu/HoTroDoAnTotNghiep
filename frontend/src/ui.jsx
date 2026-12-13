@@ -166,7 +166,7 @@ function Field({ f, value, set, options, state }) {
   if (f.type === 'select' || f.type === 'bool') {
     const list = f.type === 'bool' ? [['1', f.yes || 'Đồng ý'], ['0', f.no || 'Không đồng ý']] : options
     input = <select {...props}><option value="">-- Chọn --</option>{list.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-  } else if (f.type === 'textarea') input = <textarea rows="3" {...props} />
+  } else if (f.type === 'textarea') input = <textarea rows="2" {...props} />
   else input = <input type={f.type || 'text'} step={f.type === 'number' ? 'any' : undefined} min={f.min} {...props} />
   return <label><span>{f.label}{f.required && <em> *</em>}</span>{input}</label>
 }

@@ -43,6 +43,7 @@ export function FileLink({ url }) {
 // Ô nộp tài liệu: chọn tệp để tải lên, hoặc dán liên kết.
 export function FileField({ f, value, set }) {
   const [status, setStatus] = useState('')
+  const [ok, setOk] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const [drag, setDrag] = useState(false)
@@ -50,12 +51,16 @@ export function FileField({ f, value, set }) {
   async function send(file, input) {
     if (!file || busy) return
     setBusy(true)
+    setOk(false)
     setStatus('Đang tải lên…')
     try {
       const data = await upload(file, (p) => setStatus(`Đang tải lên… ${p}%`))
       set(data.url)
-      setStatus('Đã tải lên: ' + data.originalName)
+      const kb = data.size ? ` (${Math.max(1, Math.round(data.size / 1024))} KB)` : ''
+      setOk(true)
+      setStatus('Đã tải lên: ' + data.originalName + kb)
     } catch (err) {
+      setOk(false)
       setStatus(err.message)
       if (input) input.value = ''
     }
@@ -69,7 +74,7 @@ export function FileField({ f, value, set }) {
         <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.zip" aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={(e) => send(e.target.files[0], e.target)} />
       </label>
       <input type="text" className="sr-file" tabIndex={-1} value={value ?? ''} required={f.required} onChange={() => {}} />
-      <small>{status || 'Chấp nhận .pdf, .doc, .docx, .ppt, .pptx, .zip (hoặc kéo thả tệp vào đây).'}</small>
+      {status ? <small role="status" className={ok ? 'badge green' : 'file-error'}>{status}</small> : <small>Chấp nhận .pdf, .doc, .docx, .ppt, .pptx, .zip (hoặc kéo thả tệp vào đây).</small>}
     </div>
   )
 }
