@@ -107,9 +107,37 @@ function ExcelImport({ header, sample, set }) {
   )
 }
 
+function DateField({ f, value, set }) {
+  const toDisplay = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
+  const [draft, setDraft] = useState(null)
+  const shown = draft !== null ? draft : toDisplay(value)
+
+  function onText(e) {
+    const raw = e.target.value
+    setDraft(raw)
+    if (!raw.trim()) { set(''); return }
+    const m = raw.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+    if (m) {
+      const iso = `${m[3]}-${m[2]}-${m[1]}`
+      const d = new Date(iso + 'T00:00:00Z')
+      if (!isNaN(d) && d.toISOString().slice(0, 10) === iso) { set(iso); setDraft(null) }
+    }
+  }
+
+  return (
+    <div className="date-field">
+      <input type="text" placeholder="dd/mm/yyyy" value={shown} required={f.required}
+        onChange={onText} onBlur={() => setDraft(null)} />
+      <input type="date" className="date-pick" aria-label={f.label} value={value ?? ''} min={f.min}
+        onChange={(e) => { setDraft(null); set(e.target.value) }} />
+    </div>
+  )
+}
+
 // Một trường nhập. options: [[giá trị, nhãn]]
 function Field({ f, value, set, options }) {
   if (f.name.endsWith('_url')) return <FileField f={f} value={value} set={set} />
+  if (f.type === 'date') return <label><span>{f.label}{f.required && <em> *</em>}</span><DateField f={f} value={value} set={set} /></label>
   if (f.type === 'multi') {
     const chosen = value || []
     return (

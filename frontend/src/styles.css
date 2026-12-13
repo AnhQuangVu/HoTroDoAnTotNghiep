@@ -45,6 +45,9 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .reminders-body { padding: 10px 16px 0; }
 .reminders-body p { margin: 0 0 8px; }
+.date-field { display: flex; gap: 6px; align-items: center; }
+.date-field input[type="text"] { flex: 1; }
+.date-field .date-pick { width: 40px; padding: 7px 6px; cursor: pointer; flex: 0 0 40px; }
 .row-actions { white-space: nowrap; }
 .row-actions .btn { margin-right: 6px; }
 .row-actions dialog { white-space: normal; }
