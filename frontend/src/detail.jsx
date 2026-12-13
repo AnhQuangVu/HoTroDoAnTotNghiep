@@ -110,8 +110,8 @@ export default function TopicDetail({ topic, state }) {
                   file('n' + n.ma_nop, weekly(n), n.tep_bao_cao_url),
                   file('s' + n.ma_nop, 'Mã nguồn, ' + weekly(n), n.tep_source_url),
                 ]),
-                ...(dossier ? [['bm02', 'Phiếu BM-02', dossier.bm02_url], ['bc', 'Báo cáo', dossier.bao_cao_url], ['tt', 'Bản tóm tắt', dossier.tom_tat_url],
-                  ['sl', 'Slide', dossier.slide_url], ['mn', 'Mã nguồn', dossier.source_code_url]].map(([k, l, u]) => file(k, l + ' (BM-09)', u)) : []),
+                ...(dossier ? [['bm02', 'Phiếu thông tin đề tài', dossier.bm02_url], ['bc', 'Báo cáo', dossier.bao_cao_url], ['tt', 'Bản tóm tắt', dossier.tom_tat_url],
+                  ['sl', 'Slide', dossier.slide_url], ['mn', 'Mã nguồn', dossier.source_code_url]].map(([k, l, u]) => file(k, l + ' (hồ sơ bảo vệ)', u)) : []),
               ].filter(Boolean)} />
               <Block title="Nhận xét" rows={of('nhan_xet_bm07_bm08').map((n) => (
                 <li key={n.ma_nx}><b>{badge(n.loai_phieu)?.[0] || n.loai_phieu}, {person(n.ma_gv)}:</b> {n.noi_dung_nhan_xet}

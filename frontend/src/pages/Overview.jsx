@@ -2,7 +2,7 @@ import { date } from '../labels.js'
 import Due from '../due.jsx'
 
 const DEADLINES = [
-  ['han_nop_don_bm01', 'Nộp đơn BM-01'], ['han_dang_ky_nhom', 'Đăng ký nhóm'], ['han_nop_de_cuong', 'Nộp đề cương'],
+  ['han_nop_don_bm01', 'Nộp đơn điều chỉnh'], ['han_dang_ky_nhom', 'Đăng ký nhóm'], ['han_nop_de_cuong', 'Nộp đề cương'],
   ['han_doi_de_tai', 'Đổi đề tài'], ['han_nop_bc1', 'Báo cáo giữa kỳ (BC1)'], ['han_nop_bc2', 'Báo cáo chuyên môn (BC2)'],
   ['han_nop_ho_so_bv', 'Nộp hồ sơ bảo vệ'], ['han_bao_ve', 'Bảo vệ'], ['han_chinh_sua_bm11', 'Chỉnh sửa sau bảo vệ'],
 ]
@@ -22,7 +22,7 @@ export default function Overview({ state, todo, open, editDeadlines }) {
     ['Nhóm sinh viên', state.nhom_sv?.length],
     ['Đề tài', state.de_tai?.length],
     ['Hội đồng', state.hoi_dong?.length],
-    ['Đơn BM-01', state.don_bm01?.length],
+    ['Đơn điều chỉnh', state.don_bm01?.length],
   ]
   return (
     <>

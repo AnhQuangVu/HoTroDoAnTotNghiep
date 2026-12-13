@@ -12,7 +12,7 @@ const scored = (s, p) => s.bien_ban_hoi_dong?.some((b) => b.ma_hd === p.ma_hd &&
 const RULES = [
   ['Đăng ký đề tài', 'Rà soát điều kiện tham gia', 'Rà soát điều kiện tham gia', 'nguoi_dung', (s, u) => u.dk_trang_thai === 'CHO_RA_SOAT', null],
   ['Đăng ký đề tài', 'Phê duyệt đề tài', 'Phê duyệt đề tài', 'de_tai', null, 'han_nop_de_cuong'],
-  ['Đăng ký đề tài', 'Duyệt đơn BM-01', 'Duyệt đơn BM-01', 'don_bm01', null, 'han_nop_don_bm01'],
+  ['Đăng ký đề tài', 'Duyệt đơn xin điều chỉnh đăng ký', 'Duyệt đơn xin điều chỉnh', 'don_bm01', null, 'han_nop_don_bm01'],
   ['Đăng ký đề tài', 'Phân công giảng viên hướng dẫn', 'Phân công giảng viên hướng dẫn', 'nhom_sv', (s, g) => !g.ma_gvhd && !g.ma_gvhd_de_xuat, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt phân công GVHD', 'Duyệt phân công GVHD', 'nhom_sv', null, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt đề cương', 'Duyệt đề cương', 'de_tai', null, 'han_nop_de_cuong'],
@@ -24,7 +24,7 @@ const RULES = [
   ['Thực hiện đề tài', 'Nộp tiến độ, BC1, BC2', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && !submitted(s, t, 'BC2'), 'han_nop_bc2'],
   ['Xét bảo vệ', 'Đăng ký bảo vệ', 'Đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Giảng viên cho phép bảo vệ', 'Xét cho phép bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
-  ['Xét bảo vệ', 'Nộp hồ sơ bảo vệ BM-09', 'Nộp hồ sơ bảo vệ BM-09', 'de_tai', null, 'han_nop_ho_so_bv'],
+  ['Xét bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Giáo vụ xác nhận hồ sơ', 'Xác nhận hồ sơ bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Phân công phản biện', 'Phân công phản biện', 'de_tai', (s, t) => !t.ma_gvpb && !(s.activeRole === 'TBM' && t.ma_gvpb_de_xuat), 'han_bao_ve'],
   ['Xét bảo vệ', 'Lập phiếu nhận xét và chấm điểm', 'Viết phiếu nhận xét', 'de_tai', (s, t) => !reviewed(s, t, t.ma_gvpb === s.currentUserId ? 'BM08_GVPB' : 'BM07_GVHD'), 'han_bao_ve'],
@@ -34,8 +34,8 @@ const RULES = [
   ['Hội đồng', 'Thư ký nhập điểm và biên bản', 'Nhập điểm và biên bản', 'phan_bo_de_tai_hoi_dong', (s, p) => !scored(s, p), 'han_bao_ve'],
   ['Hội đồng', 'Chủ tịch ký chốt biên bản', 'Ký chốt biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
   ['Hội đồng', 'Giáo vụ đối chiếu biên bản', 'Đối chiếu biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
-  ['Điểm', 'Nộp bản chỉnh sửa BM-11', 'Nộp bản chỉnh sửa BM-11', 'de_tai', (s, t) => !s.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === t.ma_de_tai), 'han_chinh_sua_bm11'],
-  ['Điểm', 'Ký xác nhận BM-11', 'Ký xác nhận BM-11', 'xac_nhan_chinh_sua_bm11', null, 'han_chinh_sua_bm11'],
+  ['Điểm', 'Nộp bản chỉnh sửa sau bảo vệ', 'Nộp bản chỉnh sửa sau bảo vệ', 'de_tai', (s, t) => !s.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === t.ma_de_tai), 'han_chinh_sua_bm11'],
+  ['Điểm', 'Ký xác nhận chỉnh sửa sau bảo vệ', 'Ký xác nhận chỉnh sửa sau bảo vệ', 'xac_nhan_chinh_sua_bm11', null, 'han_chinh_sua_bm11'],
   ['Điểm', 'Khóa sổ học phần', 'Khóa sổ học phần', 'de_tai', null, null],
 ]
 

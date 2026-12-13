@@ -58,7 +58,7 @@ export default function Assistant({ topic, reportUrl, notify }) {
       return setError('Trình duyệt không cho sao chép. Hãy bôi đen câu hỏi để chép tay.')
     }
     dialog.current.close()
-    notify(`Đã sao chép ${picked.length} câu hỏi. Dán vào ô câu hỏi của phiếu BM-08.`)
+    notify(`Đã sao chép ${picked.length} câu hỏi. Dán vào ô câu hỏi của phiếu nhận xét phản biện.`)
   }
 
   return (

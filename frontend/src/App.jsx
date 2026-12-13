@@ -167,7 +167,7 @@ function Workspace({ user, onLogout }) {
     const hasGroup = !!state.nhom_sv?.length
     const [text, name] = title === 'Nhóm sinh viên' ? ['Bạn chưa có nhóm.', 'Lập nhóm và đăng ký nguyện vọng']
       : title === 'Đề tài' ? (hasGroup ? ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương'] : ['Bạn cần lập nhóm trước khi đăng ký đề tài.', 'Lập nhóm và đăng ký nguyện vọng'])
-        : title === 'Hồ sơ bảo vệ BM-09' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên đã cho phép bảo vệ.'] : []
+        : title === 'Hồ sơ đăng ký bảo vệ' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên đã cho phép bảo vệ.'] : []
     if (!text) return undefined
     const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === name && allowed(a))
     return <>{text}{action && <Action key={title} action={action} state={state} reload={reload} notify={setToast} />}</>

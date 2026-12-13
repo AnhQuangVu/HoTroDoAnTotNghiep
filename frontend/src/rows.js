@@ -46,7 +46,7 @@ export const ROW_ACTIONS = {
   'Ghi nhận sức khỏe, kỷ luật, học phí': byId('candidate', 'ma_nd', 'Điều kiện bảo vệ', () => true),
   'Phê duyệt đề tài': topic('Phê duyệt', (t) => t.trang_thai_de_tai === 'CHO_KHOA_DUYET'),
 
-  'Duyệt đơn BM-01': byId('bm01', 'ma_bm01', 'Duyệt', (d, s) => (s.activeRole === 'GV'
+  'Duyệt đơn xin điều chỉnh đăng ký': byId('bm01', 'ma_bm01', 'Duyệt', (d, s) => (s.activeRole === 'GV'
     ? d.trang_thai === 'CHO_GV' && d.ma_gvhd_du_kien === s.currentUserId
     : ['CHO_GV', 'CHO_DUYET'].includes(d.trang_thai))),
   'Rời nhóm hoặc gỡ thành viên': byId('group', 'ma_nhom', 'Gỡ thành viên', (g, s) => rank(s.de_tai?.find((t) => t.ma_nhom === g.ma_nhom)) <= 1),
@@ -65,7 +65,7 @@ export const ROW_ACTIONS = {
 
   'Đăng ký bảo vệ': topic('Đăng ký bảo vệ', (t) => rank(t) === 4 && !t.dk_bao_ve_qt10),
   'Giảng viên cho phép bảo vệ': topic('Cho phép bảo vệ', (t, s) => supervises(s, t) && t.dk_bao_ve_qt10 === 1),
-  'Nộp hồ sơ bảo vệ BM-09': topic('Nộp hồ sơ', (t, s) => rank(t) === 4 && t.dk_bao_ve_qt10 === 2 && !dossier(s, t)?.du_dieu_kien_ho_so),
+  'Nộp hồ sơ đăng ký bảo vệ': topic('Nộp hồ sơ', (t, s) => rank(t) === 4 && t.dk_bao_ve_qt10 === 2 && !dossier(s, t)?.du_dieu_kien_ho_so),
   'Giáo vụ xác nhận hồ sơ': topic('Xác nhận hồ sơ', (t, s) => rank(t) === 4 && !!dossier(s, t) && !dossier(s, t).du_dieu_kien_ho_so),
   'Phân công phản biện': topic('Phân công phản biện', (t, s) => !!dossier(s, t)?.du_dieu_kien_ho_so && rank(t) >= 4 && rank(t) <= 5),
   'Trả lại đề xuất phản biện': topic('Trả lại', (t) => !!t.ma_gvpb_de_xuat && t.ma_gvpb_de_xuat !== t.ma_gvpb && rank(t) >= 4 && rank(t) <= 5),
@@ -85,8 +85,8 @@ export const ROW_ACTIONS = {
   'Giáo vụ đối chiếu biên bản': slot('Đối chiếu', (p, s) => !!minutes(s, p)?.ky_chu_tich && !minutes(s, p).giao_vu_doi_chieu_ban_cung),
   'Hoãn bảo vệ': slot('Hoãn', (p, s) => council(s, p.ma_hd)?.loai_hd === 'BAO_VE' && !minutes(s, p)),
 
-  'Nộp bản chỉnh sửa BM-11': topic('Nộp BM-11', (t) => t.trang_thai_de_tai === 'DA_BAO_VE_CHO_SUA'),
-  'Ký xác nhận BM-11': byId('bm11', 'ma_bm11', 'Ký xác nhận', (x, s) => {
+  'Nộp bản chỉnh sửa sau bảo vệ': topic('Nộp bản sửa', (t) => t.trang_thai_de_tai === 'DA_BAO_VE_CHO_SUA'),
+  'Ký xác nhận chỉnh sửa sau bảo vệ': byId('bm11', 'ma_bm11', 'Ký xác nhận', (x, s) => {
     if (s.activeRole === 'GVU') return !x.giao_vu_nhan_luu_chieu
     const t = s.de_tai?.find((d) => d.ma_de_tai === x.ma_de_tai)
     return (!x.xac_nhan_gvhd && !!t && supervises(s, t)) || (!x.xac_nhan_thu_ky_hd && secretaryOf(s, x.ma_de_tai))
