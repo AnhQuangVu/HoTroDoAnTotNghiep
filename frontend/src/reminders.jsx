@@ -61,8 +61,7 @@ export default function Reminders({ notify }) {
         {data && (
           <p className="muted">
             Có <b>{data.can_nhac}</b> người cần nhắc.
-            {!data.smtp && ' Chưa cấu hình máy chủ thư SMTP trong .env nên chỉ xem danh sách, chưa gửi được email.'}
-            {sent && data.smtp && ` Đã gửi ${data.da_gui} thư.`}
+            {sent && (data.smtp ? ` Đã gửi ${data.da_gui} thư.` : ' Chưa cấu hình máy chủ thư nên chưa gửi được email.')}
           </p>
         )}
       </div>
