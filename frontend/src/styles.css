@@ -176,6 +176,7 @@ dialog.wide { width: min(760px, 94vw); }
 .file-field input[type="file"] { border: 0; padding: 0; }
 .file-field small { color: var(--muted); }
 .file-error { display: block; white-space: normal; color: #b91c1c; font-size: 12px; }
+.sr-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; padding: 0; border: 0; }
 .todo { list-style: none; margin: 0; padding: 0 16px; }
 .todo li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .todo li:last-child { border-bottom: 0; }

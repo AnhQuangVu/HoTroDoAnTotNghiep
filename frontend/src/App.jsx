@@ -182,6 +182,11 @@ function Workspace({ user, onLogout }) {
   const seat = { CHU_TICH: 'Chủ tịch', THU_KY: 'Thư ký', UY_VIEN: 'Ủy viên' }
   const view = {
     ...state,
+    nhom_sv: state.nhom_sv?.map((g) => ({
+      ...g,
+      members_text: g.thanh_vien.map((m) => name(m.ma_sv)).join(', '),
+      wishes_text: g.nguyen_vong.map((n) => name(n.ma_gv)).join(', '),
+    })),
     de_tai: state.de_tai?.map((t) => ({ ...t, gvhd: name(state.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)?.ma_gvhd) })),
     hoi_dong: state.hoi_dong?.map((h) => ({ ...h, members: h.thanh_vien.map((m) => `${name(m.ma_gv)} (${seat[m.vai_tro_hd]})`).join(', ') })),
   }
