@@ -193,6 +193,7 @@ public class FormService {
     private void info(Docx d, TopicRules.Topic t) {
         d.center("THÔNG TIN ĐỒ ÁN/KHÓA LUẬN TỐT NGHIỆP ĐẠI HỌC");
         students(d, t).p("Ngành/Chuyên ngành: ........................................")
+                .p("Mục tiêu: " + blank(t.dt().mucTieu)).p("Phạm vi: " + blank(t.dt().phamVi)).p("Công nghệ: " + blank(t.dt().congNghe))
                 .p("Tóm tắt nội dung đề tài (200-400 từ):\n\n\n\n").p("Tóm tắt các kết quả (200-400 từ):\n\n\n\n")
                 .p("Khả năng ứng dụng trong thực tiễn:\n\n").p("Hướng phát triển tiếp theo:\n\n")
                 .right("Hà Nội, ngày ..... tháng ..... năm 20.....").signatures("Người hướng dẫn", "Sinh viên thực hiện");

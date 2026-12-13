@@ -21,6 +21,12 @@ public class DeTai {
     public String loaiHocPhan;
     @Column(name = "ten_de_tai") @JsonProperty("ten_de_tai")
     public String tenDeTai;
+    @Column(name = "muc_tieu") @JsonProperty("muc_tieu")
+    public String mucTieu;
+    @Column(name = "pham_vi") @JsonProperty("pham_vi")
+    public String phamVi;
+    @Column(name = "cong_nghe") @JsonProperty("cong_nghe")
+    public String congNghe;
     @Column(name = "de_cuong_bm03_url") @JsonProperty("de_cuong_bm03_url")
     public String deCuongBm03Url;
     @Column(name = "ma_gvpb") @JsonProperty("ma_gvpb")

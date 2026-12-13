@@ -31,6 +31,8 @@ public class NguoiDung {
     public String lopHanhChinh;
     @Column(name = "so_tc_tich_luy") @JsonProperty("so_tc_tich_luy")
     public Integer soTcTichLuy;
+    @Column(name = "mon_bat_buoc_ok") @JsonProperty("mon_bat_buoc_ok")
+    public Boolean monBatBuocOk;
     @Column(name = "consent_nd13") @JsonProperty("consent_nd13")
     public Boolean consentNd13 = false;
     @Column(name = "ngay_xac_nhan_nd13") @JsonProperty("ngay_xac_nhan_nd13")
