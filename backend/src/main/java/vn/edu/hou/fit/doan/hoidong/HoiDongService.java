@@ -71,6 +71,65 @@ public class HoiDongService {
         return !LocalDate.now().isAfter(all.get(0).caHop.toLocalDate().plusDays(RETAKE_DAYS));
     }
 
+    /** Đúng một Chủ tịch, một Thư ký, không trùng người, đều là giảng viên. */
+    private Set<String> validateMembers(List<Map<String, Object>> list) {
+        Set<String> lecturers = new LinkedHashSet<>();
+        int chairs = 0, secretaries = 0;
+        for (var m : list) {
+            String gv = Body.text(m.get("ma_gv"));
+            String role = Body.text(m.get("vai_tro_hd"));
+            if (!lecturers.add(gv)) throw ApiException.sai("Một giảng viên không thể giữ hai vị trí trong cùng hội đồng.");
+            if (!rules.hasRole(gv, "GV")) throw ApiException.sai("Thành viên hội đồng phải là giảng viên.");
+            if (!List.of("CHU_TICH", "UY_VIEN", "THU_KY").contains(role)) throw ApiException.sai("Vị trí trong hội đồng không hợp lệ.");
+            if (role.equals("CHU_TICH")) chairs++;
+            if (role.equals("THU_KY")) secretaries++;
+        }
+        if (chairs != 1 || secretaries != 1) throw ApiException.sai("Hội đồng cần đúng 01 Chủ tịch và 01 Thư ký.");
+        return lecturers;
+    }
+
+    /** Thay đổi, bổ sung thành viên khi có lý do khách quan (FR-06.3, Phụ lục 20.1, mục 3b). */
+    public Res changeMembers(long id, Body in) {
+        me.require("BCN");
+        HoiDong h = council(id);
+        String reason = in.str("ly_do");
+        if (reason.isEmpty()) throw ApiException.sai("Vui lòng ghi lý do thay đổi.");
+        List<PhanBoDeTai> assigned = slots.findByMaHd(id);
+        if (sheets.existsByMaHd(id) || assigned.stream().anyMatch(x -> minutes.findByMaHdAndMaDeTai(id, x.maDeTai).isPresent())) {
+            throw ApiException.xungDot("Hội đồng đã có phiếu chấm hoặc biên bản, không thay thành viên được nữa.");
+        }
+        List<Map<String, Object>> list = in.list("thanh_vien").stream().map(Body::asMap).toList();
+        if (list.size() < 3 || list.size() % 2 == 0) throw ApiException.sai("Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.");
+        Set<String> lecturers = validateMembers(list);
+        for (HoiDong other : councils.findByCaHop(h.caHop)) {
+            if (other.maHd.equals(h.maHd) || other.trangThai.equals("YEU_CAU_SUA")) continue;
+            if (seats.findByMaHd(other.maHd).stream().anyMatch(x -> lecturers.contains(x.maGv))) {
+                throw ApiException.xungDot("Có giảng viên đã thuộc hội đồng \"" + other.tenHd + "\" trong cùng ca họp này.");
+            }
+        }
+        for (PhanBoDeTai x : assigned) {
+            var t = rules.topic(x.maDeTai);
+            boolean uyVien = h.loaiHd.equals("BAO_VE") && list.size() > 3 && list.stream()
+                    .anyMatch(m -> Body.text(m.get("ma_gv")).equals(t.nhom().maGvhd) && Body.text(m.get("vai_tro_hd")).equals("UY_VIEN"));
+            if (lecturers.contains(t.nhom().maGvhd) && !uyVien) {
+                throw ApiException.xungDot("Đề tài \"" + t.dt().tenDeTai + "\" có giảng viên hướng dẫn trong danh sách mới.");
+            }
+        }
+        List<String> before = seats.findByMaHd(id).stream().map(x -> x.maGv + ":" + x.vaiTroHd).toList();
+        seats.deleteAll(seats.findByMaHd(id));
+        seats.flush();
+        for (var m : list) {
+            ThanhVienHoiDong seat = new ThanhVienHoiDong();
+            seat.maHd = id;
+            seat.maGv = Body.text(m.get("ma_gv"));
+            seat.vaiTroHd = Body.text(m.get("vai_tro_hd"));
+            seats.save(seat);
+        }
+        audit.log("THAY_DOI_THANH_VIEN_HOI_DONG", "hoi_dong", id, Map.of("thanh_vien", before),
+                Map.of("thanh_vien", list, "ly_do", reason));
+        return Res.ok("Đã thay đổi thành viên hội đồng.");
+    }
+
     public Res create(Body in) {
         me.require("TBM");
         String name = in.str("ten_hd");
@@ -90,18 +149,7 @@ public class HoiDongService {
         if (name.isEmpty() || topicIds.isEmpty()) throw ApiException.sai("Vui lòng nhập tên hội đồng và chọn ít nhất 1 đề tài.");
         if (list.size() < 3 || list.size() % 2 == 0) throw ApiException.sai("Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.");
         if (!List.of("BAO_VE", "BC1", "BC2").contains(kind)) throw ApiException.sai("Loại hội đồng không hợp lệ.");
-        Set<String> lecturers = new LinkedHashSet<>();
-        int chairs = 0, secretaries = 0;
-        for (var m : list) {
-            String gv = Body.text(m.get("ma_gv"));
-            String role = Body.text(m.get("vai_tro_hd"));
-            if (!lecturers.add(gv)) throw ApiException.sai("Một giảng viên không thể giữ hai vị trí trong cùng hội đồng.");
-            if (!rules.hasRole(gv, "GV")) throw ApiException.sai("Thành viên hội đồng phải là giảng viên.");
-            if (!List.of("CHU_TICH", "UY_VIEN", "THU_KY").contains(role)) throw ApiException.sai("Vị trí trong hội đồng không hợp lệ.");
-            if (role.equals("CHU_TICH")) chairs++;
-            if (role.equals("THU_KY")) secretaries++;
-        }
-        if (chairs != 1 || secretaries != 1) throw ApiException.sai("Hội đồng cần đúng 01 Chủ tịch và 01 Thư ký.");
+        Set<String> lecturers = validateMembers(list);
 
         // Một giảng viên không ngồi hai hội đồng trong cùng ca họp.
         for (HoiDong other : councils.findByCaHop(time)) {
@@ -173,7 +221,11 @@ public class HoiDongService {
             slots.save(p);
         }
         audit.log("LAP_HOI_DONG_UC10A", "hoi_dong", h.maHd, null, Map.of("ten_hd", name, "members", list.size()));
-        return Res.ok(Map.of("ma_hd", h.maHd), "Đã lập danh sách hội đồng, chờ Giáo vụ Khoa xếp phòng.");
+        List<String> absent = kind.equals("BAO_VE") ? topicIds.stream().map(x -> rules.topic(x).dt().maGvpb)
+                .filter(gv -> gv != null && !lecturers.contains(gv)).distinct()
+                .map(gv -> users.findById(gv).map(u -> u.hoTen).orElse(gv)).toList() : List.of();
+        String hint = absent.isEmpty() ? "" : " Gợi ý: nên có giảng viên phản biện trong hội đồng (còn thiếu " + String.join(", ", absent) + ").";
+        return Res.ok(Map.of("ma_hd", h.maHd), "Đã lập danh sách hội đồng, chờ Giáo vụ Khoa xếp phòng." + hint);
     }
 
     public Res decide(long id, Body in) {

@@ -23,6 +23,10 @@ public class HoiDongController {
     @PostMapping("/{id}/decide")
     public Res decide(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.decide(id, new Body(in)); }
 
+    @Operation(summary = "Thay đổi thành viên hội đồng")
+    @PostMapping("/{id}/members")
+    public Res members(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.changeMembers(id, new Body(in)); }
+
     @Operation(summary = "Xếp phòng và lịch")
     @PostMapping("/{id}/room")
     public Res room(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.assignRoom(id, new Body(in)); }
