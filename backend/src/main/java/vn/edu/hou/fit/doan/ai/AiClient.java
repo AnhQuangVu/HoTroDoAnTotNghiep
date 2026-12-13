@@ -21,6 +21,11 @@ public class AiClient {
     private static final Logger LOG = LoggerFactory.getLogger(AiClient.class);
     private final String model, embedModel;
     private final RestClient http;
+    /** Ngắt mạch: lỗi liên tiếp nhiều lần thì tạm không gọi để người dùng khỏi phải chờ (NFR-09). */
+    private static final int MAX_FAILURES = 3;
+    private static final long OPEN_MILLIS = 60_000;
+    private int failures;
+    private long openUntil;
 
     public AiClient(@Value("${app.ai.base-url:}") String baseUrl, @Value("${app.ai.api-key:}") String apiKey,
                     @Value("${app.ai.model:}") String model, @Value("${app.ai.embed-model:}") String embedModel,
@@ -40,11 +45,25 @@ public class AiClient {
     }
 
     private Optional<JsonNode> post(String path, Object body) {
+        if (isOpen()) return Optional.empty();
         try {
-            return Optional.ofNullable(http.post().uri(path).contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class));
+            var result = Optional.ofNullable(http.post().uri(path).contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(JsonNode.class));
+            record(true);
+            return result;
         } catch (Exception e) {
             LOG.warn("Không gọi được dịch vụ AI: {}", e.getMessage());
+            record(false);
             return Optional.empty();
+        }
+    }
+
+    private synchronized boolean isOpen() { return System.currentTimeMillis() < openUntil; }
+
+    private synchronized void record(boolean ok) {
+        failures = ok ? 0 : failures + 1;
+        if (failures >= MAX_FAILURES) {
+            openUntil = System.currentTimeMillis() + OPEN_MILLIS;
+            failures = MAX_FAILURES - 1; // hết thời gian nghỉ thì thử một lần, lỗi nữa là nghỉ tiếp
         }
     }
 
