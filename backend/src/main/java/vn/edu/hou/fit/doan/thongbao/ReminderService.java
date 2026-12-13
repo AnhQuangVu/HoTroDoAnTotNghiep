@@ -23,6 +23,7 @@ public class ReminderService {
     private static final Logger LOG = LoggerFactory.getLogger(ReminderService.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final int WINDOW = 3;
+    private static final int LATE_DAYS = 14;
 
     private final DotDoAnRepo cohorts;
     private final NguoiDungRepo users;
@@ -80,7 +81,7 @@ public class ReminderService {
     public boolean configured() { return mail != null; }
 
     /** Người nhận → các dòng việc còn thiếu, cho những hạn có số ngày còn lại thỏa điều kiện. */
-    public Map<String, List<String>> pending(IntPredicate daysLeft) {
+    public Map<String, List<String>> pending(IntPredicate daysLeft, boolean warnLate) {
         Map<String, List<String>> out = new TreeMap<>();
         var cohort = cohorts.findFirstByOrderByNgayBatDauDesc();
         if (cohort.isEmpty()) return out;
@@ -141,7 +142,24 @@ public class ReminderService {
             }
             seats.findByMaHd(h.maHd).forEach(s -> add.accept(s.maGv, label + " (" + h.tenHd + "): " + when));
         }
+        if (warnLate) lagging(d, list, byId, add);
         return out;
+    }
+
+    /** Cảnh báo chậm tiến độ (FR-09.4): đang thực hiện mà quá 14 ngày không nộp bài thì nhắc nhóm và GVHD đôn đốc. */
+    private void lagging(DotDoAn d, List<DeTai> list, Map<Long, NhomSv> byId, BiConsumer<String, String> add) {
+        LocalDate start = d.hanNopDeCuong != null ? d.hanNopDeCuong : d.ngayBatDau.plusDays(28);
+        LocalDate limit = LocalDate.now().minusDays(LATE_DAYS);
+        if (!start.isBefore(limit)) return;
+        Set<Long> recent = new HashSet<>();
+        submissions.findAll().stream().filter(s -> !s.ngayNop.toLocalDate().isBefore(limit)).forEach(s -> recent.add(s.maDeTai));
+        for (DeTai t : list) {
+            int rank = TopicRules.rank(t);
+            if (rank < 2 || rank > 3 || recent.contains(t.maDeTai)) continue;
+            String what = "Chậm tiến độ: đề tài \"" + t.tenDeTai + "\" đã hơn " + LATE_DAYS + " ngày không nộp bài";
+            members.findByMaNhom(t.maNhom).forEach(m -> add.accept(m.maSv, what));
+            add.accept(byId.get(t.maNhom).maGvhd, what + ", thầy/cô vui lòng đôn đốc");
+        }
     }
 
     private static Optional<String> due(LocalDate deadline, IntPredicate daysLeft) {
@@ -173,13 +191,14 @@ public class ReminderService {
         return new Result(tasks.size(), sent);
     }
 
-    public Result sendUpcoming() { return send(pending(n -> n >= 0 && n <= WINDOW)); }
+    public Result sendUpcoming() { return send(pending(n -> n >= 0 && n <= WINDOW, true)); }
 
     /** Tự gửi mỗi sáng, chỉ vào lúc còn 3 ngày và còn 1 ngày để không nhắc lặp. */
     @Scheduled(cron = "${app.smtp.cron:0 0 7 * * *}", zone = "Asia/Ho_Chi_Minh")
     public void daily() {
         if (mail == null) return;
-        var r = send(pending(n -> n == WINDOW || n == 1));
+        // Cảnh báo chậm chỉ gửi thứ Hai để không lặp mỗi ngày.
+        var r = send(pending(n -> n == WINDOW || n == 1, LocalDate.now().getDayOfWeek() == java.time.DayOfWeek.MONDAY));
         LOG.info("Nhắc hạn: {} người cần nhắc, đã gửi {} thư.", r.total(), r.sent());
     }
 }

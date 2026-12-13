@@ -81,8 +81,8 @@ public class FileService {
         String original = Optional.ofNullable(file.getOriginalFilename()).orElse("tailieu");
         int dot = original.lastIndexOf('.');
         String ext = dot < 0 ? "" : original.substring(dot + 1).toLowerCase();
-        if (!List.of("pdf", "docx", "doc", "pptx", "zip").contains(ext)) {
-            throw ApiException.sai("Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx, .pptx hoặc .zip.");
+        if (!List.of("pdf", "docx", "doc", "pptx", "ppt", "zip").contains(ext)) {
+            throw ApiException.sai("Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx, .ppt, .pptx hoặc .zip.");
         }
         long max = limitMb(ext);
         if (file.getSize() > max * 1024 * 1024) throw ApiException.sai("Kích thước tệp vượt quá giới hạn " + max + " MB.");
@@ -96,7 +96,7 @@ public class FileService {
             boolean zip = head.length == 4 && head[0] == 'P' && head[1] == 'K';
             boolean ole = head.length == 4 && head[0] == (byte) 0xD0 && head[1] == (byte) 0xCF;
             // Kiểm tra chữ ký thật của tệp để chặn tệp giả đuôi.
-            boolean valid = switch (ext) { case "pdf" -> pdf; case "doc" -> ole || zip; default -> zip; };
+            boolean valid = switch (ext) { case "pdf" -> pdf; case "doc", "ppt" -> ole || zip; default -> zip; };
             if (!valid) throw ApiException.sai("Nội dung tệp không khớp với định dạng " + ext + ". Vui lòng kiểm tra lại tệp.");
             Files.createDirectories(dir);
             file.transferTo(dir.resolve(name));
