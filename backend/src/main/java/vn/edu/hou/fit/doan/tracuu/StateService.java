@@ -253,8 +253,17 @@ public class StateService {
         if (role.equals("SV")) {
             Set<String> taken = new HashSet<>();
             tv.forEach(m -> taken.add(m.maSv));
+            Set<String> eligible = new HashSet<>();
+            users.findAllByOrderByMaNdAsc().stream()
+                    .filter(u -> maDot != null && maDot.equals(u.dkMaDot) && "DA_DUYET".equals(u.dkTrangThai))
+                    .forEach(u -> eligible.add(u.maNd));
+            if (maDot != null) {
+                petitions.findByMaDotOrderByMaBm01Desc(maDot).stream()
+                        .filter(d -> "DA_DUYET".equals(d.trangThai)).forEach(d -> eligible.add(d.maSv));
+            }
             out.put("sv_chua_co_nhom", people.stream()
-                    .filter(u -> ((List<?>) u.get("roles")).contains("SV") && !uid.equals(u.get("ma_nd")) && !taken.contains(u.get("ma_nd")))
+                    .filter(u -> ((List<?>) u.get("roles")).contains("SV") && !uid.equals(u.get("ma_nd"))
+                            && !taken.contains(u.get("ma_nd")) && eligible.contains(u.get("ma_nd")))
                     .toList());
         }
         return out;
