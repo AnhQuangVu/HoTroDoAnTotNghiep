@@ -132,7 +132,7 @@ function Workspace({ user, onLogout }) {
   const current = menu.find((m) => slug(m) === hash) || HOME
   const page = MODULES.find((m) => m.name === current)
   const mine = page?.actions.filter(allowed) || []
-  const actions = mine.filter((a) => !ROW_ACTIONS[a.title]) // thao tác không gắn với dòng nào
+  const actions = mine.filter((a) => !ROW_ACTIONS[a.title] && (!a.when || a.when(state))) // thao tác khả dụng ở giai đoạn hiện tại
   const titled = (a) => ({ ...a, title: TITLES[role]?.[a.title] || a.title })
 
   const todo = tasks(state.mustChangePassword ? {} : state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
@@ -245,6 +245,32 @@ function Workspace({ user, onLogout }) {
                 {active === 'nhac' && <Reminders notify={setToast} />}
                 {shownTables.map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
               </>
+            )
+          })()}
+          {!state.mustChangePassword && current === 'Đăng ký đề tài' && role === 'SV' && (() => {
+            const me = state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)
+            const eligible = me?.dk_trang_thai === 'DA_DUYET'
+            const group = state.nhom_sv?.[0]
+            const hasTopic = !!state.de_tai?.length
+            const step = !eligible ? 0 : !group?.ma_gvhd ? 1 : !hasTopic ? 2 : 3
+            const hint = !eligible
+              ? 'Bước tiếp theo: Bấm “Nộp form đăng ký làm đồ án” để Giáo vụ rà soát và Khoa duyệt danh sách.'
+              : !group
+                ? 'Bạn đã đủ điều kiện. Bước tiếp theo: Bấm “Lập nhóm và đăng ký nguyện vọng” để lập nhóm và chọn giảng viên mong muốn.'
+                : !group.ma_gvhd
+                  ? 'Nhóm đã lập. Đang chờ Trưởng bộ môn phân công và Ban Chủ nhiệm Khoa duyệt giảng viên hướng dẫn.'
+                  : !hasTopic
+                    ? 'Nhóm đã có giảng viên hướng dẫn. Bước tiếp theo: Bấm “Đăng ký đề tài và nộp đề cương”.'
+                    : 'Đã nộp đề tài. Theo dõi trạng thái duyệt đề cương ở bảng Đề tài bên dưới.'
+            return (
+              <section className="card guide">
+                <ol className="stepper">
+                  {['Đăng ký làm đồ án', 'Lập nhóm & phân GVHD', 'Đăng ký đề tài & đề cương'].map((label, i) => (
+                    <li key={label} className={i < step ? 'done' : i === step ? 'now' : ''}>{label}</li>
+                  ))}
+                </ol>
+                <p className="muted">{hint}</p>
+              </section>
             )
           })()}
           {!state.mustChangePassword && current !== 'Quản trị hệ thống' && actions.length > 0 && (
