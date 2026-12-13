@@ -43,6 +43,7 @@ export const ROW_ACTIONS = {
   'Đặt lại mật khẩu': user('Mật khẩu'),
 
   'Rà soát điều kiện tham gia': byId('candidate', 'ma_nd', 'Rà soát', (u) => ['CHO_RA_SOAT', 'DU_DK', 'KHONG_DU_DK'].includes(u.dk_trang_thai)),
+  'Duyệt sinh viên đủ điều kiện': { on: 'candidate', label: 'Duyệt', preset: (u) => ({ ma_sv: u.ma_nd }), when: (u) => u.dk_trang_thai === 'DU_DK' },
   'Ghi nhận sức khỏe, kỷ luật, học phí': byId('candidate', 'ma_nd', 'Điều kiện bảo vệ', () => true),
   'Phê duyệt đề tài': topic('Phê duyệt', (t) => t.trang_thai_de_tai === 'CHO_KHOA_DUYET'),
 

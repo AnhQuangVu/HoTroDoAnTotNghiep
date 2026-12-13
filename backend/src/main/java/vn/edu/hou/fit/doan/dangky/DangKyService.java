@@ -360,6 +360,24 @@ public class DangKyService {
         return Res.ok("Đã ghi kết quả rà soát.");
     }
 
+    public Res approveEligibleOne(Body in) {
+        me.require("BCN");
+        String sv = in.str("ma_sv");
+        if (sv.isEmpty()) return approveEligibleList();
+        boolean ok = in.requireBool("approve", "Vui lòng chọn duyệt hoặc trả lại.");
+        String note = in.str("ghi_chu");
+        String maDot = rules.currentCohort().maDot;
+        NguoiDung u = users.findById(sv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
+        if (!maDot.equals(u.dkMaDot) || !"DU_DK".equals(u.dkTrangThai)) {
+            throw ApiException.xungDot("Sinh viên này chưa ở trạng thái chờ Khoa duyệt.");
+        }
+        if (!ok && note.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ lý do khi trả lại.");
+        u.dkTrangThai = ok ? "DA_DUYET" : "KHONG_DU_DK";
+        u.dkGhiChu = note.isEmpty() ? null : note;
+        audit.log("BCN_DUYET_SV", "nguoi_dung", sv, null, Map.of("trang_thai", u.dkTrangThai));
+        return Res.ok(ok ? "Đã duyệt sinh viên " + u.hoTen + "." : "Đã trả lại hồ sơ sinh viên " + u.hoTen + ".");
+    }
+
     public Res approveEligibleList() {
         me.require("BCN");
         String maDot = rules.currentCohort().maDot;
