@@ -101,12 +101,14 @@ export function Action({ action, state, reload, notify, preset, label }) {
   }
 
   const title = values.ten_de_tai?.trim() || ''
+  const goal = values.muc_tieu?.trim() || ''
+  const checked = title + '\n' + goal // kết quả chỉ còn đúng khi tên và mục tiêu chưa đổi
 
   async function checkTitle() {
     setError('')
     try {
-      const { data } = await api('/topics/check-similarity', { ten_de_tai: title })
-      setCheck({ title, data })
+      const { data } = await api('/topics/check-similarity', { ten_de_tai: title, muc_tieu: goal })
+      setCheck({ checked, data })
     } catch (err) {
       setError(err.message)
     }
@@ -146,7 +148,7 @@ export function Action({ action, state, reload, notify, preset, label }) {
                 {f.name === 'ten_de_tai' && !action.check && (
                   <button type="button" className="btn small" disabled={!title} onClick={checkTitle}>Kiểm tra trùng</button>
                 )}
-                {f.name === 'ten_de_tai' && check?.title === title && <SimilarityResult result={check.data} />}
+                {f.name === 'ten_de_tai' && check?.checked === checked && <SimilarityResult result={check.data} />}
               </Fragment>
             ))}
             {fields.length === 0 && <p>Xác nhận thực hiện thao tác này?</p>}
