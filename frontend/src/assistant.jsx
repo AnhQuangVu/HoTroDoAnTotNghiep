@@ -63,10 +63,10 @@ export default function Assistant({ topic, reportUrl, notify }) {
 
   return (
     <>
-      <button className="btn small" onClick={() => { show(null, false); dialog.current.showModal() }}>Trợ lý phản biện</button>
+      <button className="btn small" onClick={() => { show(null, false); dialog.current.showModal(); dialog.current.querySelector('h3').focus() }}>Trợ lý phản biện</button>
       <dialog ref={dialog} className="wide">
         <div className="assistant">
-          <h3>Trợ lý phản biện</h3>
+          <h3 tabIndex={-1}>Trợ lý phản biện</h3>
           <p><b>{topic.ten_de_tai}</b></p>
           <p>Báo cáo: {reportUrl ? <FileLink url={reportUrl} /> : 'chưa nộp'}</p>
           <p className="muted">Họ tên, mã sinh viên và email được ẩn trước khi phân tích. Kết quả chỉ để tham khảo, giảng viên phản biện tự đánh giá và quyết định.</p>

@@ -23,6 +23,9 @@ function named(state, header, field, v) {
   return v
 }
 
+// chữ ngắn giữ một dòng (phòng, mã, ngày); chữ dài có bề rộng tối thiểu để không bị bẻ từng từ
+const size = (v) => (typeof v !== 'string' ? undefined : v.length > 24 ? 'long' : 'short')
+
 export function Table({ title, rows, cols, state, rowActions, search }) {
   const [query, setQuery] = useState('')
   const all = rows || []
@@ -38,13 +41,16 @@ export function Table({ title, rows, cols, state, rowActions, search }) {
         <p className="blank">{all.length ? 'Không có dòng nào khớp.' : 'Chưa có dữ liệu.'}</p>
       ) : (
         <div className="scroll">
-          <table>
+          <table className={'data' + (cols.length + (rowActions ? 1 : 0) >= 6 ? ' wide' : '')}>
             <thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}{rowActions && <th>Thao tác</th>}</tr></thead>
             <tbody>
               {shown.map((r, i) => (
                 <tr key={JSON.stringify(r) + i}>
-                  {cols.map(([h, f]) => <td key={h}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} /> : cell(value(r, f, h))}</td>)}
-                  {rowActions && <td className="row-actions">{rowActions(r)}</td>}
+                  {cols.map(([h, f]) => {
+                    const v = value(r, f, h)
+                    return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} /> : cell(v)}</td>
+                  })}
+                  {rowActions && <td data-label="Thao tác" className="row-actions">{rowActions(r)}</td>}
                 </tr>
               ))}
             </tbody>

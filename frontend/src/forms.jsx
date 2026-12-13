@@ -11,6 +11,7 @@ export default function Forms({ topic }) {
     setList(null)
     setError('')
     dialog.current.showModal()
+    dialog.current.querySelector('h3').focus()
     try {
       setList((await api(`/topics/${topic.ma_de_tai}/forms`)).data)
     } catch (e) {
@@ -25,7 +26,7 @@ export default function Forms({ topic }) {
       <button className="btn small" onClick={open}>Biểu mẫu</button>
       <dialog ref={dialog}>
         <div className="assistant">
-          <h3>Xuất biểu mẫu</h3>
+          <h3 tabIndex={-1}>Xuất biểu mẫu</h3>
           <p><b>{topic.ten_de_tai}</b></p>
           {error && <p role="alert" className="alert">{error}</p>}
           {!list && !error && <p className="muted">Đang tải…</p>}
