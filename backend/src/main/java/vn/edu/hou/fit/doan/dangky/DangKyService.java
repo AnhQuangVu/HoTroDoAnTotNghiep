@@ -88,13 +88,14 @@ public class DangKyService {
     // ---------- QT-02 ----------
     public Res createGroup(Body in) {
         me.require("SV");
+        String maDot = rules.currentCohort().maDot;
+        List<NhomSv> existing = groups.findByMaDotOrderByMaNhomDesc(maDot);
         String name = in.str("ten_nhom");
+        if (name.isEmpty()) name = "Nhóm " + (existing.size() + 1);
         Set<String> ids = new LinkedHashSet<>();
         ids.add(me.id());
         in.list("members").stream().map(Body::text).filter(s -> !s.isEmpty()).forEach(ids::add);
-        if (name.isEmpty()) throw ApiException.sai("Vui lòng nhập tên nhóm.");
         if (ids.size() > 5) throw ApiException.sai("Mỗi nhóm có từ 1 đến tối đa 5 sinh viên.");
-        String maDot = rules.currentCohort().maDot;
         for (String id : ids) {
             if (!rules.hasRole(id, "SV")) throw ApiException.sai("Danh sách thành viên có tài khoản không phải sinh viên.");
             NguoiDung sv = users.findById(id).orElseThrow();
