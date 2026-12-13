@@ -42,7 +42,9 @@ public class TraoDoiController {
     public Res list(@PathVariable long id) {
         participant(id);
         List<Map<String, Object>> out = new ArrayList<>();
-        for (TraoDoi c : comments.findTop200ByMaDeTaiOrderByMaTdDesc(id).reversed()) {
+        List<TraoDoi> latest = new ArrayList<>(comments.findTop200ByMaDeTaiOrderByMaTdDesc(id));
+        Collections.reverse(latest); // lấy tin mới nhất nhưng hiển thị từ cũ đến mới
+        for (TraoDoi c : latest) {
             out.add(Map.of("ma_td", c.maTd, "ma_nd", c.maNd, "noi_dung", c.noiDung, "thoi_gian", c.thoiGian,
                     "ho_ten", users.findById(c.maNd).map(u -> u.hoTen).orElse(c.maNd)));
         }
