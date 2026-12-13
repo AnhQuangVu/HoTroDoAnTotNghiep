@@ -376,6 +376,7 @@ public class QuanTriService {
             if (!in.str(key).isEmpty()) set.accept(dot, date(in.str(key), "Mốc hạn không hợp lệ."));
         });
         suggestDeadlines(dot);
+        validateTimeline(dot);
         int n = 1;
         do dot.maDot = "DOT-" + year.substring(0, 4) + "-" + n++;
         while (cohorts.existsById(dot.maDot));
