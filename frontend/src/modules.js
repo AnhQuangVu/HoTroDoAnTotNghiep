@@ -2,6 +2,7 @@
 // roles: vai trò được thấy thao tác; máy chủ vẫn là nơi kiểm tra quyền.
 
 import { rank, FINAL } from './rows.js'
+import { date } from './labels.js'
 
 const person = (s, id) => s.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id || ''
 const topic = (s, id) => s.de_tai?.find((t) => String(t.ma_de_tai) === String(id))
@@ -92,7 +93,7 @@ export const MODULES = [
         roles: ['GVU'],
         path: () => '/admin/cohorts',
         onChange: (name, val, v) => (name === 'ngay_bat_dau' && val ? { ...v, ngay_ket_thuc: addDays(val, 133) } : v),
-        confirmSubmit: (v) => `Xác nhận mở đợt đồ án mới năm học ${v.nam_hoc} (${v.ngay_bat_dau} đến ${v.ngay_ket_thuc})? Đợt mới sẽ trở thành đợt hiện tại.`,
+        confirmSubmit: (v) => `Xác nhận mở đợt đồ án mới năm học ${v.nam_hoc} (${date(v.ngay_bat_dau)} đến ${date(v.ngay_ket_thuc)})? Đợt mới sẽ trở thành đợt hiện tại.`,
         fields: [F('nam_hoc', 'Năm học (ví dụ 2026-2027)'), F('ngay_bat_dau', 'Ngày bắt đầu', { type: 'date' }), F('ngay_ket_thuc', 'Ngày kết thúc', { type: 'date' })],
       },
       { title: 'Gửi email nhắc hạn và cảnh báo chậm', custom: 'reminders', roles: ['ADMIN', 'GVU'], path: () => '/admin/reminders', fields: [], body: empty },
