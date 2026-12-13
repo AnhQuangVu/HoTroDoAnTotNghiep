@@ -72,6 +72,12 @@ const DEADLINES = [['han_nop_don_bm01', 'Nộp đơn xin điều chỉnh'], ['ha
 
 const topicTable = { title: 'Đề tài', kind: 'topic', rows: (s) => s.de_tai, cols: [['Tên đề tài', 'ten_de_tai'], ['GVHD', (r) => r.gvhd], ['Trạng thái', 'trang_thai_de_tai']] }
 
+const addDays = (iso, days) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d + days))
+  return dt.toISOString().slice(0, 10)
+}
+
 export const MODULES = [
   {
     name: 'Quản trị hệ thống',
@@ -81,7 +87,14 @@ export const MODULES = [
       { title: 'Nhật ký hệ thống', roles: ['ADMIN'], rows: (s) => s.nhat_ky_he_thong, cols: [['Thời gian', 'thoi_gian'], ['Người dùng', 'ma_nd'], ['Hành động', 'hanh_dong'], ['Bản ghi', 'ma_ban_ghi']] },
     ],
     actions: [
-      { title: 'Mở đợt đồ án mới', roles: ['GVU'], path: () => '/admin/cohorts', fields: [F('nam_hoc', 'Năm học (ví dụ 2026-2027)'), F('ngay_bat_dau', 'Ngày bắt đầu', { type: 'date' }), F('ngay_ket_thuc', 'Ngày kết thúc', { type: 'date' })] },
+      {
+        title: 'Mở đợt đồ án mới',
+        roles: ['GVU'],
+        path: () => '/admin/cohorts',
+        onChange: (name, val, v) => (name === 'ngay_bat_dau' && val ? { ...v, ngay_ket_thuc: addDays(val, 133) } : v),
+        confirmSubmit: (v) => `Xác nhận mở đợt đồ án mới năm học ${v.nam_hoc} (${v.ngay_bat_dau} đến ${v.ngay_ket_thuc})? Đợt mới sẽ trở thành đợt hiện tại.`,
+        fields: [F('nam_hoc', 'Năm học (ví dụ 2026-2027)'), F('ngay_bat_dau', 'Ngày bắt đầu', { type: 'date' }), F('ngay_ket_thuc', 'Ngày kết thúc', { type: 'date' })],
+      },
       { title: 'Gửi email nhắc hạn và cảnh báo chậm', custom: 'reminders', roles: ['ADMIN', 'GVU'], path: () => '/admin/reminders', fields: [], body: empty },
       { title: 'Đặt mốc hạn của đợt hiện tại', roles: ['GVU'], path: () => '/admin/cohort', initial: (s) => s.dot_do_an, fields: (s) => DEADLINES.map(([n, l]) => Opt(n, l, { type: 'date', min: s.dot_do_an?.ngay_bat_dau })) },
       { title: 'Giới hạn dung lượng tệp', roles: ['ADMIN'], path: () => '/admin/cohort', initial: (s) => s.dot_do_an?.cau_hinh_trong_so_json, fields: [num('max_pdf_mb', 'Báo cáo, slide (MB, tối đa 200)'), num('max_zip_mb', 'Mã nguồn .zip (MB, tối đa 200)')], body: (v) => ({ cau_hinh_trong_so_json: { max_pdf_mb: Number(v.max_pdf_mb), max_zip_mb: Number(v.max_zip_mb) } }) },

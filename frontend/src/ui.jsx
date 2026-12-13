@@ -141,6 +141,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
   const [values, setValues] = useState({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [check, setCheck] = useState(null) // kết quả kiểm tra trùng và tên đã kiểm tra
   const all = typeof action.fields === 'function' ? action.fields(state, { ...values, ...preset }) : action.fields || []
   const fields = all.filter((f) => !preset || !(f.name in preset)) // trường đã biết từ dòng được bấm
@@ -151,6 +152,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
   function open() {
     setValues({})
     setError('')
+    setConfirming(false)
     setCheck(null)
     dialog.current.showModal()
   }
@@ -175,9 +177,14 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
   async function submit(e) {
     e.preventDefault()
     if (action.check) return checkTitle() // chỉ xem kết quả, hộp thoại giữ nguyên
+    const v = { ...values, ...preset }
+    if (action.confirmSubmit && !confirming) {
+      setError('')
+      setConfirming(true)
+      return
+    }
     setBusy(true)
     setError('')
-    const v = { ...values, ...preset }
     fields.forEach((f) => { if (f.type === 'bool' && v[f.name]) v[f.name] = v[f.name] === '1' })
     try {
       const res = await api(action.path(v), action.body ? action.body(v, state) : v)
@@ -186,6 +193,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
       reload()
     } catch (err) {
       setError(err.message)
+      setConfirming(false)
     }
     setBusy(false)
   }
@@ -202,7 +210,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
             {fields.map((f) => (
               <Fragment key={f.name}>
                 <Field f={f} value={values[f.name] ?? current[f.name] ?? undefined} options={f.options?.(state, { ...values, ...preset }) || []}
-                  set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />
+                  set={(x) => { setConfirming(false); setValues((old) => { const next = { ...old, [f.name]: x }; return action.onChange ? action.onChange(f.name, x, next) : next }) }} />
                 {f.excel && <ExcelImport {...f.excel} set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />}
                 {f.name === 'ten_de_tai' && !action.check && (
                   <button type="button" className="btn small" disabled={!title} onClick={checkTitle}>Kiểm tra trùng</button>
@@ -212,12 +220,13 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
             ))}
             {fields.length === 0 && <p>Xác nhận “{label || action.title}”?</p>}
             {action.confirm && <p className="danger">{action.confirm}</p>}
+            {confirming && <p role="status" className="warning">{typeof action.confirmSubmit === 'function' ? action.confirmSubmit({ ...values, ...preset }) : action.confirmSubmit}</p>}
             {warning && <p role="status" className="warning">{warning}</p>}
           </div>
           {error && <p role="alert" className="alert">{error}</p>}
           <div className="dialog-foot">
-            <button type="button" className="btn ghost" onClick={() => dialog.current.close()}>{action.check ? 'Đóng' : 'Hủy'}</button>
-            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : action.check ? 'Kiểm tra' : 'Thực hiện'}</button>
+            <button type="button" className="btn ghost" onClick={() => (confirming ? setConfirming(false) : dialog.current.close())}>{confirming ? 'Quay lại' : action.check ? 'Đóng' : 'Hủy'}</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : confirming ? 'Xác nhận' : action.check ? 'Kiểm tra' : 'Thực hiện'}</button>
           </div>
         </form>
       </dialog>
