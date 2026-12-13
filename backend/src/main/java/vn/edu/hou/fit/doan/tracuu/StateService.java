@@ -43,6 +43,7 @@ public class StateService {
     private final NhatKyRepo logs;
     private final TopicRules rules;
     private final Me me;
+    private final YeuCauMocRepo requirements;
 
     public StateService(ObjectMapper json, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, BoMonRepo departments,
                         DotDoAnRepo cohorts, DonBm01Repo petitions, NhomSvRepo groups, ThanhVienNhomRepo members,
@@ -50,7 +51,8 @@ public class StateService {
                         YeuCauDoiDeTaiRepo renames, NhanXetRepo reviews, DiemPhanBienRepo reviewScores, HoSoBaoVeRepo dossiers,
                         HoiDongRepo councils, ThanhVienHoiDongRepo seats, PhanBoDeTaiRepo slots, PhieuChamHoiDongRepo sheets,
                         BienBanHoiDongRepo minutes, XacNhanChinhSuaRepo corrections, DiemHocPhanRepo scores, NhatKyRepo logs,
-                        TopicRules rules, Me me) {
+                        TopicRules rules, Me me, YeuCauMocRepo requirements) {
+        this.requirements = requirements;
         this.json = json;
         this.users = users;
         this.userRoles = userRoles;
@@ -198,6 +200,7 @@ public class StateService {
         out.put("currentUserId", uid);
         out.put("mustChangePassword", users.findById(uid).orElseThrow().phaiDoiMatKhau);
         out.put("activeRole", role);
+        out.put("yeu_cau_moc", keep(requirements.findAll(), y -> y.maDeTai, ids));
         out.put("roles", roles.getOrDefault(uid, List.of()));
         out.put("bo_mon", departments.findAll());
         out.put("nguoi_dung", people);

@@ -247,6 +247,8 @@ public class DangKyService {
         NhomSv g = groups.findById(m.maNhom).orElseThrow();
         if (g.maGvhd == null) throw ApiException.sai("Nhóm phải được phân công GVHD trước khi đăng ký đề tài (QT-02 → QT-03).");
         if (topics.findByMaNhom(g.maNhom).isPresent()) throw ApiException.xungDot("Nhóm này đã đăng ký đề tài rồi.");
+        var deadline = rules.currentCohort().hanNopDeCuong; // quá hạn thì khóa nộp (FR-04.1)
+        if (deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp đề cương.");
 
         Map<String, Object> sim = similarity.check(title);
         DeTai dt = new DeTai();
