@@ -1,0 +1,164 @@
+package vn.edu.hou.fit.doan.thongbao;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import vn.edu.hou.fit.doan.common.TopicRules;
+import vn.edu.hou.fit.doan.domain.*;
+
+/** Nhắc hạn qua email (FR-09.4): chỉ gửi cho người còn việc chưa làm, thư không kèm điểm. */
+@Service
+public class ReminderService {
+    private static final Logger LOG = LoggerFactory.getLogger(ReminderService.class);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final int WINDOW = 3;
+
+    private final DotDoAnRepo cohorts;
+    private final NguoiDungRepo users;
+    private final NhomSvRepo groups;
+    private final ThanhVienNhomRepo members;
+    private final DeTaiRepo topics;
+    private final NopSanPhamDotRepo submissions;
+    private final HoSoBaoVeRepo dossiers;
+    private final NhanXetRepo reviews;
+    private final XacNhanChinhSuaRepo corrections;
+    private final String from;
+    private final JavaMailSenderImpl mail;
+
+    public ReminderService(DotDoAnRepo cohorts, NguoiDungRepo users, NhomSvRepo groups, ThanhVienNhomRepo members, DeTaiRepo topics,
+                           NopSanPhamDotRepo submissions, HoSoBaoVeRepo dossiers, NhanXetRepo reviews, XacNhanChinhSuaRepo corrections,
+                           @Value("${app.smtp.host:}") String host, @Value("${app.smtp.port:587}") int port,
+                           @Value("${app.smtp.user:}") String user, @Value("${app.smtp.password:}") String password,
+                           @Value("${app.smtp.from:}") String from) {
+        this.cohorts = cohorts;
+        this.users = users;
+        this.groups = groups;
+        this.members = members;
+        this.topics = topics;
+        this.submissions = submissions;
+        this.dossiers = dossiers;
+        this.reviews = reviews;
+        this.corrections = corrections;
+        this.from = from.isBlank() ? user : from;
+        if (host.isBlank()) {
+            this.mail = null;
+            return;
+        }
+        this.mail = new JavaMailSenderImpl();
+        mail.setHost(host);
+        mail.setPort(port);
+        var p = mail.getJavaMailProperties();
+        p.put("mail.smtp.connectiontimeout", "5000");
+        p.put("mail.smtp.timeout", "10000");
+        if (!user.isBlank()) {
+            mail.setUsername(user);
+            mail.setPassword(password);
+            p.put("mail.smtp.auth", "true");
+            p.put("mail.smtp.starttls.enable", "true");
+            p.put("mail.smtp.starttls.required", "true");
+        }
+    }
+
+    public boolean configured() { return mail != null; }
+
+    /** Người nhận → các dòng việc còn thiếu, cho những hạn có số ngày còn lại thỏa điều kiện. */
+    public Map<String, List<String>> pending(IntPredicate daysLeft) {
+        Map<String, List<String>> out = new TreeMap<>();
+        var cohort = cohorts.findFirstByOrderByNgayBatDauDesc();
+        if (cohort.isEmpty()) return out;
+        DotDoAn d = cohort.get();
+        BiConsumer<String, String> add = (who, what) -> {
+            if (who != null) out.computeIfAbsent(who, k -> new ArrayList<>()).add(what);
+        };
+        List<NhomSv> nhom = groups.findByMaDotOrderByMaNhomDesc(d.maDot);
+        Map<Long, NhomSv> byId = new HashMap<>();
+        nhom.forEach(g -> byId.put(g.maNhom, g));
+        List<DeTai> list = topics.findAll().stream().filter(t -> byId.containsKey(t.maNhom)).toList();
+        Set<Long> withTopic = new HashSet<>();
+        list.forEach(t -> withTopic.add(t.maNhom));
+        List<ThanhVienNhom> tv = members.findByMaDot(d.maDot);
+        Set<String> grouped = new HashSet<>();
+        tv.forEach(m -> grouped.add(m.maSv));
+        Set<Long> submitted1 = new HashSet<>(), submitted2 = new HashSet<>();
+        submissions.findAll().forEach(s -> {
+            if ("BC1".equals(s.mocTienDo)) submitted1.add(s.maDeTai);
+            if ("BC2".equals(s.mocTienDo)) submitted2.add(s.maDeTai);
+        });
+
+        due(d.hanDangKyNhom, daysLeft).ifPresent(h -> users.findByDkMaDotAndDkTrangThai(d.maDot, "DA_DUYET").stream()
+                .filter(u -> !grouped.contains(u.maNd)).forEach(u -> add.accept(u.maNd, "Lập nhóm – hạn " + h)));
+        due(d.hanNopDeCuong, daysLeft).ifPresent(h -> tv.stream().filter(m -> !withTopic.contains(m.maNhom))
+                .forEach(m -> add.accept(m.maSv, "Đăng ký đề tài, nộp đề cương BM-03 – hạn " + h)));
+        for (DeTai t : list) {
+            List<String> team = members.findByMaNhom(t.maNhom).stream().map(m -> m.maSv).toList();
+            int rank = TopicRules.rank(t);
+            BiConsumer<Optional<String>, String> teamTask = (h, what) -> h.ifPresent(x -> team.forEach(sv -> add.accept(sv, what + " – hạn " + x)));
+            if (rank == 2 && !submitted1.contains(t.maDeTai)) teamTask.accept(due(d.hanNopBc1, daysLeft), "Nộp báo cáo giữa kỳ (BC1)");
+            if (rank == 3 && !submitted2.contains(t.maDeTai)) teamTask.accept(due(d.hanNopBc2, daysLeft), "Nộp báo cáo chuyên môn (BC2)");
+            if (rank == 4 && dossiers.findByMaDeTai(t.maDeTai).isEmpty()) teamTask.accept(due(d.hanNopHoSoBv, daysLeft), "Nộp hồ sơ bảo vệ BM-09");
+            if ("DA_BAO_VE_CHO_SUA".equals(t.trangThaiDeTai) && corrections.findByMaDeTai(t.maDeTai).isEmpty()) {
+                teamTask.accept(due(d.hanChinhSuaBm11, daysLeft), "Nộp bản chỉnh sửa và BM-11");
+            }
+            if (rank >= 4 && rank <= 5) {
+                due(d.hanBaoVe, daysLeft).ifPresent(h -> {
+                    if (t.maGvpb != null && reviews.findByMaDeTaiAndLoaiPhieu(t.maDeTai, "BM08_GVPB").isEmpty()) {
+                        add.accept(t.maGvpb, "Phiếu phản biện BM-08 cho đề tài \"" + t.tenDeTai + "\" – hạn bảo vệ " + h);
+                    }
+                    if (reviews.findByMaDeTaiAndLoaiPhieu(t.maDeTai, "BM07_GVHD").isEmpty()) {
+                        add.accept(byId.get(t.maNhom).maGvhd, "Phiếu hướng dẫn BM-07 cho đề tài \"" + t.tenDeTai + "\" – hạn bảo vệ " + h);
+                    }
+                });
+            }
+        }
+        return out;
+    }
+
+    private static Optional<String> due(LocalDate deadline, IntPredicate daysLeft) {
+        if (deadline == null || !daysLeft.test((int) ChronoUnit.DAYS.between(LocalDate.now(), deadline))) return Optional.empty();
+        return Optional.of(deadline.format(DAY));
+    }
+
+    public record Result(int total, int sent) {}
+
+    public Result send(Map<String, List<String>> tasks) {
+        if (mail == null) return new Result(tasks.size(), 0);
+        int sent = 0;
+        for (var e : tasks.entrySet()) {
+            NguoiDung u = users.findById(e.getKey()).orElse(null);
+            if (u == null || u.email == null || Boolean.TRUE.equals(u.trangThaiKhoa)) continue;
+            var message = new SimpleMailMessage();
+            message.setFrom(from);
+            message.setTo(u.email);
+            message.setSubject("[FITHOU] Nhắc hạn đồ án, khóa luận tốt nghiệp");
+            message.setText("Chào " + u.hoTen + ",\n\nBạn còn các việc sau:\n- " + String.join("\n- ", e.getValue())
+                    + "\n\nVui lòng đăng nhập hệ thống để thực hiện. Đây là thư tự động, không cần trả lời.");
+            try {
+                mail.send(message);
+                sent++;
+            } catch (RuntimeException ex) {
+                LOG.warn("Không gửi được thư nhắc hạn tới tài khoản {}: {}", u.maNd, ex.getMessage());
+            }
+        }
+        return new Result(tasks.size(), sent);
+    }
+
+    public Result sendUpcoming() { return send(pending(n -> n >= 0 && n <= WINDOW)); }
+
+    /** Tự gửi mỗi sáng, chỉ vào lúc còn 3 ngày và còn 1 ngày để không nhắc lặp. */
+    @Scheduled(cron = "${app.smtp.cron:0 0 7 * * *}", zone = "Asia/Ho_Chi_Minh")
+    public void daily() {
+        if (mail == null) return;
+        var r = send(pending(n -> n == WINDOW || n == 1));
+        LOG.info("Nhắc hạn: {} người cần nhắc, đã gửi {} thư.", r.total(), r.sent());
+    }
+}

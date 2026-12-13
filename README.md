@@ -4,7 +4,7 @@
 
 ✅ Đã làm (có API và màn hình) · 🟡 Đang làm dở · ⬜ Chưa làm
 
-"Đã làm" đã chạy thử trọn luồng qua API với dữ liệu mẫu, kèm một số trường hợp phải bị chặn; **chưa có bộ kiểm thử tự động** trong mã nguồn.
+"Đã làm" đã chạy thử qua API với dữ liệu mẫu, kèm một số trường hợp phải bị chặn. Các nút mới trên giao diện (biểu mẫu, trợ lý, gửi nhắc hạn) chỉ mới build được, chưa bấm thử.
 
 | Phân hệ | Chức năng | Trạng thái |
 |---|---|---|
@@ -15,21 +15,24 @@
 | | Tự gia hạn phiên đăng nhập | ✅ |
 | Tiếp nhận | Form đăng ký, rà soát điều kiện, Khoa duyệt danh sách (FR-02.1) | ✅ |
 | Đăng ký đề tài | Đơn BM-01, lập nhóm, phân công GVHD, đề cương, Khoa phê duyệt đề tài, đổi tên đề tài | ✅ |
-| | Kiểm tra trùng tên đề tài | 🟡 mới so từ khóa, chưa dùng AI |
+| | Kiểm tra trùng tên đề tài: so từ khóa, thêm so ngữ nghĩa bằng pgvector khi có cấu hình AI (FR-09.1) | ✅ mới thử với dịch vụ AI giả |
 | Thực hiện đề tài | Nộp tiến độ (BM-04), sổ theo dõi, GVHD cho dự BC1/BC2, hội đồng chấm A13/A14 | ✅ |
 | Xét bảo vệ | Đăng ký bảo vệ, hồ sơ BM-09, điều kiện sức khỏe/kỷ luật/học phí, phân phản biện, vòng góp ý sửa, BM-07, BM-08 | ✅ |
-| | Trợ lý phản biện (FR-09.2) | 🟡 mới có giao diện, máy chủ chưa làm |
+| | Trợ lý phản biện (FR-09.2): ẩn thông tin cá nhân, rà bố cục, tóm tắt và gợi ý câu hỏi | ✅ phần AI mới thử với dịch vụ giả |
 | Hội đồng | Lập, duyệt, hoãn, phân bổ đề tài, phiếu chấm cá nhân, biên bản, Chủ tịch ký chốt, điều kiện họp hợp lệ | ✅ |
 | Điểm | Đối chiếu biên bản, BM-11, Khoa ký bảng điểm, khóa sổ, xuất bảng điểm CSV | ✅ |
-| | Xuất biểu mẫu BM ra Word/PDF | ⬜ |
+| | Xuất biểu mẫu BM-01 đến BM-11 ra Word (BM-03 là đề cương do sinh viên tự soạn) | ✅ |
+| | Xuất biểu mẫu ra PDF | ⬜ |
 | Hỗ trợ tra cứu | Danh sách người dùng, kho đề tài đã hoàn thành, nhật ký (quản trị) | ✅ |
-| | Thông báo nhắc hạn (FR-09.4) | 🟡 nhắc hạn trên màn hình Tổng quan, chưa gửi email |
+| | Thông báo nhắc hạn (FR-09.4): màn hình Tổng quan và email (tự gửi 7 giờ sáng khi còn 3 và 1 ngày, hoặc bấm gửi) | ✅ mới thử với máy chủ thư giả |
 | Tệp | Tải tệp lên và mở tệp | ✅ |
-| | Lưu tệp bằng MinIO, đọc nội dung Word/PDF | ⬜ |
+| | Đọc nội dung báo cáo Word/PDF (cho trợ lý phản biện) | ✅ mới thử tệp Word |
+| | Lưu tệp bằng MinIO | ⬜ đang lưu trên đĩa |
 | Chung | Danh sách "việc cần làm" ở Tổng quan | ✅ |
 | | Giao diện trên điện thoại | 🟡 mới thử bằng giả lập 375 px, chưa thử máy thật |
 
-Kiểm thử có hệ thống: ⬜.
+## Kiểm thử
+Trong `backend` chạy `mvn test`. Mặc định chạy kiểm thử đơn vị. Muốn chạy thêm kiểm thử luồng qua API thì tạo một cơ sở dữ liệu **trống** riêng rồi đặt `TEST_DB_URL`, `TEST_DB_USER`, `TEST_DB_PASSWORD`. Bộ kiểm thử còn mỏng, chưa phủ hết các phân hệ.
 
 Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài liệu tham chiếu khi cần đối chiếu.
 
@@ -48,6 +51,9 @@ JDK 17 trở lên, Maven, Node.js 20 trở lên, Docker Desktop.
 2. `docker compose up -d` (PostgreSQL có pgvector). MinIO chưa dùng và không còn image chính thức, xem ghi chú trong `docker-compose.yml`.
 3. Trong `backend`: `mvn spring-boot:run` (cổng 8081). Flyway tự tạo bảng và dữ liệu mẫu.
 4. Trong `frontend`: `npm install`, `npm run dev` (cổng 5173).
+
+### AI và email (tùy chọn)
+Điền các biến `AI_*`, `SMTP_*` trong `.env` (xem `.env.example`). Để trống thì hệ thống vẫn chạy: không so ngữ nghĩa, trợ lý chỉ rà bố cục, không gửi thư.
 
 Tài liệu API (Swagger UI): http://localhost:8081/swagger-ui.html. Gọi `/api/auth/login` lấy `data.token`, bấm Authorize rồi dán token để thử các API. Đặc tả JSON ở `/v3/api-docs`.
 

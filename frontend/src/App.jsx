@@ -3,11 +3,12 @@ import Login from './pages/Login.jsx'
 import Overview from './pages/Overview.jsx'
 import { Action, Table } from './ui.jsx'
 import Assistant from './assistant.jsx'
+import Forms from './forms.jsx'
 import { MODULES } from './modules.js'
 import { ROW_ACTIONS } from './rows.js'
 import { ROLE_NAMES } from './labels.js'
 import { tasks } from './tasks.js'
-import { api } from './api.js'
+import { api, download } from './api.js'
 
 const HOME = 'Tổng quan'
 
@@ -99,13 +100,17 @@ function Workspace({ user, onLogout }) {
     const list = kind ? mine.filter((a) => ROW_ACTIONS[a.title]?.on === kind) : [] // bảng chỉ xem thì không có nút
     // trợ lý phản biện (FR-09.2): chỉ giảng viên phản biện của đề tài đó
     const reviewing = (row) => kind === 'topic' && current === 'Xét bảo vệ' && role === 'GV' && row.ma_gvpb === state.currentUserId
-    if (!list.length && !(kind === 'topic' && current === 'Xét bảo vệ' && role === 'GV')) return undefined
+    if (!list.length && kind !== 'topic' && kind !== 'bm01') return undefined
     return (row) => {
       const buttons = list.filter((a) => ROW_ACTIONS[a.title].when(row, state))
         .map((a) => <Action key={role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast}
           preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || ROW_ACTIONS[a.title].label} />)
       if (reviewing(row)) buttons.push(<Assistant key="assistant" topic={row} notify={setToast}
         reportUrl={state.ho_so_bao_ve_bm09?.find((h) => h.ma_de_tai === row.ma_de_tai)?.bao_cao_url} />)
+      if (kind === 'topic') buttons.push(<Forms key="forms" topic={row} />)
+      if (kind === 'bm01') {
+        buttons.push(<button key="word" className="btn small" onClick={() => download(`/api/petitions/${row.ma_bm01}/form`, 'BM-01.docx').catch((e) => setToast(e.message))}>Tải Word</button>)
+      }
       return buttons.length ? buttons : <span className="muted">—</span>
     }
   }

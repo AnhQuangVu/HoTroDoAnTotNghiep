@@ -3,11 +3,12 @@ package vn.edu.hou.fit.doan.dangky;
 import java.text.Normalizer;
 import java.util.*;
 import org.springframework.stereotype.Service;
+import vn.edu.hou.fit.doan.ai.SemanticSearch;
 import vn.edu.hou.fit.doan.domain.*;
 
 /**
  * Cảnh báo trùng tên đề tài bằng độ tương đồng Jaccard trên tập từ khóa.
- * Chỉ gợi ý cho người duyệt, không tự quyết định. Bản dùng vector pgvector chưa cài đặt.
+ * Có cấu hình AI thì kèm thêm danh sách đề tài gần nghĩa. Chỉ gợi ý cho người duyệt, không tự quyết định.
  */
 @Service
 public class SimilarityService {
@@ -19,7 +20,10 @@ public class SimilarityService {
     private final DeTaiRepo topics;
     private final NhomSvRepo groups;
 
-    public SimilarityService(DeTaiRepo topics, NhomSvRepo groups) {
+    private final SemanticSearch semantic;
+
+    public SimilarityService(DeTaiRepo topics, NhomSvRepo groups, SemanticSearch semantic) {
+        this.semantic = semantic;
         this.topics = topics;
         this.groups = groups;
     }
@@ -54,6 +58,6 @@ public class SimilarityService {
             }
         }
         matches.sort((p, q) -> Double.compare((double) q.get("similarity"), (double) p.get("similarity")));
-        return Map.of("max_similarity", max, "matches", matches.stream().limit(5).toList());
+        return Map.of("max_similarity", max, "matches", matches.stream().limit(5).toList(), "ngu_nghia", semantic.closest(title));
     }
 }

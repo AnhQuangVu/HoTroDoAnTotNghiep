@@ -18,6 +18,19 @@ spring:
 app:
   jwt-secret: ${JWT_SECRET}
   upload-dir: ${UPLOAD_DIR:uploads}
+  # Để trống thì hệ thống chạy không dùng AI.
+  ai:
+    base-url: ${AI_BASE_URL:}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:}
+    embed-model: ${AI_EMBED_MODEL:}
+  # Để trống host thì không gửi email.
+  smtp:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    user: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    from: ${SMTP_FROM:}
 springdoc:
   swagger-ui:
     tags-sorter: alpha

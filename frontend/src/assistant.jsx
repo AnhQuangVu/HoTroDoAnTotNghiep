@@ -1,6 +1,5 @@
-// Trợ lý cho giảng viên phản biện (FR-09.2). Mới có giao diện, máy chủ chưa cài đặt.
-// Hợp đồng API dự kiến: POST /api/topics/{id}/assistant →
-//   { bo_cuc: [{ muc, dat, ghi_chu }], tom_tat: "…", cau_hoi: ["…"], da_an: số thông tin cá nhân đã ẩn }
+// Trợ lý cho giảng viên phản biện (FR-09.2). POST /api/topics/{id}/assistant →
+//   { bo_cuc: [{ muc, dat, ghi_chu }], tom_tat: "…", cau_hoi: ["…"], da_an: số thông tin cá nhân đã ẩn, ai: có dùng AI không }
 import { useRef, useState } from 'react'
 import { api } from './api.js'
 import { FileLink } from './files.jsx'
@@ -44,8 +43,8 @@ export default function Assistant({ topic, reportUrl, notify }) {
     try {
       const { data } = await api(`/topics/${topic.ma_de_tai}/assistant`, {})
       show(data, false)
-    } catch {
-      setError('Máy chủ chưa cài đặt trợ lý này.')
+    } catch (e) {
+      setError(e.message)
     }
     setBusy(false)
   }
@@ -89,6 +88,7 @@ export default function Assistant({ topic, reportUrl, notify }) {
                   ))}
                 </tbody>
               </table>
+              {!sample && !result.ai && <p className="warning">Chưa có dịch vụ AI (chưa cấu hình hoặc đang lỗi): chỉ rà bố cục, không có tóm tắt và câu hỏi gợi ý.</p>}
               <h4>Tóm tắt</h4>
               <p>{result.tom_tat}</p>
               <h4>Câu hỏi gợi ý</h4>
