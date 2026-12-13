@@ -89,6 +89,33 @@ public class StateService {
         return list.stream().filter(x -> allowed.contains(key.apply(x))).toList();
     }
 
+    /** Điểm trung bình hội đồng của từng lần chấm đã được Chủ tịch ký, để tách bảo vệ lần 1 và lần 2. */
+    private List<Map<String, Object>> councilScores(Set<Long> ids, String onlySv) {
+        Set<String> signed = new HashSet<>();
+        minutes.findAll().stream().filter(b -> b.kyChuTich && ids.contains(b.maDeTai)).forEach(b -> signed.add(b.maHd + ":" + b.maDeTai));
+        Map<List<Object>, List<java.math.BigDecimal>> marks = new LinkedHashMap<>();
+        sheets.findAll().stream()
+                .filter(p -> signed.contains(p.maHd + ":" + p.maDeTai) && (onlySv == null || p.maSv.equals(onlySv)))
+                .forEach(p -> marks.computeIfAbsent(List.of(p.maHd, p.maDeTai, p.maSv), k -> new ArrayList<>()).add(p.diemCaNhan));
+        return marks.entrySet().stream().<Map<String, Object>>map(e -> Map.of(
+                "ma_hd", e.getKey().get(0), "ma_de_tai", e.getKey().get(1), "ma_sv", e.getKey().get(2),
+                "diem", vn.edu.hou.fit.doan.common.TopicRules.round1(e.getValue().stream().reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
+                        .divide(java.math.BigDecimal.valueOf(e.getValue().size()), 4, java.math.RoundingMode.HALF_UP)))).toList();
+    }
+
+    /** Hoãn bảo vệ gỡ đề tài khỏi hội đồng, nên lịch sử chỉ còn trong nhật ký. */
+    private List<Map<String, Object>> postponed(Set<Long> ids) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (var log : logs.findTop400ByHanhDongOrderByMaLogDesc("HOAN_BAO_VE")) {
+            String[] key = log.maBanGhi.split(":"); // "hội đồng:đề tài"
+            if (key.length != 2 || !ids.contains(Long.valueOf(key[1]))) continue;
+            out.add(Map.of("ma_de_tai", Long.valueOf(key[1]), "thoi_gian", log.thoiGian,
+                    "ten_hd", councils.findById(Long.valueOf(key[0])).map(h -> h.tenHd).orElse(key[0]),
+                    "ly_do", String.valueOf(log.duLieuMoiJson.get("ly_do"))));
+        }
+        return out;
+    }
+
     private Map<String, List<String>> roleMap() {
         Map<String, List<String>> m = new HashMap<>();
         userRoles.findAll().forEach(r -> m.computeIfAbsent(r.maNd, k -> new ArrayList<>()).add(r.maVaiTro));
@@ -220,6 +247,8 @@ public class StateService {
         out.put("bien_ban_hoi_dong", keep(minutes.findAll(), x -> x.maDeTai, ids));
         out.put("xac_nhan_chinh_sua_bm11", keep(corrections.findAll(), x -> x.maDeTai, ids));
         out.put("diem_hoc_phan_sv", diem);
+        out.put("diem_hoi_dong_theo_lan", councilScores(ids, role.equals("SV") ? uid : null));
+        out.put("hoan_bao_ve", postponed(ids));
         out.put("nhat_ky_he_thong", role.equals("ADMIN") ? logs.findTop120ByOrderByMaLogDesc() : List.of());
         if (role.equals("SV")) {
             Set<String> taken = new HashSet<>();
