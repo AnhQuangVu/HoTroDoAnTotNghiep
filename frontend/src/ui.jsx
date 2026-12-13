@@ -229,6 +229,11 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
   async function submit(e) {
     e.preventDefault()
     if (action.check) return checkTitle() // chỉ xem kết quả, hộp thoại giữ nguyên
+    const v = { ...values, ...preset }
+    if (action.validate) {
+      const msg = action.validate(v, state)
+      if (msg) { setError(msg); return }
+    }
     if (action.confirmSubmit) {
       setError('')
       confirmDialog.current.showModal()

@@ -93,6 +93,7 @@ export const MODULES = [
         roles: ['GVU'],
         path: () => '/admin/cohorts',
         onChange: (name, val, v) => (name === 'ngay_bat_dau' && val ? { ...v, ngay_ket_thuc: addDays(val, 133) } : v),
+        validate: (v) => (v.ngay_bat_dau && v.ngay_ket_thuc && v.ngay_ket_thuc <= v.ngay_bat_dau ? 'Ngày kết thúc phải sau ngày bắt đầu.' : ''),
         confirmSubmit: (v) => `Xác nhận mở đợt đồ án mới năm học ${v.nam_hoc} (${date(v.ngay_bat_dau)} đến ${date(v.ngay_ket_thuc)})? Đợt mới sẽ trở thành đợt hiện tại.`,
         fields: [F('nam_hoc', 'Năm học (ví dụ 2026-2027)'), F('ngay_bat_dau', 'Ngày bắt đầu', { type: 'date' }), F('ngay_ket_thuc', 'Ngày kết thúc', { type: 'date' })],
       },
@@ -115,6 +116,31 @@ export const MODULES = [
             han_bao_ve: addDays(val, 98),
             han_chinh_sua_bm11: addDays(val, 112),
           }
+        },
+        validate: (v, s) => {
+          const d = s.dot_do_an || {}
+          const g = (k) => (v[k] !== undefined ? v[k] : d[k]) || ''
+          for (const [k, label] of DEADLINES) {
+            const x = g(k)
+            if (x && ((d.ngay_bat_dau && x < d.ngay_bat_dau) || (d.ngay_ket_thuc && x > d.ngay_ket_thuc))) {
+              return `Mốc “${label}” phải nằm trong khoảng ${date(d.ngay_bat_dau)} đến ${date(d.ngay_ket_thuc)}.`
+            }
+          }
+          const pairs = [
+            ['han_nop_don_bm01', 'Nộp đơn xin điều chỉnh', 'han_dang_ky_nhom', 'Đăng ký nhóm'],
+            ['han_dang_ky_nhom', 'Đăng ký nhóm', 'han_nop_de_cuong', 'Nộp đề cương'],
+            ['han_nop_de_cuong', 'Nộp đề cương', 'han_nop_bc1', 'Nộp BC1'],
+            ['han_nop_bc1', 'Nộp BC1', 'han_nop_bc2', 'Nộp BC2'],
+            ['han_nop_bc2', 'Nộp BC2', 'han_nop_ho_so_bv', 'Nộp hồ sơ bảo vệ'],
+            ['han_nop_ho_so_bv', 'Nộp hồ sơ bảo vệ', 'han_bao_ve', 'Bảo vệ'],
+            ['han_bao_ve', 'Bảo vệ', 'han_chinh_sua_bm11', 'Chỉnh sửa sau bảo vệ'],
+            ['han_nop_de_cuong', 'Nộp đề cương', 'han_doi_de_tai', 'Đổi đề tài'],
+            ['han_doi_de_tai', 'Đổi đề tài', 'han_nop_bc2', 'Nộp BC2'],
+          ]
+          for (const [k1, l1, k2, l2] of pairs) {
+            if (g(k1) && g(k2) && g(k2) < g(k1)) return `Mốc “${l2}” không được sớm hơn mốc “${l1}”.`
+          }
+          return ''
         },
         confirmSubmit: (_v, s) => `Xác nhận cập nhật các mốc hạn cho đợt ${s?.dot_do_an?.ma_dot || 'hiện tại'}?`,
         fields: (s) => DEADLINES.map(([n, l]) => Opt(n, l, { type: 'date', min: s.dot_do_an?.ngay_bat_dau })),

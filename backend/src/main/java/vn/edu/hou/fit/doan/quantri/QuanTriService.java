@@ -294,9 +294,46 @@ public class QuanTriService {
             changed.put(key, in.str(key));
         });
         if (changed.isEmpty()) throw ApiException.sai("Không có thay đổi nào để lưu.");
+        validateTimeline(dot);
         cohorts.save(dot);
         audit.log("CAP_NHAT_MOC_HAN", "dot_do_an", dot.maDot, null, changed);
         return Res.ok("Đã lưu lịch hạn đợt đồ án.");
+    }
+
+    private static void validateTimeline(DotDoAn d) {
+        LocalDate[][] seq = {
+                { d.hanNopDonBm01, d.hanDangKyNhom },
+                { d.hanDangKyNhom, d.hanNopDeCuong },
+                { d.hanNopDeCuong, d.hanNopBc1 },
+                { d.hanNopBc1, d.hanNopBc2 },
+                { d.hanNopBc2, d.hanNopHoSoBv },
+                { d.hanNopHoSoBv, d.hanBaoVe },
+                { d.hanBaoVe, d.hanChinhSuaBm11 },
+                { d.hanNopDeCuong, d.hanDoiDeTai },
+                { d.hanDoiDeTai, d.hanNopBc2 }
+        };
+        String[][] names = {
+                { "Nộp đơn xin điều chỉnh", "Đăng ký nhóm" },
+                { "Đăng ký nhóm", "Nộp đề cương" },
+                { "Nộp đề cương", "Nộp BC1" },
+                { "Nộp BC1", "Nộp BC2" },
+                { "Nộp BC2", "Nộp hồ sơ bảo vệ" },
+                { "Nộp hồ sơ bảo vệ", "Bảo vệ" },
+                { "Bảo vệ", "Chỉnh sửa sau bảo vệ" },
+                { "Nộp đề cương", "Đổi đề tài" },
+                { "Đổi đề tài", "Nộp BC2" }
+        };
+        LocalDate[] all = { d.hanNopDonBm01, d.hanDangKyNhom, d.hanNopDeCuong, d.hanDoiDeTai, d.hanNopBc1, d.hanNopBc2, d.hanNopHoSoBv, d.hanBaoVe, d.hanChinhSuaBm11 };
+        for (LocalDate dt : all) {
+            if (dt != null && (dt.isBefore(d.ngayBatDau) || dt.isAfter(d.ngayKetThuc))) {
+                throw ApiException.sai("Các mốc hạn phải nằm trong khoảng thời gian của đợt (" + d.ngayBatDau + " đến " + d.ngayKetThuc + ").");
+            }
+        }
+        for (int i = 0; i < seq.length; i++) {
+            if (seq[i][0] != null && seq[i][1] != null && seq[i][1].isBefore(seq[i][0])) {
+                throw ApiException.sai("Mốc '" + names[i][1] + "' không được sớm hơn mốc '" + names[i][0] + "'.");
+            }
+        }
     }
 
     /** Tạo đợt mới. Đợt có ngày bắt đầu muộn nhất là đợt hiện tại. */
