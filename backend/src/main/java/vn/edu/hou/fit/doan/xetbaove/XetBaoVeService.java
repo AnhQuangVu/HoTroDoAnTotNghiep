@@ -115,9 +115,14 @@ public class XetBaoVeService {
         if (t.dt().dkBaoVeQt10 != 2) throw ApiException.xungDot("Cần được giảng viên hướng dẫn cho phép đăng ký bảo vệ trước khi nộp hồ sơ.");
         LocalDate han = rules.currentCohort().hanNopHoSoBv;
         if (han != null && LocalDate.now().isAfter(han)) throw ApiException.xungDot("Đã quá hạn nộp hồ sơ bảo vệ.");
-        if (in.str("bao_cao_url").isEmpty() || in.str("source_code_url").isEmpty()) {
-            throw ApiException.sai("Vui lòng nộp tối thiểu Báo cáo toàn văn và Mã nguồn.");
+        // Đủ các bản mềm trong checklist BM-09 (FR-05.3).
+        List<String> missing = new java.util.ArrayList<>();
+        String[][] required = {{"bm02_url", "Phiếu thông tin BM-02"}, {"bao_cao_url", "Báo cáo toàn văn"}, {"tom_tat_url", "Bản tóm tắt"},
+                {"slide_url", "Slide"}, {"source_code_url", "Mã nguồn"}};
+        for (String[] x : required) {
+            if (in.str(x[0]).isEmpty()) missing.add(x[1]);
         }
+        if (!missing.isEmpty()) throw ApiException.sai("Hồ sơ còn thiếu: " + String.join(", ", missing) + ".");
         HoSoBaoVe h = dossiers.findByMaDeTai(id).orElseGet(HoSoBaoVe::new);
         h.maDeTai = id;
         h.bm02Url = in.str("bm02_url");

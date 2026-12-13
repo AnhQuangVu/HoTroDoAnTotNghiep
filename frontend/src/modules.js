@@ -149,7 +149,7 @@ export const MODULES = [
     actions: [
       { title: 'Đăng ký bảo vệ', roles: ['SV'], path: (v) => `/topics/${v.id}/register-defense`, fields: [pickTopic], body: empty },
       { title: 'Giảng viên cho phép bảo vệ', roles: ['GV'], path: (v) => `/topics/${v.id}/defense-permit`, fields: [pickTopic, approve()], body: without('id') },
-      { title: 'Nộp hồ sơ bảo vệ BM-09', roles: ['SV'], path: (v) => `/topics/${v.id}/bm09`, fields: [pickTopic, Opt('bm02_url', 'Phiếu BM-02'), F('bao_cao_url', 'Báo cáo'), Opt('tom_tat_url', 'Bản tóm tắt'), Opt('slide_url', 'Slide'), F('source_code_url', 'Mã nguồn')], body: without('id') },
+      { title: 'Nộp hồ sơ bảo vệ BM-09', roles: ['SV'], path: (v) => `/topics/${v.id}/bm09`, fields: [pickTopic, F('bm02_url', 'Phiếu BM-02'), F('bao_cao_url', 'Báo cáo'), F('tom_tat_url', 'Bản tóm tắt'), F('slide_url', 'Slide'), F('source_code_url', 'Mã nguồn')], body: without('id') },
       { title: 'Giáo vụ xác nhận hồ sơ', roles: ['GVU'], path: (v) => `/topics/${v.id}/bm09/verify`, fields: [pickTopic], body: empty },
       { title: 'Phân công phản biện', roles: ['TBM', 'BCN'], path: (v) => `/topics/${v.id}/gvpb`, fields: [pickTopic, Sel('ma_gv', 'Giảng viên phản biện', lecturers)], body: without('id') },
       { title: 'Trả lại đề xuất phản biện', roles: ['BCN'], path: (v) => `/topics/${v.id}/gvpb`, fields: [pickTopic], body: () => ({ approve: false }) },
