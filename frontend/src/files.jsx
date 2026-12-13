@@ -41,7 +41,7 @@ export function FileField({ f, value, set }) {
       <label><span>{f.label}{f.required && <em> *</em>}</span>
         <input type="text" placeholder="Dán liên kết hoặc chọn tệp bên dưới" value={value ?? ''} required={f.required} onChange={(e) => set(e.target.value)} />
       </label>
-      <input type="file" accept=".pdf,.doc,.docx,.pptx,.zip" aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={pick} />
+      <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.zip" aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={pick} />
       {status && <small role="status">{status}</small>}
     </div>
   )
