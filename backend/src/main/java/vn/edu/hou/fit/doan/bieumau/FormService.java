@@ -120,7 +120,7 @@ public class FormService {
                 .map(e -> Map.of("ma", e.getKey(), "ten", e.getValue())).toList();
     }
 
-    public byte[] export(long id, String code) {
+    public Docx document(long id, String code) {
         var t = visible(id);
         if (!available(id, code)) throw ApiException.khongThay("Chưa có dữ liệu để xuất biểu mẫu này.");
         Docx d = header();
@@ -137,11 +137,11 @@ public class FormService {
             case "BM-10c" -> defenseMinutes(d, t, board(id, "BAO_VE").orElseThrow());
             default -> correction(d, t, corrections.findByMaDeTai(id).orElseThrow());
         }
-        return d.build();
+        return d;
     }
 
     /** BM-01: đơn xin làm đồ án, khóa luận của sinh viên diện xét riêng. */
-    public byte[] petition(long id) {
+    public Docx petition(long id) {
         DonBm01 p = petitions.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đơn."));
         if (!me.is("ADMIN", "BCN", "GVU", "TBM") && !me.id().equals(p.maSv) && !me.id().equals(p.maGvhdDuKien)) {
             throw ApiException.cam("Bạn không có quyền xem đơn này.");
@@ -156,7 +156,7 @@ public class FormService {
                 .p("Giảng viên được mời hướng dẫn: " + name(p.maGvhdDuKien))
                 .p("Em xin cam đoan sẽ nỗ lực hết sức để đạt kết quả tốt nhất. Em xin chân thành cảm ơn!")
                 .right("Hà Nội, ngày ..... tháng ..... năm 20.....")
-                .signatures("Ý kiến giảng viên được mời hướng dẫn", "Sinh viên").build();
+                .signatures("Ý kiến giảng viên được mời hướng dẫn", "Sinh viên");
     }
 
     private static Docx header() {

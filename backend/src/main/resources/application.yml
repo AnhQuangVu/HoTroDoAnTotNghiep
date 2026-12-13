@@ -18,6 +18,10 @@ spring:
 app:
   jwt-secret: ${JWT_SECRET}
   upload-dir: ${UPLOAD_DIR:uploads}
+  # Phông TrueType tiếng Việt cho PDF; để trống thì tìm phông có sẵn của hệ điều hành.
+  pdf:
+    font: ${PDF_FONT:}
+    bold-font: ${PDF_FONT_BOLD:}
   # Để trống thì hệ thống chạy không dùng AI.
   ai:
     base-url: ${AI_BASE_URL:}
