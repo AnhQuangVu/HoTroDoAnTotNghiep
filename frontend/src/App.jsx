@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import BusyButton from './busy.jsx'
+import Insights from './pages/Insights.jsx'
 import { saveIcs } from './exports.js'
 import Login from './pages/Login.jsx'
 import Overview from './pages/Overview.jsx'
@@ -149,6 +150,9 @@ function Workspace({ user, onLogout }) {
       if (kind === 'council' && ['DA_CONG_BO', 'DA_NHAP_BIEN_BAN'].includes(row.trang_thai)) {
         buttons.push(<button key="ics" className="btn small" onClick={() => saveIcs(row)}>Thêm vào lịch</button>)
       }
+      if (kind === 'council' && ['ADMIN', 'BCN', 'GVU', 'TBM'].includes(role)) {
+        buttons.push(<BusyButton key="zip" run={() => download(`/api/councils/${row.ma_hd}/forms.zip`, `hoi-dong-${row.ma_hd}.zip`).catch((e) => setToast(e.message))}>Biểu mẫu (.zip)</BusyButton>)
+      }
       if (kind === 'bm01') {
         buttons.push(<BusyButton key="pdf" run={() => download(`/api/petitions/${row.ma_bm01}/form?format=pdf`, 'BM-01.pdf').catch((e) => setToast(e.message))}>Tải PDF</BusyButton>)
         buttons.push(<BusyButton key="word" run={() => download(`/api/petitions/${row.ma_bm01}/form`, 'BM-01.docx').catch((e) => setToast(e.message))}>Tải Word</BusyButton>)
@@ -156,6 +160,18 @@ function Workspace({ user, onLogout }) {
       return buttons.length ? buttons : <span className="muted">—</span>
     }
   }
+  // bảng trống: nói người dùng làm gì tiếp, kèm nút làm ngay nếu có
+  const emptyHint = (title) => {
+    if (role !== 'SV') return undefined
+    const hasGroup = !!state.nhom_sv?.length
+    const [text, name] = title === 'Nhóm sinh viên' ? ['Bạn chưa có nhóm.', 'Lập nhóm và đăng ký nguyện vọng']
+      : title === 'Đề tài' ? (hasGroup ? ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương'] : ['Bạn cần lập nhóm trước khi đăng ký đề tài.', 'Lập nhóm và đăng ký nguyện vọng'])
+        : title === 'Hồ sơ bảo vệ BM-09' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên đã cho phép bảo vệ.'] : []
+    if (!text) return undefined
+    const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === name && allowed(a))
+    return <>{text}{action && <Action key={title} action={action} state={state} reload={reload} notify={setToast} />}</>
+  }
+
   const initials = user.hoTen.split(' ').slice(-2).map((w) => w[0]).join('')
 
   // thêm tên người vào dữ liệu để bảng không hiện mã
@@ -197,12 +213,13 @@ function Workspace({ user, onLogout }) {
           {current === HOME && !state.mustChangePassword && <Overview state={state} todo={todo} open={setCurrent} editDeadlines={MODULES.flatMap((m) => m.actions)
             .filter((a) => a.title === 'Đặt mốc hạn của đợt hiện tại' && allowed(a))
             .map((a) => <Action key={role} action={a} label="Sửa mốc hạn" state={state} reload={reload} notify={setToast} />)} />}
+          {current === HOME && ['BCN', 'TBM', 'GVU'].includes(role) && !state.mustChangePassword && state.de_tai && <Insights state={state} />}
           {!state.mustChangePassword && actions.length > 0 && (
             <div className="actions">
               {actions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
             </div>
           )}
-          {!state.mustChangePassword && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} />)}
+          {!state.mustChangePassword && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
         </main>
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}

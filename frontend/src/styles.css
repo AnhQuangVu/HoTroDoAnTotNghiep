@@ -57,6 +57,16 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 .preview { width: min(900px, 96vw); }
 .preview iframe { width: 100%; height: 75vh; border: 0; }
 .count { display: inline-block; margin-left: 6px; padding: 0 8px; background: var(--soft); color: var(--primary); font-size: 12px; }
+.link { font: inherit; color: var(--primary); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.stepper { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.stepper li { counter-increment: s; padding: 4px 10px; background: #eef2f6; color: var(--muted); font-size: 12.5px; }
+.stepper li::before { content: counter(s) '. '; }
+.stepper li.done { background: #e8f7ef; color: #047857; }
+.stepper li.now { background: var(--primary); color: #fff; font-weight: 700; }
+.stepper li.failed { background: #fdecec; color: #b91c1c; font-weight: 700; }
+.assistant ul { margin: 0; padding-left: 18px; }
+.blank .btn { margin-left: 10px; }
 .blank { margin: 0; padding: 28px 16px; text-align: center; color: var(--muted); }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 13.5px; }

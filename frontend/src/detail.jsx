@@ -1,0 +1,95 @@
+// Gom mọi thứ của một đề tài vào một chỗ. Chỉ hiển thị những gì /state đã cho phép người này xem.
+import { useRef, useState } from 'react'
+import { badge, date } from './labels.js'
+import { FileLink } from './files.jsx'
+
+const STEPS = ['Lập nhóm', 'Đề cương', 'BC1', 'BC2', 'Phản biện', 'Bảo vệ', 'Lưu chiểu']
+const AT = {
+  CHO_SUA_DE_CUONG: 1, MOI_DANG_KY: 1, CHO_KHOA_DUYET: 1, DANG_THUC_HIEN: 2, DU_DK_BC1: 2, DA_CHAM_BC1: 3, DU_DK_BC2: 3,
+  DA_CHAM_BC2: 4, DU_DK_BAO_VE: 5, KHONG_DU_DK: 4, CHO_BAO_VE_LAI: 5, KHONG_DAT: 5, DA_BAO_VE_CHO_SUA: 6, HOAN_THANH_LUU_CHIEU: 7,
+}
+const MOC = { DE_CUONG: 'Đề cương', TIEN_DO_1: 'Tiến độ 1', TIEN_DO_2: 'Tiến độ 2', BAO_CAO: 'Báo cáo', TUAN_BM04: 'Tuần' }
+
+function Stepper({ status }) {
+  const at = AT[status] ?? 0
+  const failed = status === 'KHONG_DAT' || status === 'KHONG_DU_DK'
+  return (
+    <ol className="stepper">
+      {STEPS.map((s, i) => <li key={s} className={i < at ? 'done' : i === at ? (failed ? 'failed' : 'now') : ''}>{s}</li>)}
+    </ol>
+  )
+}
+
+function Block({ title, rows }) {
+  return (
+    <section>
+      <h4>{title}</h4>
+      {rows.length === 0 ? <p className="muted">Chưa có.</p> : <ul>{rows}</ul>}
+    </section>
+  )
+}
+
+const file = (key, label, url) => (url ? <li key={key}>{label}: <FileLink url={url} /></li> : null)
+
+export default function TopicDetail({ topic, state }) {
+  const dialog = useRef(null)
+  const [open, setOpen] = useState(false)
+  const id = topic.ma_de_tai
+  const of = (list) => (state[list] || []).filter((x) => x.ma_de_tai === id)
+  const person = (ma) => state.nguoi_dung?.find((u) => u.ma_nd === ma)?.ho_ten || ma || '—'
+  const group = state.nhom_sv?.find((g) => g.ma_nhom === topic.ma_nhom)
+  const council = (ma) => state.hoi_dong?.find((h) => h.ma_hd === ma)
+  const dossier = of('ho_so_bao_ve_bm09')[0]
+
+  function show() {
+    setOpen(true)
+    dialog.current.showModal()
+    dialog.current.querySelector('h3').focus()
+  }
+
+  return (
+    <>
+      <button type="button" className="link" onClick={show}>{topic.ten_de_tai}</button>
+      <dialog ref={dialog} className="wide" onClose={() => setOpen(false)}>
+        <div className="assistant">
+          <h3 tabIndex={-1}>{topic.ten_de_tai}</h3>
+          {open && (
+            <>
+              <Stepper status={topic.trang_thai_de_tai} />
+              <p><b>Trạng thái:</b> {badge(topic.trang_thai_de_tai)?.[0] || topic.trang_thai_de_tai}<br />
+                <b>Nhóm:</b> {group ? `${group.ten_nhom} (${group.thanh_vien.map((m) => person(m.ma_sv)).join(', ')})` : '—'}<br />
+                <b>Giảng viên hướng dẫn:</b> {person(group?.ma_gvhd)}<br />
+                <b>Giảng viên phản biện:</b> {person(topic.ma_gvpb)}</p>
+              {(topic.muc_tieu || topic.pham_vi || topic.cong_nghe) && (
+                <p><b>Mục tiêu:</b> {topic.muc_tieu || '—'}<br /><b>Phạm vi:</b> {topic.pham_vi || '—'}<br /><b>Công nghệ:</b> {topic.cong_nghe || '—'}</p>
+              )}
+              <Block title="Yêu cầu theo mốc" rows={of('yeu_cau_moc').map((y) => <li key={y.moc}>{MOC[y.moc] || y.moc}: {y.noi_dung}</li>)} />
+              <Block title="Tài liệu đã nộp" rows={[
+                ...of('lich_su_tai_lieu').map((x) => file('ls' + x.ma_ls, `${x.loai_tai_lieu} (bản ${x.phien_ban})`, x.tep_url)),
+                ...of('nop_san_pham_dot').flatMap((n) => [
+                  file('n' + n.ma_nop, (MOC[n.moc_tien_do] || n.moc_tien_do) + (n.tuan_thu ? ' ' + n.tuan_thu : ''), n.tep_bao_cao_url),
+                  file('s' + n.ma_nop, 'Mã nguồn', n.tep_source_url),
+                ]),
+                ...(dossier ? [['bm02', 'Phiếu BM-02', dossier.bm02_url], ['bc', 'Báo cáo', dossier.bao_cao_url], ['tt', 'Bản tóm tắt', dossier.tom_tat_url],
+                  ['sl', 'Slide', dossier.slide_url], ['mn', 'Mã nguồn', dossier.source_code_url]].map(([k, l, u]) => file(k, l + ' (BM-09)', u)) : []),
+              ].filter(Boolean)} />
+              <Block title="Nhận xét" rows={of('nhan_xet_bm07_bm08').map((n) => (
+                <li key={n.ma_nx}><b>{badge(n.loai_phieu)?.[0] || n.loai_phieu}, {person(n.ma_gv)}:</b> {n.noi_dung_nhan_xet}{n.cau_hoi_phan_bien ? ` Câu hỏi: ${n.cau_hoi_phan_bien}` : ''}</li>
+              ))} />
+              <Block title="Điểm học phần" rows={of('diem_hoc_phan_sv').map((d) => (
+                <li key={d.ma_sv}>{person(d.ma_sv)}: A11 {d.a11_5 ?? '—'}, A12 {d.a12_10 ?? '—'}, A13 {d.a13_15 ?? '—'}, A14 {d.a14_15 ?? '—'}, A22 {d.a22_55 ?? '—'}, tổng kết <b>{d.diem_tong_ket ?? '—'}</b></li>
+              ))} />
+              <Block title="Hội đồng và biên bản" rows={of('phan_bo_de_tai_hoi_dong').map((p) => {
+                const h = council(p.ma_hd)
+                const b = of('bien_ban_hoi_dong').find((x) => x.ma_hd === p.ma_hd)
+                return <li key={p.ma_hd}>{h?.ten_hd || p.ma_hd}{h?.ca_hop ? `, ${date(h.ca_hop)}` : ''}{h?.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}
+                  {b ? <><br />Hỏi đáp: {b.noi_dung_hoi_dap || '—'}<br />Yêu cầu chỉnh sửa: {b.yeu_cau_chinh_sua || '—'}</> : null}</li>
+              })} />
+            </>
+          )}
+          <div className="dialog-foot"><button type="button" className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>
+        </div>
+      </dialog>
+    </>
+  )
+}

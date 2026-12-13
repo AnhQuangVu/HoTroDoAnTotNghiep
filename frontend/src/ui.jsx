@@ -2,6 +2,7 @@ import { Fragment, useRef, useState, useEffect } from 'react'
 import { api } from './api.js'
 import Due, { nextDays } from './due.jsx'
 import { saveCsv } from './exports.js'
+import TopicDetail from './detail.jsx'
 import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
@@ -28,7 +29,7 @@ function named(state, header, field, v) {
 // chữ ngắn giữ một dòng (phòng, mã, ngày); chữ dài có bề rộng tối thiểu để không bị bẻ từng từ
 const size = (v) => (typeof v !== 'string' ? undefined : v.length > 24 ? 'long' : 'short')
 
-export function Table({ title, rows, cols, state, rowActions, search }) {
+export function Table({ title, rows, cols, state, rowActions, search, empty }) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
   const all = rows || []
@@ -54,7 +55,7 @@ export function Table({ title, rows, cols, state, rowActions, search }) {
         </span>
       </div>
       {shown.length === 0 ? (
-        <p className="blank">{all.length ? 'Không có dòng nào khớp.' : 'Chưa có dữ liệu.'}</p>
+        <div className="blank">{all.length ? 'Không có dòng nào khớp.' : empty || 'Chưa có dữ liệu.'}</div>
       ) : (
         <div className="scroll">
           <table className={'data' + (cols.length + (rowActions ? 1 : 0) >= 6 ? ' wide' : '')}>
@@ -64,7 +65,8 @@ export function Table({ title, rows, cols, state, rowActions, search }) {
                 <tr key={JSON.stringify(r) + i}>
                   {cols.map(([h, f]) => {
                     const v = value(r, f, h)
-                    return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} /> : cell(v)}
+                    return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} />
+                        : f === 'ten_de_tai' && r.ma_de_tai && r.trang_thai_de_tai ? <TopicDetail topic={r} state={state} /> : cell(v)}
                       {f === 'trang_thai_de_tai' && ['SV', 'GV'].includes(state.activeRole) && <> <Due days={nextDays(state, v)} /></>}</td>
                   })}
                   {rowActions && <td data-label="Thao tác" className="row-actions">{rowActions(r)}</td>}
