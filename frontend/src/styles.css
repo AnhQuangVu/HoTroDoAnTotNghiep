@@ -66,6 +66,9 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 .stepper li.now { background: var(--primary); color: #fff; font-weight: 700; }
 .stepper li.failed { background: #fdecec; color: #b91c1c; font-weight: 700; }
 .assistant ul { margin: 0; padding-left: 18px; }
+.assistant ul.files { list-style: none; padding: 0; }
+.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.files .buttons { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .blank .btn { margin-left: 10px; }
 .blank { margin: 0; padding: 28px 16px; text-align: center; color: var(--muted); }
 .scroll { overflow-x: auto; }

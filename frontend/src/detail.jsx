@@ -1,5 +1,5 @@
 // Gom mọi thứ của một đề tài vào một chỗ. Chỉ hiển thị những gì /state đã cho phép người này xem.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { badge, date } from './labels.js'
 import { FileLink } from './files.jsx'
 
@@ -9,6 +9,9 @@ const AT = {
   DA_CHAM_BC2: 4, DU_DK_BAO_VE: 5, KHONG_DU_DK: 4, CHO_BAO_VE_LAI: 5, KHONG_DAT: 5, DA_BAO_VE_CHO_SUA: 6, HOAN_THANH_LUU_CHIEU: 7,
 }
 const MOC = { DE_CUONG: 'Đề cương', TIEN_DO_1: 'Tiến độ 1', TIEN_DO_2: 'Tiến độ 2', BAO_CAO: 'Báo cáo', TUAN_BM04: 'Tuần' }
+
+const weekly = (n) => (n.moc_tien_do === 'TUAN_BM04' ? `Tuần ${n.tuan_thu ?? ''}`.trim()
+  : (MOC[n.moc_tien_do] || n.moc_tien_do) + (n.tuan_thu ? ` (tuần ${n.tuan_thu})` : ''))
 
 function Stepper({ status }) {
   const at = AT[status] ?? 0
@@ -20,16 +23,16 @@ function Stepper({ status }) {
   )
 }
 
-function Block({ title, rows }) {
+function Block({ title, rows, list }) {
   return (
     <section>
       <h4>{title}</h4>
-      {rows.length === 0 ? <p className="muted">Chưa có.</p> : <ul>{rows}</ul>}
+      {rows.length === 0 ? <p className="muted">Chưa có.</p> : <ul className={list}>{rows}</ul>}
     </section>
   )
 }
 
-const file = (key, label, url) => (url ? <li key={key}>{label}: <FileLink url={url} /></li> : null)
+const file = (key, label, url) => (url ? <li key={key}><span>{label}</span><span className="buttons"><FileLink url={url} /></span></li> : null)
 
 export default function TopicDetail({ topic, state }) {
   const dialog = useRef(null)
@@ -41,7 +44,26 @@ export default function TopicDetail({ topic, state }) {
   const council = (ma) => state.hoi_dong?.find((h) => h.ma_hd === ma)
   const dossier = of('ho_so_bao_ve_bm09')[0]
 
+  // Mở thì thêm một mục vào lịch sử, để Back chỉ đóng hộp thoại.
+  useEffect(() => {
+    if (!open) return
+    // đóng cả khung xem PDF đang mở bên trong, nếu không nó vẫn chặn trang dù không còn nhìn thấy
+    const back = () => {
+      dialog.current?.querySelectorAll('dialog[open]').forEach((d) => d.close())
+      dialog.current?.close()
+    }
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [open])
+
+  function closed(e) {
+    if (e.target !== dialog.current) return // khung xem PDF bên trong đóng thì giữ nguyên trang chi tiết
+    setOpen(false)
+    if (history.state?.detail === id) history.back() // đóng bằng nút hoặc Esc: bỏ mục đã thêm
+  }
+
   function show() {
+    history.pushState({ detail: id }, '')
     setOpen(true)
     dialog.current.showModal()
     dialog.current.querySelector('h3').focus()
@@ -50,7 +72,7 @@ export default function TopicDetail({ topic, state }) {
   return (
     <>
       <button type="button" className="link" onClick={show}>{topic.ten_de_tai}</button>
-      <dialog ref={dialog} className="wide" onClose={() => setOpen(false)}>
+      <dialog ref={dialog} className="wide" onClose={closed}>
         <div className="assistant">
           <h3 tabIndex={-1}>{topic.ten_de_tai}</h3>
           {open && (
@@ -64,17 +86,19 @@ export default function TopicDetail({ topic, state }) {
                 <p><b>Mục tiêu:</b> {topic.muc_tieu || '—'}<br /><b>Phạm vi:</b> {topic.pham_vi || '—'}<br /><b>Công nghệ:</b> {topic.cong_nghe || '—'}</p>
               )}
               <Block title="Yêu cầu theo mốc" rows={of('yeu_cau_moc').map((y) => <li key={y.moc}>{MOC[y.moc] || y.moc}: {y.noi_dung}</li>)} />
-              <Block title="Tài liệu đã nộp" rows={[
+              <Block title="Tài liệu đã nộp" list="files" rows={[
                 ...of('lich_su_tai_lieu').map((x) => file('ls' + x.ma_ls, `${x.loai_tai_lieu} (bản ${x.phien_ban})`, x.tep_url)),
                 ...of('nop_san_pham_dot').flatMap((n) => [
-                  file('n' + n.ma_nop, (MOC[n.moc_tien_do] || n.moc_tien_do) + (n.tuan_thu ? ' ' + n.tuan_thu : ''), n.tep_bao_cao_url),
-                  file('s' + n.ma_nop, 'Mã nguồn', n.tep_source_url),
+                  file('n' + n.ma_nop, weekly(n), n.tep_bao_cao_url),
+                  file('s' + n.ma_nop, 'Mã nguồn, ' + weekly(n), n.tep_source_url),
                 ]),
                 ...(dossier ? [['bm02', 'Phiếu BM-02', dossier.bm02_url], ['bc', 'Báo cáo', dossier.bao_cao_url], ['tt', 'Bản tóm tắt', dossier.tom_tat_url],
                   ['sl', 'Slide', dossier.slide_url], ['mn', 'Mã nguồn', dossier.source_code_url]].map(([k, l, u]) => file(k, l + ' (BM-09)', u)) : []),
               ].filter(Boolean)} />
               <Block title="Nhận xét" rows={of('nhan_xet_bm07_bm08').map((n) => (
-                <li key={n.ma_nx}><b>{badge(n.loai_phieu)?.[0] || n.loai_phieu}, {person(n.ma_gv)}:</b> {n.noi_dung_nhan_xet}{n.cau_hoi_phan_bien ? ` Câu hỏi: ${n.cau_hoi_phan_bien}` : ''}</li>
+                <li key={n.ma_nx}><b>{badge(n.loai_phieu)?.[0] || n.loai_phieu}, {person(n.ma_gv)}:</b> {n.noi_dung_nhan_xet}
+                  {n.cau_hoi_phan_bien?.length > 0 && <><br />Câu hỏi phản biện:<ol>{n.cau_hoi_phan_bien.map((q, i) => <li key={i}>{q}</li>)}</ol></>}
+                </li>
               ))} />
               <Block title="Điểm học phần" rows={of('diem_hoc_phan_sv').map((d) => (
                 <li key={d.ma_sv}>{person(d.ma_sv)}: A11 {d.a11_5 ?? '—'}, A12 {d.a12_10 ?? '—'}, A13 {d.a13_15 ?? '—'}, A14 {d.a14_15 ?? '—'}, A22 {d.a22_55 ?? '—'}, tổng kết <b>{d.diem_tong_ket ?? '—'}</b></li>
