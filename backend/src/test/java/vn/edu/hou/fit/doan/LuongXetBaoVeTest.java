@@ -76,6 +76,22 @@ class LuongXetBaoVeTest {
     }
 
     @Test
+    void danhGiaBaiTienDoBaMuc() throws Exception {
+        db.update("UPDATE de_tai SET trang_thai_de_tai = 'DANG_THUC_HIEN' WHERE ma_de_tai = 900");
+        try {
+            String redo = "{\"danh_gia\":\"SUA_LAI\"}";
+            db.update("DELETE FROM nop_san_pham_dot WHERE ma_de_tai = 900");
+            assertEquals(409, send(gv, "/gate", redo), "chưa nộp bài");
+            db.update("INSERT INTO nop_san_pham_dot (ma_de_tai, moc_tien_do, tuan_thu, tep_bao_cao_url) VALUES (900,'TUAN_BM04',1,'/api/files/x.pdf')");
+            assertEquals(422, send(gv, "/gate", "{\"danh_gia\":\"TOT\"}"));
+            assertEquals(200, send(gv, "/gate", redo));
+            assertEquals("SUA_LAI", db.queryForObject("SELECT danh_gia FROM nop_san_pham_dot WHERE ma_de_tai = 900", String.class));
+        } finally {
+            db.update("UPDATE de_tai SET trang_thai_de_tai = 'DA_CHAM_BC2' WHERE ma_de_tai = 900");
+        }
+    }
+
+    @Test
     void xinPhepLaiVaPhanCongPhanBien() throws Exception {
         assertEquals(200, send(sv, "/register-defense", "{}"));
         assertEquals(409, send(sv, "/register-defense", "{}"), "không gửi đè");

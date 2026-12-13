@@ -27,6 +27,8 @@ public class NopSanPhamDot {
     public String tepSourceUrl;
     @Column(name = "nhan_xet_gvhd") @JsonProperty("nhan_xet_gvhd")
     public String nhanXetGvhd;
+    @Column(name = "danh_gia") @JsonProperty("danh_gia")
+    public String danhGia;
     @Column(name = "gvhd_xac_nhan_gate") @JsonProperty("gvhd_xac_nhan_gate")
     public Boolean gvhdXacNhanGate = false;
     @Column(name = "ngay_nop") @JsonProperty("ngay_nop")

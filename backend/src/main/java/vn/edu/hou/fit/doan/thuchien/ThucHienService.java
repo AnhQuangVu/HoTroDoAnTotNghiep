@@ -63,13 +63,18 @@ public class ThucHienService {
         var t = rules.topic(id);
         if (!me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ GVHD mới được xác nhận tiến độ của đề tài.");
         if (!List.of("TUAN_BM04", "BC1", "BC2").contains(moc)) throw ApiException.sai("Mốc đánh giá không hợp lệ.");
-        boolean ok = in.requireBool("approve", "Vui lòng chọn đồng ý hoặc không đồng ý.");
+        // Đánh giá bài nộp theo ba mức; "Đạt" được tính là đúng tiến độ.
+        String grade = moc.equals("TUAN_BM04") ? in.str("danh_gia") : "";
+        if (!grade.isEmpty() && !List.of("DAT", "SUA_LAI", "KHONG_DAT").contains(grade)) throw ApiException.sai("Mức đánh giá không hợp lệ.");
+        boolean ok = grade.isEmpty() ? in.requireBool("approve", "Vui lòng chọn đồng ý hoặc không đồng ý.") : grade.equals("DAT");
+        if (!grade.isEmpty() && !submissions.existsByMaDeTaiAndMocTienDo(id, "TUAN_BM04")) throw ApiException.xungDot("Nhóm chưa nộp bài tiến độ nào.");
         int rank = TopicRules.rank(t.dt());
         if (rank < 2 || rank > 3) throw ApiException.xungDot("Đề tài không ở giai đoạn xét tiến độ.");
         if (moc.equals("TUAN_BM04")) {
             submissions.findFirstByMaDeTaiOrderByMaNopDesc(id).ifPresent(n -> {
                 n.nhanXetGvhd = in.str("nhan_xet");
                 n.gvhdXacNhanGate = ok;
+                if (!grade.isEmpty()) n.danhGia = grade;
             });
             audit.log("XAC_NHAN_TIEN_DO_TUAN", "de_tai", id, null, Map.of("dung_tien_do", ok));
             return Res.ok("Đã ghi sổ tiến độ.");
