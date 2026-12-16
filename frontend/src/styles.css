@@ -28,7 +28,7 @@ label em { color: #b91c1c; font-style: normal; }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 6px; margin-bottom: 26px; text-decoration: none; }
 .brand b { display: block; font-size: 18px; color: #fff; letter-spacing: .06em; }
 .brand small, .sidebar-note small { display: block; color: #b7c8e8; font-size: 12px; }
-.brand-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: #c5d5ff; color: var(--navy); font-weight: 800; }
+.brand-logo { display: block; flex: none; object-fit: contain; }
 .workspace-sidebar nav { display: grid; gap: 5px; margin-bottom: 24px; }
 .workspace-sidebar nav a { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 9px; color: inherit; text-decoration: none; font-weight: 600; }
 .workspace-sidebar nav a:hover { background: #24385e; }
@@ -230,6 +230,7 @@ dialog.wide { width: min(920px, 94vw); }
 .login-info ol { margin: 0; padding-left: 20px; display: grid; gap: 14px; }
 .login-info li b { display: block; color: #fff; }
 .login { display: grid; align-content: center; gap: 14px; padding: 36px 34px; }
+.login-heading { display: flex; align-items: center; gap: 12px; }
 .login h2 { font-size: 20px; }
 
 @media (max-width: 960px) {

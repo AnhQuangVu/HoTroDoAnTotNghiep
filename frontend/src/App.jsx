@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import fithouLogo from './assets/fithou-logo.png'
 import BusyButton from './busy.jsx'
 import Notices from './notices.jsx'
 import Reminders from './reminders.jsx'
@@ -216,7 +217,7 @@ function Workspace({ user, onLogout }) {
     <div className="layout">
       <aside className="workspace-sidebar">
         <a className="brand" href={'#' + slug(HOME)}>
-          <span className="brand-mark" aria-hidden="true">FI</span>
+          <img className="brand-logo" src={fithouLogo} alt="" width="54" height="44" />
           <span><b>FITHOU</b><small>Đồ án và khóa luận</small></span>
         </a>
         <nav aria-label="Các phân hệ">

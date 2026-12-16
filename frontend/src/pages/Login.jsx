@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import fithouLogo from '../assets/fithou-logo.png'
 import { api } from '../api.js'
 
 const STEPS = [
@@ -38,7 +39,10 @@ export default function Login({ onLogin, notice }) {
           </ol>
         </div>
         <form className="login" onSubmit={submit}>
-          <h2>Đăng nhập</h2>
+          <div className="login-heading">
+            <img className="brand-logo" src={fithouLogo} alt="FITHOU" width="54" height="44" />
+            <h2>Đăng nhập</h2>
+          </div>
           {notice && !error && <p role="status" className="warning">{notice}</p>}
           <label>Mã người dùng hoặc email<input name="identity" autoComplete="username" required autoFocus /></label>
           <label>Mật khẩu<input name="password" type="password" autoComplete="current-password" required /></label>
