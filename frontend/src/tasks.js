@@ -1,6 +1,7 @@
 // Việc đang chờ chính người đăng nhập, kèm hạn của đợt (FR-09.4: nhắc hạn trên màn hình).
 // Dùng lại điều kiện của nút trên từng dòng (rows.js), thêm điều kiện "chưa làm".
-import { rank, ROW_ACTIONS } from './rows.js'
+import { daysUntil } from './due.jsx'
+import { ROW_ACTIONS } from './rows.js'
 
 const groupOf = (s, t) => s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)
 const topicName = (s, id) => s.de_tai?.find((t) => t.ma_de_tai === id)?.ten_de_tai || ''
@@ -39,12 +40,9 @@ const RULES = [
   ['Điểm', 'Khóa sổ học phần', 'Khóa sổ học phần', 'de_tai', null, null],
 ]
 
-const DAY = 86400000
-
 // allowed(thao tác): vai trò hiện tại có quyền làm thao tác đó không.
 export function tasks(state, allowed) {
   if (!state.de_tai) return []
-  const today = Date.parse(new Date().toLocaleDateString('sv-SE'))
   const out = []
   for (const [module, action, title, key, pending, deadline] of RULES) {
     if (!allowed(action)) continue
@@ -53,16 +51,23 @@ export function tasks(state, allowed) {
       const t = key === 'de_tai' ? row : null
       const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
       const due = deadline && state.dot_do_an?.[deadline]
-      out.push({ module, title, about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
+      const preset = ROW_ACTIONS[action].preset(row)
+      if (action === 'Nộp tiến độ, BC1, BC2') preset.moc_tien_do = deadline === 'han_nop_bc1' ? 'BC1' : 'BC2'
+      out.push({ key: JSON.stringify([title, preset]), module, action, title, about, due, days: daysUntil(due), preset })
     }
   }
   // sinh viên chưa có nhóm hoặc chưa đăng ký đề tài: chưa có dòng nào để gắn việc
-  if (state.activeRole === 'SV') {
-    const mine = !state.nhom_sv?.length ? ['Lập nhóm và đăng ký nguyện vọng', 'han_dang_ky_nhom']
-      : !state.de_tai.length ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong'] : null
-    if (mine) {
-      const due = state.dot_do_an?.[mine[1]]
-      out.push({ module: 'Đăng ký đề tài', title: mine[0], about: '', due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
+  if (state.activeRole === 'SV' && state.dot_do_an && !state.de_tai.length) {
+    const me = state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)
+    const registration = me?.dk_ma_dot === state.dot_do_an.ma_dot ? me.dk_trang_thai : null
+    const group = state.nhom_sv?.[0]
+    const next = group?.ma_gvhd ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong']
+      : !group && registration === 'DA_DUYET' ? ['Lập nhóm và đăng ký nguyện vọng', 'han_dang_ky_nhom']
+      : !group && !['CHO_RA_SOAT', 'DU_DK'].includes(registration) ? ['Đăng ký làm đồ án, khóa luận', null] : null
+    if (next && allowed(next[0])) {
+      const [title, deadline] = next
+      const due = deadline ? state.dot_do_an[deadline] : null
+      out.push({ key: title, module: 'Đăng ký đề tài', action: title, title, due, days: daysUntil(due) })
     }
   }
   return out.sort((a, b) => (a.days ?? 1e9) - (b.days ?? 1e9))

@@ -16,6 +16,15 @@ import { tasks } from './tasks.js'
 import { api, download } from './api.js'
 
 const HOME = 'Tổng quan'
+const NAV_ICONS = {
+  [HOME]: '⌂', 'Đăng ký đề tài': '▤', 'Thực hiện đề tài': '✓', 'Xét bảo vệ': '◇',
+  'Hội đồng': '▦', 'Điểm': '≡', 'Hỗ trợ tra cứu': '⌕', 'Quản trị hệ thống': '⚙',
+}
+const TASK_LABELS = {
+  'Đăng ký làm đồ án, khóa luận': 'Đăng ký',
+  'Lập nhóm và đăng ký nguyện vọng': 'Lập nhóm',
+  'Đăng ký đề tài và nộp đề cương': 'Nộp đề cương',
+}
 
 const PASSWORD = {
   title: 'Đổi mật khẩu',
@@ -127,6 +136,7 @@ function Workspace({ user, onLogout }) {
   }
 
   const allowed = (x) => !x.roles || x.roles.includes(role)
+  const availableActions = MODULES.flatMap((m) => m.actions).filter(allowed)
   // ẩn phân hệ mà vai trò này không có bảng hay thao tác nào
   const menu = [HOME, ...MODULES.filter((m) => m.tables.some(allowed) || m.actions.some(allowed)).map((m) => m.name)]
   const current = menu.find((m) => slug(m) === hash) || HOME
@@ -135,7 +145,20 @@ function Workspace({ user, onLogout }) {
   const actions = mine.filter((a) => !ROW_ACTIONS[a.title] && (!a.when || a.when(state))) // thao tác khả dụng ở giai đoạn hiện tại
   const titled = (a) => ({ ...a, title: TITLES[role]?.[a.title] || a.title })
 
-  const todo = tasks(state.mustChangePassword ? {} : state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
+  const todo = state.activeRole === role && !state.mustChangePassword
+    ? tasks(state, (title) => availableActions.some((a) => a.title === title)) : []
+
+  const taskAction = (task, primary) => {
+    const action = availableActions.find((a) => a.title === task.action)
+    if (!action || (action.when && !action.when(state))) {
+      return <button type="button" className="btn small" onClick={() => setCurrent(task.module)}>Xem {task.module.toLowerCase()}</button>
+    }
+    const roleTitle = TITLES[role]?.[task.action]
+    const title = roleTitle || task.title
+    const label = primary ? title : roleTitle || TASK_LABELS[task.action] || ROW_ACTIONS[task.action]?.label || title
+    return <Action key={task.key} action={{ ...action, title }} state={state} reload={reload} notify={setToast}
+      preset={task.preset} label={label} />
+  }
 
   // Nút của từng dòng: chỉ gồm việc làm được ngay với dòng đó.
   const rowActions = (kind) => {
@@ -175,8 +198,6 @@ function Workspace({ user, onLogout }) {
     return <>{text}{action && <Action key={title} action={action} state={state} reload={reload} notify={setToast} />}</>
   }
 
-  const initials = user.hoTen.split(' ').slice(-2).map((w) => w[0]).join('')
-
   // thêm tên người vào dữ liệu để bảng không hiện mã
   const name = (id) => state.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id
   const seat = { CHU_TICH: 'Chủ tịch', THU_KY: 'Thư ký', UY_VIEN: 'Ủy viên' }
@@ -193,17 +214,23 @@ function Workspace({ user, onLogout }) {
 
   return (
     <div className="layout">
-      <aside>
-        <div className="brand"><b>FITHOU</b><span>Đồ án và Khóa luận tốt nghiệp</span></div>
-        <nav>
-          {menu.map((name, i) => (
-            <button key={name} aria-current={name === current} onClick={() => setCurrent(name)}><i>{i}</i>{name}</button>
+      <aside className="workspace-sidebar">
+        <a className="brand" href={'#' + slug(HOME)}>
+          <span className="brand-mark" aria-hidden="true">FI</span>
+          <span><b>FITHOU</b><small>Đồ án và khóa luận</small></span>
+        </a>
+        <nav aria-label="Các phân hệ">
+          {menu.map((name) => (
+            <a key={name} aria-current={name === current ? 'page' : undefined} href={'#' + slug(name)}>
+              <span className="nav-icon" aria-hidden="true">{NAV_ICONS[name]}</span>{name}
+            </a>
           ))}
         </nav>
+        <div className="sidebar-note"><b>Khoa Công nghệ thông tin</b><small>Trường Đại học Mở Hà Nội</small></div>
       </aside>
       <div className="content">
-        <header>
-          <span className="avatar">{initials}</span>
+        <header className="workspace-header">
+          <span className="workspace-location">{current}</span>
           <span className="who"><b>{user.hoTen}</b><small>{ROLE_NAMES[role]}</small></span>
           {user.roles.length > 1 && (
             <select aria-label="Vai trò" value={role} onChange={(e) => switchRole(e.target.value)}>
@@ -216,11 +243,12 @@ function Workspace({ user, onLogout }) {
           <button className="btn" onClick={logout}>Đăng xuất</button>
         </header>
         <main>
-          <h1>{current}</h1>
+          <h1>{current === HOME ? 'Tổng quan đồ án' : current}</h1>
           {error && <p role="alert" className="alert">{error}</p>}
           {state.mustChangePassword && <p className="warning">Bạn đang dùng mật khẩu được cấp. Hãy bấm “Đổi mật khẩu” ở góc trên.</p>}
-          {current === HOME && !state.mustChangePassword && <Overview state={state} todo={todo} open={setCurrent} editDeadlines={MODULES.flatMap((m) => m.actions)
-            .filter((a) => a.title === 'Đặt mốc hạn của đợt hiện tại' && allowed(a))
+          {current === HOME && state.activeRole === role && !state.mustChangePassword && <Overview state={view} todo={todo}
+            taskAction={taskAction} destinations={menu} open={setCurrent} editDeadlines={availableActions
+            .filter((a) => a.title === 'Đặt mốc hạn của đợt hiện tại')
             .map((a) => <Action key={role} action={a} label="Sửa mốc hạn" state={state} reload={reload} notify={setToast} />)} />}
           {current === HOME && ['BCN', 'TBM', 'GVU'].includes(role) && !state.mustChangePassword && state.de_tai && <Insights state={state} />}
           {!state.mustChangePassword && current === 'Quản trị hệ thống' && (() => {
