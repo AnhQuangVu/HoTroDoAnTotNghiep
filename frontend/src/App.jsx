@@ -89,6 +89,7 @@ function useHash() {
 
 function Workspace({ user, onLogout }) {
   const [role, setRole] = useState(user.activeRole)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   const hash = useHash()
   const setCurrent = (name) => { location.hash = slug(name) }
   const [state, setState] = useState({})
@@ -214,8 +215,8 @@ function Workspace({ user, onLogout }) {
   }
 
   return (
-    <div className="layout">
-      <aside className="workspace-sidebar">
+    <div className={sidebarOpen ? 'layout' : 'layout sidebar-closed'}>
+      <aside id="workspace-sidebar" className="workspace-sidebar" hidden={!sidebarOpen}>
         <a className="brand" href={'#' + slug(HOME)}>
           <img className="brand-logo" src={fithouLogo} alt="" width="54" height="44" />
           <span><b>FITHOU</b><small>Đồ án và khóa luận</small></span>
@@ -231,17 +232,25 @@ function Workspace({ user, onLogout }) {
       </aside>
       <div className="content">
         <header className="workspace-header">
-          <span className="workspace-location">{current}</span>
+          <div className="workspace-heading">
+            <button type="button" className="btn sidebar-toggle" aria-expanded={sidebarOpen} aria-controls="workspace-sidebar"
+              onClick={() => setSidebarOpen((open) => !open)}>
+              <span aria-hidden="true">☰</span> {sidebarOpen ? 'Ẩn menu' : 'Mở menu'}
+            </button>
+            <span className="workspace-location">{current}</span>
+          </div>
           <span className="who"><b>{user.hoTen}</b><small>{ROLE_NAMES[role]}</small></span>
-          {user.roles.length > 1 && (
-            <select aria-label="Vai trò" value={role} onChange={(e) => switchRole(e.target.value)}>
-              {user.roles.map((r) => <option key={r} value={r}>{ROLE_NAMES[r]}</option>)}
-            </select>
-          )}
-          {state.currentUserId && !state.mustChangePassword && <Notices state={state} />}
-          <button className="btn ghost" onClick={reload}>Tải lại</button>
-          <Action action={PASSWORD} state={state} reload={reload} notify={setToast} autoOpen={state.mustChangePassword} />
-          <button className="btn" onClick={logout}>Đăng xuất</button>
+          <div className="workspace-account-actions">
+            {user.roles.length > 1 && (
+              <select aria-label="Vai trò" value={role} onChange={(e) => switchRole(e.target.value)}>
+                {user.roles.map((r) => <option key={r} value={r}>{ROLE_NAMES[r]}</option>)}
+              </select>
+            )}
+            {state.currentUserId && !state.mustChangePassword && <Notices state={state} />}
+            <button className="btn ghost" onClick={reload}>Tải lại</button>
+            <Action action={PASSWORD} state={state} reload={reload} notify={setToast} autoOpen={state.mustChangePassword} />
+            <button className="btn" onClick={logout}>Đăng xuất</button>
+          </div>
         </header>
         <main>
           <h1>{current === HOME ? 'Tổng quan đồ án' : current}</h1>

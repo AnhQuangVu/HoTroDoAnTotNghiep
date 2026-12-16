@@ -24,7 +24,9 @@ label em { color: #b91c1c; font-style: normal; }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
 
 .layout { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; }
+.layout.sidebar-closed { grid-template-columns: minmax(0, 1fr); }
 .workspace-sidebar { position: sticky; top: 0; height: 100dvh; overflow-y: auto; display: flex; flex-direction: column; background: var(--navy); color: #dbe5f7; padding: 26px 18px; }
+.workspace-sidebar[hidden] { display: none; }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 6px; margin-bottom: 26px; text-decoration: none; }
 .brand b { display: block; font-size: 18px; color: #fff; letter-spacing: .06em; }
 .brand small, .sidebar-note small { display: block; color: #b7c8e8; font-size: 12px; }
@@ -38,7 +40,11 @@ label em { color: #b91c1c; font-style: normal; }
 .sidebar-note { margin-top: auto; padding: 15px 6px 0; border-top: 1px solid #344564; font-size: 12px; }
 .workspace-header { min-height: 70px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px clamp(18px, 3vw, 38px); background: #fff; border-bottom: 1px solid var(--line); }
 .workspace-header select { width: auto; max-width: 100%; }
-.workspace-location { color: var(--muted); margin-right: auto; }
+.workspace-heading, .workspace-account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: inherit; }
+.workspace-heading { margin-right: auto; }
+.workspace-location { color: var(--muted); }
+.sidebar-toggle { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.sidebar-toggle span { font-size: 16px; }
 .who { display: grid; line-height: 1.4; padding-right: 10px; overflow-wrap: anywhere; }
 .who small { color: var(--muted); }
 .layout main { padding: 26px clamp(18px, 3vw, 38px) 48px; max-width: 1440px; margin-inline: auto; }
@@ -251,7 +257,7 @@ dialog.wide { width: min(920px, 94vw); }
   .workspace-header { gap: 6px; }
   .workspace-header .btn { padding-inline: 8px; }
   .workspace-location { display: none; }
-  .who { flex-basis: 100%; }
+  .workspace-account-actions { flex-basis: 100%; }
   .dashboard .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   th, td { padding: 8px 10px; }
   .row-actions { white-space: normal; }
