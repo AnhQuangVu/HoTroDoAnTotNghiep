@@ -52,6 +52,7 @@ export const ROW_ACTIONS = {
     : ['CHO_GV', 'CHO_DUYET'].includes(d.trang_thai))),
   'Rời nhóm hoặc gỡ thành viên': byId('group', 'ma_nhom', 'Gỡ thành viên', (g, s) => rank(s.de_tai?.find((t) => t.ma_nhom === g.ma_nhom)) <= 1),
   'Thêm thành viên vào nhóm': byId('group', 'ma_nhom', 'Thêm SV', (g, s) => rank(s.de_tai?.find((t) => t.ma_nhom === g.ma_nhom)) <= 1),
+  'Đổi nhóm trưởng': byId('group', 'ma_nhom', 'Đổi nhóm trưởng', () => true),
   'Phân công giảng viên hướng dẫn': byId('group', 'ma_nhom', 'Phân công GVHD', () => true),
   'Duyệt phân công GVHD': byId('group', 'ma_nhom', 'Duyệt GVHD', (g) => !!g.ma_gvhd_de_xuat),
   'Duyệt đề cương': topic('Duyệt đề cương', (t, s) => t.trang_thai_de_tai === 'MOI_DANG_KY' && supervises(s, t)),
@@ -60,6 +61,7 @@ export const ROW_ACTIONS = {
   'Duyệt đổi tên đề tài': byId('rename', 'ma_yc', 'Duyệt', (y, s) => y.trang_thai === (s.activeRole === 'GV' ? 'CHO_GVHD' : 'CHO_KHOA')),
 
   'Nộp tiến độ, BC1, BC2': topic('Nộp bài', (t) => rank(t) >= 2 && rank(t) <= 3),
+  'Đánh giá bài tiến độ mới nộp': { on: 'progress', label: 'Đánh giá', preset: (r) => ({ id: String(r.ma_de_tai) }), when: (r, s) => s.activeRole === 'GV' && supervises(s, s.de_tai?.find((t) => t.ma_de_tai === r.ma_de_tai)) },
   'Xác nhận tiến độ, xét dự BC1 và BC2': topic('Xác nhận / xét', (t, s) => supervises(s, t) && rank(t) >= 2 && rank(t) <= 3),
   'Ghi sổ theo dõi đề tài': topic('Ghi sổ', (t) => rank(t) >= 2 && rank(t) <= 5),
   'Giáo vụ ký nhận hồ sơ báo cáo': topic('Ký nhận', (t, s) => s.nop_san_pham_dot?.some((n) => n.ma_de_tai === t.ma_de_tai
@@ -77,13 +79,14 @@ export const ROW_ACTIONS = {
   'Lập phiếu nhận xét và chấm điểm': topic('Nhận xét', (t, s) => !!dossier(s, t)?.du_dieu_kien_ho_so && rank(t) >= 4 && rank(t) <= 5
     && (supervises(s, t) || t.ma_gvpb === s.currentUserId)),
 
+  'Thay đổi thành viên hội đồng': byId('council', 'ma_hd', 'Đổi thành viên', () => true),
   'Phê duyệt hội đồng': byId('council', 'ma_hd', 'Phê duyệt', (h) => h.trang_thai === 'CHO_PHE_DUYET'),
   'Xếp phòng': byId('council', 'ma_hd', 'Xếp phòng', (h) => ['CHO_XEP_PHONG', 'CHO_PHE_DUYET', 'DA_DUYET_CHO_CONG_BO', 'DA_CONG_BO'].includes(h.trang_thai)),
   'Công bố lịch hội đồng': byId('council', 'ma_hd', 'Công bố', (h) => h.trang_thai === 'DA_DUYET_CHO_CONG_BO'),
   'Phiếu chấm của tôi': slot('Chấm điểm', (p, s) => ['CHU_TICH', 'UY_VIEN'].includes(seatOf(s, p)) && openSlot(s, p)
     && !supervises(s, s.de_tai.find((t) => t.ma_de_tai === p.ma_de_tai))),
   'Thư ký nhập điểm và biên bản': slot('Nhập điểm', (p, s) => seatOf(s, p) === 'THU_KY' && openSlot(s, p)),
-  'Chủ tịch ký chốt biên bản': slot('Ký chốt', (p, s) => seatOf(s, p) === 'CHU_TICH' && !!minutes(s, p) && !minutes(s, p).ky_chu_tich),
+  'Ký xác nhận biên bản hội đồng': slot('Ký xác nhận', (p, s) => seatOf(s, p) === 'CHU_TICH' && !!minutes(s, p) && !minutes(s, p).ky_chu_tich),
   'Giáo vụ đối chiếu biên bản': slot('Đối chiếu', (p, s) => !!minutes(s, p)?.ky_chu_tich && !minutes(s, p).giao_vu_doi_chieu_ban_cung),
   'Hoãn bảo vệ': slot('Hoãn', (p, s) => council(s, p.ma_hd)?.loai_hd === 'BAO_VE' && !minutes(s, p)),
 

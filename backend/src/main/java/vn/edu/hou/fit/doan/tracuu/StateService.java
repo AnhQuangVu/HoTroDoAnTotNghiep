@@ -182,7 +182,9 @@ public class StateService {
             // Tối thiểu hóa dữ liệu: chỉ cán bộ quản lý hoặc chính chủ thấy hồ sơ điều kiện, thông tin riêng.
             if (!manager && !u.maNd.equals(uid)) {
                 List.of("hoc_phi_ok", "ky_luat_ok", "suc_khoe_ok", "consent_nd13", "trang_thai_khoa", "so_tc_tich_luy", "mon_bat_buoc_ok", "email",
-                        "dk_ma_dot", "dk_loai_hoc_phan", "dk_trang_thai", "dk_ghi_chu")
+                        "dk_ma_dot", "dk_loai_hoc_phan", "dk_trang_thai", "dk_ghi_chu",
+                        "ngay_sinh", "so_dien_thoai", "chuyen_nganh",
+                        "dk_mon_chua_hoc", "dk_mon_dang_ky", "dk_so_truong", "dk_ma_nhom", "dk_gvhd_nguyen_vong", "dk_ten_de_tai")
                         .forEach(m::remove);
             }
             people.add(m);
@@ -250,22 +252,6 @@ public class StateService {
         out.put("diem_hoi_dong_theo_lan", councilScores(ids, role.equals("SV") ? uid : null));
         out.put("hoan_bao_ve", postponed(ids));
         out.put("nhat_ky_he_thong", role.equals("ADMIN") ? logs.findTop120ByOrderByMaLogDesc() : List.of());
-        if (role.equals("SV")) {
-            Set<String> taken = new HashSet<>();
-            tv.forEach(m -> taken.add(m.maSv));
-            Set<String> eligible = new HashSet<>();
-            users.findAllByOrderByMaNdAsc().stream()
-                    .filter(u -> maDot != null && maDot.equals(u.dkMaDot) && "DA_DUYET".equals(u.dkTrangThai))
-                    .forEach(u -> eligible.add(u.maNd));
-            if (maDot != null) {
-                petitions.findByMaDotOrderByMaBm01Desc(maDot).stream()
-                        .filter(d -> "DA_DUYET".equals(d.trangThai)).forEach(d -> eligible.add(d.maSv));
-            }
-            out.put("sv_chua_co_nhom", people.stream()
-                    .filter(u -> ((List<?>) u.get("roles")).contains("SV") && !uid.equals(u.get("ma_nd"))
-                            && !taken.contains(u.get("ma_nd")) && eligible.contains(u.get("ma_nd")))
-                    .toList());
-        }
         return out;
     }
 

@@ -10,4 +10,6 @@ public interface NguoiDungRepo extends JpaRepository<NguoiDung, String> {
     List<NguoiDung> findAllByOrderByMaNdAsc();
     @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("select u from NguoiDung u where u.maNd = ?1") Optional<NguoiDung> khoaDong(String ma);
     List<NguoiDung> findByDkMaDotAndDkTrangThai(String maDot, String trangThai);
+    List<NguoiDung> findByDkMaDotAndMatKhauHash(String maDot, String hash);
+    List<NguoiDung> findByDkMaDotOrderByMaNdAsc(String maDot);
 }

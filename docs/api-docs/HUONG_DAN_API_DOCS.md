@@ -154,11 +154,15 @@ Vai trò và quy tắc lấy từ ghi chú trong các lớp `Service`; đây là
 |---|---|---|---|
 | POST | `/api/bm01` | SV | Vui lòng nhập lý do nộp đơn đặc cách.; Bạn đã nộp đơn BM-01 trong đợt này rồi. |
 | POST | `/api/bm01/{id}/decide` | GV, BCN | Đơn này không chờ ý kiến của bạn. |
-| POST | `/api/groups` | SV | Mỗi nhóm có từ 1 đến tối đa 5 sinh viên.; Danh sách thành viên có tài khoản không phải sinh viên.; đã thuộc một nhóm khác trong đợt này. |
+| POST | `/api/course-registration/import` | GVU | Nhập các dòng tệp Excel của form đăng ký, tạo tài khoản sinh viên; nhận cột theo tiêu đề. Trả `errors` (dòng không nhập) và `warnings` (dòng cần xem lại). |
+| POST | `/api/course-registration/send-accounts` | GVU | Gửi tên đăng nhập và mật khẩu tạm qua email. Để trống `ma_sv` thì gửi cho mọi sinh viên chưa được cấp mật khẩu. Cần cấu hình SMTP. |
+| POST | `/api/groups/from-form` | GVU | Lập nhóm hàng loạt theo mã nhóm khai trên form; mã chưa đủ người hoặc khai không thống nhất thì báo lại. |
+| POST | `/api/groups/{id}/leader` | GVU | Nhóm trưởng phải là một thành viên của nhóm. |
+| POST | `/api/groups` | GVU | Mỗi nhóm có 3–5 sinh viên (theo cấu hình đợt).; Danh sách thành viên có tài khoản không phải sinh viên.; đã thuộc một nhóm khác trong đợt này. |
 | POST | `/api/quota` | TBM, BCN | Định mức hướng dẫn phải từ 2 đến 3 nhóm mỗi giảng viên.; Thành công: Đã cập nhật định mức hướng dẫn. |
 | POST | `/api/groups/{id}/assign-gvhd` | TBM | Vui lòng chọn giảng viên hướng dẫn.; Không tìm thấy nhóm sinh viên.; Đề tài đã vào giai đoạn phản biện/bảo vệ, không thể đổi người hướng dẫn.; Đổi người hướng dẫn khi nhóm đã có đề tài cần ghi rõ lý do.; Giảng viên này đang được chỉ định phản biện đề tài của nhóm, không thể làm người hướng dẫn.; Không tìm thấy giảng viên.; Tài khoản được chọn không phải giảng viên. |
 | POST | `/api/groups/{id}/decide-gvhd` | BCN | Nhóm này không có phân công nào đang chờ duyệt.; Thành công: Đã duyệt phân công giảng viên hướng dẫn. |
-| POST | `/api/groups/{id}/remove-member` | SV, BCN | Sinh viên này không thuộc nhóm.; Không thể rút nhóm trưởng. Hãy nhờ Ban Chủ nhiệm xử lý.; Đề cương đã được duyệt, không thể thay đổi thành viên nhóm. |
+| POST | `/api/groups/{id}/remove-member` | SV, GVU, BCN | Sinh viên này không thuộc nhóm.; Không thể rút nhóm trưởng. Hãy nhờ Giáo vụ Khoa đổi nhóm trưởng trước.; Đề cương đã được duyệt, không thể thay đổi thành viên nhóm. |
 | POST | `/api/topics/check-similarity` | — | Vui lòng nhập tên đề tài để kiểm tra. |
 | POST | `/api/topics` | SV | Vui lòng nhập tên đề tài và tải lên tệp đề cương BM-03.; Bạn chưa thuộc nhóm nào trong đợt này.; Nhóm phải được phân công GVHD trước khi đăng ký đề tài (QT-02 → QT-03).; Nhóm này đã đăng ký đề tài rồi. |
 | POST | `/api/topics/{id}/approve-outline` | GV | Chỉ GVHD của đề tài mới được duyệt đề cương.; Đề cương này không ở trạng thái chờ duyệt.; Vui lòng nhập điểm đề cương cho tất cả thành viên (thang 0–10).; Vui lòng ghi rõ nội dung cần sinh viên chỉnh sửa.; Thành công: Đã duyệt đề cương và ghi nhận điểm A12.; Thành công: Đã gửi yêu cầu chỉnh sửa đề cương. |

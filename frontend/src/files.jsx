@@ -40,13 +40,20 @@ export function FileLink({ url }) {
   return /^https?:\/\//i.test(url) ? <a href={url} target="_blank" rel="noreferrer">Mở liên kết</a> : url
 }
 
-// Ô nộp tài liệu: chọn tệp để tải lên, hoặc dán liên kết.
-export function FileField({ f, value, set }) {
+// Ô nộp tài liệu: chọn tệp để tải lên, hoặc kéo thả.
+export function FileField({ f, value, set, state }) {
   const [status, setStatus] = useState('')
   const [ok, setOk] = useState(false)
   const [busy, setBusy] = useState(false)
-
   const [drag, setDrag] = useState(false)
+
+  const cfg = state?.dot_do_an?.cau_hinh_trong_so_json || {}
+  const maxPdf = cfg.max_pdf_mb ?? 50
+  const maxZip = cfg.max_zip_mb ?? 200
+  const isSource = f.name.includes('source')
+  const hint = isSource
+    ? `Chấp nhận .zip (tối đa ${maxZip} MB) hoặc kéo thả tệp vào đây.`
+    : `Chấp nhận .pdf, .doc, .docx, .ppt, .pptx (tối đa ${maxPdf} MB), .zip (tối đa ${maxZip} MB) hoặc kéo thả tệp vào đây.`
 
   async function send(file, input) {
     if (!file || busy) return
@@ -71,10 +78,13 @@ export function FileField({ f, value, set }) {
     <div className={'file-field' + (drag ? ' drag' : '')} onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
       onDrop={(e) => { e.preventDefault(); setDrag(false); send(e.dataTransfer.files[0]) }}>
       <label><span>{f.label}{f.required && <em> *</em>}</span>
-        <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.zip" aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={(e) => send(e.target.files[0], e.target)} />
+        <input type="file" accept={isSource ? '.zip' : '.pdf,.doc,.docx,.ppt,.pptx,.zip'} aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={(e) => send(e.target.files[0], e.target)} />
       </label>
-      <input type="text" className="sr-file" tabIndex={-1} value={value ?? ''} required={f.required} onChange={() => {}} />
-      {status ? <small role="status" className={ok ? 'badge green' : 'file-error'}>{status}</small> : <small>Chấp nhận .pdf, .doc, .docx, .ppt, .pptx, .zip (hoặc kéo thả tệp vào đây).</small>}
+      <input type="text" className="sr-file" tabIndex={-1} value={value ?? ''} required={f.required}
+        onInvalid={(e) => e.target.setCustomValidity(e.target.validity.valueMissing ? `Vui lòng chọn tệp cho mục “${f.label}”.` : '')}
+        onInput={(e) => e.target.setCustomValidity('')}
+        onChange={() => {}} />
+      {status ? <small role="status" className={ok ? 'badge green' : 'file-error'}>{status}</small> : <small>{hint}</small>}
     </div>
   )
 }

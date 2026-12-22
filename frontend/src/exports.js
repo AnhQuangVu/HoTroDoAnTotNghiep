@@ -9,9 +9,9 @@ function save(name, type, content) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-export async function saveXlsx(name, rows) {
+export async function saveXlsx(name, rows, title = null) {
   const text = rows.map((r) => r.map((x) => String(x ?? '')))
-  save(name + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', await writeXlsx(text))
+  save(name + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', await writeXlsx(text, title))
 }
 
 // Giờ họp lưu theo giờ Việt Nam không kèm múi giờ, ghi nguyên vào lịch (giờ địa phương).

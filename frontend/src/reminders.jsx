@@ -49,7 +49,7 @@ export default function Reminders({ notify }) {
             <button type="button" className="btn small" onClick={() => saveXlsx('danh-sach-nhac-han', [
               ['Mã', 'Họ tên', 'Email', 'Việc cần làm'],
               ...list.map((r) => [r.ma_nd, r.ho_ten, r.email || '', r.viec.join('; ')]),
-            ]).catch((e) => setError(e.message))}>Xuất Excel</button>
+            ], 'Danh sách nhắc hạn và cảnh báo chậm').catch((e) => setError(e.message))}>Xuất Excel</button>
           )}
           <button type="button" className="btn small primary" disabled={busy || !list.length} onClick={send}>
             {busy ? 'Đang xử lý…' : 'Gửi email nhắc hạn'}

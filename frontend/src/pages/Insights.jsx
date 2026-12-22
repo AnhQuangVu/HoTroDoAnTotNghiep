@@ -19,10 +19,13 @@ export default function Insights({ state }) {
   const late = topics.filter((t) => nextDays(state, t.trang_thai_de_tai) < 0)
 
   const departments = (state.bo_mon || []).filter((b) => mine(b.ma_bo_mon))
-  const load = people.filter((u) => u.roles.includes('GV') && mine(u.ma_bo_mon)).map((u) => {
+  const gvList = people.filter((u) => u.roles.includes('GV') && mine(u.ma_bo_mon))
+  const dupNames = new Set(gvList.filter((u, i) => gvList.some((x, j) => i !== j && x.ho_ten === u.ho_ten)).map((u) => u.ho_ten))
+  const load = gvList.map((u) => {
     const b = departments.find((x) => x.ma_bo_mon === u.ma_bo_mon)
     const taken = groups.filter((g) => g.ma_gvhd === u.ma_nd).length
-    return { ho_ten: u.ho_ten, bo_mon: b?.ten_bo_mon || '—', tai: b ? `${taken}/${b.dinh_muc_duyet}` : String(taken) }
+    const display = dupNames.has(u.ho_ten) ? `${u.ho_ten} (${u.ma_nd})` : u.ho_ten
+    return { ho_ten: display, bo_mon: b?.ten_bo_mon || '—', tai: b ? `${taken}/${b.dinh_muc_duyet}` : String(taken) }
   })
   const grades = departments.map((b) => {
     const scores = (state.diem_hoc_phan_sv || []).filter((d) => d.diem_tong_ket != null

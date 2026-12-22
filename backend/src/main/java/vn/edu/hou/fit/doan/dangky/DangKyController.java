@@ -12,8 +12,20 @@ import vn.edu.hou.fit.doan.common.Res;
 @RequestMapping("/api")
 public class DangKyController {
     private final DangKyService s;
+    private final NhapDangKyService nhap;
 
-    public DangKyController(DangKyService s) { this.s = s; }
+    public DangKyController(DangKyService s, NhapDangKyService nhap) {
+        this.s = s;
+        this.nhap = nhap;
+    }
+
+    @Operation(summary = "Giáo vụ nhập danh sách đăng ký từ tệp Excel của form, tạo tài khoản sinh viên")
+    @PostMapping("/course-registration/import")
+    public Res importForm(@RequestBody Map<String, Object> in) { return nhap.importForm(new Body(in)); }
+
+    @Operation(summary = "Giáo vụ gửi tài khoản cho sinh viên qua email")
+    @PostMapping("/course-registration/send-accounts")
+    public Res sendAccounts(@RequestBody(required = false) Map<String, Object> in) { return nhap.sendAccounts(new Body(in)); }
 
     @Operation(summary = "Nộp đơn đặc cách BM-01")
     @PostMapping("/bm01")
@@ -23,7 +35,15 @@ public class DangKyController {
     @PostMapping("/bm01/{id}/decide")
     public Res decideBm01(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.decideBm01(id, new Body(in)); }
 
-    @Operation(summary = "Lập nhóm sinh viên")
+    @Operation(summary = "Giáo vụ lập nhóm hàng loạt theo mã nhóm khai trên form")
+    @PostMapping("/groups/from-form")
+    public Res groupsFromForm(@RequestBody Map<String, Object> in) { return s.createGroupsFromForm(new Body(in)); }
+
+    @Operation(summary = "Giáo vụ đổi nhóm trưởng")
+    @PostMapping("/groups/{id}/leader")
+    public Res leader(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.changeLeader(id, new Body(in)); }
+
+    @Operation(summary = "Giáo vụ lập nhóm sinh viên")
     @PostMapping("/groups")
     public Res group(@RequestBody Map<String, Object> in) { return s.createGroup(new Body(in)); }
 
@@ -62,10 +82,6 @@ public class DangKyController {
     @Operation(summary = "Ban Chủ nhiệm Khoa phê duyệt đề tài (QT-04)")
     @PostMapping("/topics/{id}/approve-topic")
     public Res approveTopic(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.approveTopic(id, new Body(in)); }
-
-    @Operation(summary = "Sinh viên nộp form đăng ký làm đồ án, khóa luận")
-    @PostMapping("/course-registration")
-    public Res registerCourse(@RequestBody Map<String, Object> in) { return s.registerCourse(new Body(in)); }
 
     @Operation(summary = "Giáo vụ rà soát điều kiện")
     @PostMapping("/course-registration/{sv}/review")

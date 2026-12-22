@@ -32,7 +32,7 @@ const RULES = [
   ['Hội đồng', 'Xếp phòng', 'Xếp phòng', 'hoi_dong', (s, h) => h.trang_thai === 'CHO_XEP_PHONG', 'han_bao_ve'],
   ['Hội đồng', 'Công bố lịch hội đồng', 'Công bố lịch hội đồng', 'hoi_dong', (s, h) => h.trang_thai === 'DA_DUYET_CHO_CONG_BO', 'han_bao_ve'],
   ['Hội đồng', 'Thư ký nhập điểm và biên bản', 'Nhập điểm và biên bản', 'phan_bo_de_tai_hoi_dong', (s, p) => !scored(s, p), 'han_bao_ve'],
-  ['Hội đồng', 'Chủ tịch ký chốt biên bản', 'Ký chốt biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
+  ['Hội đồng', 'Ký xác nhận biên bản hội đồng', 'Ký xác nhận biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
   ['Hội đồng', 'Giáo vụ đối chiếu biên bản', 'Đối chiếu biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
   ['Điểm', 'Nộp bản chỉnh sửa sau bảo vệ', 'Nộp bản chỉnh sửa sau bảo vệ', 'de_tai', (s, t) => !s.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === t.ma_de_tai), 'han_chinh_sua_bm11'],
   ['Điểm', 'Ký xác nhận chỉnh sửa sau bảo vệ', 'Ký xác nhận chỉnh sửa sau bảo vệ', 'xac_nhan_chinh_sua_bm11', null, 'han_chinh_sua_bm11'],
@@ -56,10 +56,9 @@ export function tasks(state, allowed) {
       out.push({ module, title, about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
     }
   }
-  // sinh viên chưa có nhóm hoặc chưa đăng ký đề tài: chưa có dòng nào để gắn việc
+  // sinh viên có nhóm nhưng chưa đăng ký đề tài: chưa có dòng nào để gắn việc
   if (state.activeRole === 'SV') {
-    const mine = !state.nhom_sv?.length ? ['Lập nhóm và đăng ký nguyện vọng', 'han_dang_ky_nhom']
-      : !state.de_tai.length ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong'] : null
+    const mine = state.nhom_sv?.length && !state.de_tai.length ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong'] : null
     if (mine) {
       const due = state.dot_do_an?.[mine[1]]
       out.push({ module: 'Đăng ký đề tài', title: mine[0], about: '', due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })

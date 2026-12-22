@@ -53,6 +53,24 @@ public class NguoiDung {
     public String dkTrangThai;
     @Column(name = "dk_ghi_chu") @JsonProperty("dk_ghi_chu")
     public String dkGhiChu;
+    @Column(name = "ngay_sinh") @JsonProperty("ngay_sinh")
+    public LocalDate ngaySinh;
+    @Column(name = "so_dien_thoai") @JsonProperty("so_dien_thoai")
+    public String soDienThoai;
+    @Column(name = "chuyen_nganh") @JsonProperty("chuyen_nganh")
+    public String chuyenNganh;
+    @Column(name = "dk_mon_chua_hoc") @JsonProperty("dk_mon_chua_hoc")
+    public String dkMonChuaHoc;
+    @Column(name = "dk_mon_dang_ky") @JsonProperty("dk_mon_dang_ky")
+    public String dkMonDangKy;
+    @Column(name = "dk_so_truong") @JsonProperty("dk_so_truong")
+    public String dkSoTruong;
+    @Column(name = "dk_ma_nhom") @JsonProperty("dk_ma_nhom")
+    public String dkMaNhom;
+    @Column(name = "dk_gvhd_nguyen_vong") @JsonProperty("dk_gvhd_nguyen_vong")
+    public String dkGvhdNguyenVong;
+    @Column(name = "dk_ten_de_tai") @JsonProperty("dk_ten_de_tai")
+    public String dkTenDeTai;
     @Column(name = "trang_thai_khoa") @JsonProperty("trang_thai_khoa")
     public Boolean trangThaiKhoa = false;
 }

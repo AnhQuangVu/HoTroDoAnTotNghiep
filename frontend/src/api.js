@@ -1,12 +1,18 @@
 // Gửi yêu cầu kèm token. Access token hết hạn (30 phút) thì đổi bằng refresh token rồi gửi lại một lần.
 async function request(url, init = {}) {
-  const send = () => fetch(url, {
-    ...init,
-    headers: {
-      ...init.headers,
-      ...(sessionStorage.getItem('token') && { Authorization: 'Bearer ' + sessionStorage.getItem('token') }),
-    },
-  })
+  const send = async () => {
+    try {
+      return await fetch(url, {
+        ...init,
+        headers: {
+          ...init.headers,
+          ...(sessionStorage.getItem('token') && { Authorization: 'Bearer ' + sessionStorage.getItem('token') }),
+        },
+      })
+    } catch {
+      throw new Error('Không kết nối được với máy chủ. Vui lòng kiểm tra kết nối mạng hoặc thử lại sau.')
+    }
+  }
   let res = await send()
   if (res.status === 401 && sessionStorage.getItem('refreshToken') && !['/api/auth/login', '/api/auth/refresh'].includes(url)) {
     const r = await fetch('/api/auth/refresh', {
@@ -39,8 +45,8 @@ export async function api(path, body) {
     : {}))
 }
 
-export async function writeXlsx(rows) {
-  const res = await request('/api/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows }) })
+export async function writeXlsx(rows, title) {
+  const res = await request('/api/xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows, title }) })
   if (!res.ok) await unwrap(res)
   return res.blob()
 }

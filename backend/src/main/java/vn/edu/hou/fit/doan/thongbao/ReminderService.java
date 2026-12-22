@@ -27,6 +27,7 @@ public class ReminderService {
 
     private final DotDoAnRepo cohorts;
     private final NguoiDungRepo users;
+    private final NguoiDungVaiTroRepo userRoles;
     private final NhomSvRepo groups;
     private final ThanhVienNhomRepo members;
     private final DeTaiRepo topics;
@@ -40,7 +41,7 @@ public class ReminderService {
     private final String from;
     private final JavaMailSenderImpl mail;
 
-    public ReminderService(DotDoAnRepo cohorts, NguoiDungRepo users, NhomSvRepo groups, ThanhVienNhomRepo members, DeTaiRepo topics,
+    public ReminderService(DotDoAnRepo cohorts, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, NhomSvRepo groups, ThanhVienNhomRepo members, DeTaiRepo topics,
                            NopSanPhamDotRepo submissions, HoSoBaoVeRepo dossiers, NhanXetRepo reviews, XacNhanChinhSuaRepo corrections,
                            HoiDongRepo councils, PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats,
                            @Value("${app.smtp.host:}") String host, @Value("${app.smtp.port:587}") int port,
@@ -48,6 +49,7 @@ public class ReminderService {
                            @Value("${app.smtp.from:}") String from) {
         this.cohorts = cohorts;
         this.users = users;
+        this.userRoles = userRoles;
         this.groups = groups;
         this.members = members;
         this.topics = topics;
@@ -80,6 +82,23 @@ public class ReminderService {
 
     public boolean configured() { return mail != null; }
 
+    /** Gửi một thư; không gửi được thì trả false và ghi nhật ký máy chủ (không ghi nội dung thư). */
+    public boolean sendMail(String to, String subject, String text) {
+        if (mail == null) return false;
+        var message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(to);
+        message.setSubject(subject);
+        message.setText(text);
+        try {
+            mail.send(message);
+            return true;
+        } catch (RuntimeException ex) {
+            LOG.warn("Máy chủ thư từ chối: {}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
     /** Người nhận → các dòng việc còn thiếu, cho những hạn có số ngày còn lại thỏa điều kiện. */
     public Map<String, List<String>> pending(IntPredicate daysLeft, boolean warnLate) {
         Map<String, List<String>> out = new TreeMap<>();
@@ -104,8 +123,10 @@ public class ReminderService {
             if ("BC2".equals(s.mocTienDo)) submitted2.add(s.maDeTai);
         });
 
-        due(d.hanDangKyNhom, daysLeft).ifPresent(h -> users.findByDkMaDotAndDkTrangThai(d.maDot, "DA_DUYET").stream()
-                .filter(u -> !grouped.contains(u.maNd)).forEach(u -> add.accept(u.maNd, "Lập nhóm – hạn " + h)));
+        due(d.hanDangKyNhom, daysLeft).ifPresent(h -> {
+            long left = users.findByDkMaDotAndDkTrangThai(d.maDot, "DA_DUYET").stream().filter(u -> !grouped.contains(u.maNd)).count();
+            if (left > 0) userRoles.findByMaVaiTro("GVU").forEach(r -> add.accept(r.maNd, "Lập nhóm cho " + left + " sinh viên chưa có nhóm – hạn " + h));
+        });
         due(d.hanNopDeCuong, daysLeft).ifPresent(h -> tv.stream().filter(m -> !withTopic.contains(m.maNhom))
                 .forEach(m -> add.accept(m.maSv, "Đăng ký đề tài, nộp đề cương BM-03 – hạn " + h)));
         for (DeTai t : list) {
@@ -189,19 +210,10 @@ public class ReminderService {
             }
             boolean ok = false;
             if (mail != null) {
-                var message = new SimpleMailMessage();
-                message.setFrom(from);
-                message.setTo(u.email);
-                message.setSubject("[FITHOU] Nhắc hạn đồ án, khóa luận tốt nghiệp");
-                message.setText("Chào " + u.hoTen + ",\n\nBạn còn các việc sau:\n- " + String.join("\n- ", e.getValue())
+                ok = sendMail(u.email, "[FITHOU] Nhắc hạn đồ án, khóa luận tốt nghiệp", "Chào " + u.hoTen + ",\n\nBạn còn các việc sau:\n- " + String.join("\n- ", e.getValue())
                         + "\n\nVui lòng đăng nhập hệ thống để thực hiện. Đây là thư tự động, không cần trả lời.");
-                try {
-                    mail.send(message);
-                    sent++;
-                    ok = true;
-                } catch (RuntimeException ex) {
-                    LOG.warn("Không gửi được thư nhắc hạn tới tài khoản {}: {}", u.maNd, ex.getMessage());
-                }
+                if (ok) sent++;
+                else LOG.warn("Không gửi được thư nhắc hạn tới tài khoản {}.", u.maNd);
             }
             items.add(new Recipient(u.maNd, u.hoTen, u.email, e.getValue(), ok));
         }

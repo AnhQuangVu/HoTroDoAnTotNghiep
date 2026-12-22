@@ -115,10 +115,7 @@ public class AuthService {
     }
 
     public Res switchRole(Body in) {
-        String role = in.str("role");
-        if (!roles(me.id()).contains(role)) throw ApiException.cam("Tài khoản này không sở hữu vai trò được yêu cầu.");
-        audit.log("CHUYEN_VAI_TRO", "nguoi_dung_vai_tro", me.id(), Map.of("role", me.role()), Map.of("role", role));
-        return Res.ok(Map.of("token", accessToken(me.id(), role, me.sid()), "activeRole", role), "Đã chuyển vai trò làm việc");
+        throw ApiException.cam("Mỗi tài khoản chỉ gắn với 1 vai trò duy nhất, không cho phép chuyển vai trò.");
     }
 
     public Res logout() {

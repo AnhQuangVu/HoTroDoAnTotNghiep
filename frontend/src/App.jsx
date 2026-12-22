@@ -107,19 +107,6 @@ function Workspace({ user, onLogout }) {
     return () => clearTimeout(timer)
   }, [toast])
 
-  async function switchRole(next) {
-    try {
-      const { data } = await api('/auth/switch-role', { role: next })
-      sessionStorage.setItem('token', data.token)
-      sessionStorage.setItem('role', data.activeRole)
-      setRole(data.activeRole)
-      setCurrent(HOME)
-      reload()
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
   function logout() {
     api('/auth/logout', {}).catch(() => {})
     sessionStorage.clear()
@@ -167,8 +154,8 @@ function Workspace({ user, onLogout }) {
   const emptyHint = (title) => {
     if (role !== 'SV') return undefined
     const hasGroup = !!state.nhom_sv?.length
-    const [text, name] = title === 'Nhóm sinh viên' ? ['Bạn chưa có nhóm.', 'Lập nhóm và đăng ký nguyện vọng']
-      : title === 'Đề tài' ? (hasGroup ? ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương'] : ['Bạn cần lập nhóm trước khi đăng ký đề tài.', 'Lập nhóm và đăng ký nguyện vọng'])
+    const [text, name] = title === 'Nhóm sinh viên' ? ['Bạn chưa có nhóm. Giáo vụ Khoa lập nhóm theo mã nhóm bạn khai trên form đăng ký.']
+      : title === 'Đề tài' ? (hasGroup ? ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương'] : ['Bạn cần có nhóm trước khi đăng ký đề tài.'])
         : title === 'Hồ sơ đăng ký bảo vệ' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên đã cho phép bảo vệ.'] : []
     if (!text) return undefined
     const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === name && allowed(a))
@@ -205,11 +192,6 @@ function Workspace({ user, onLogout }) {
         <header>
           <span className="avatar">{initials}</span>
           <span className="who"><b>{user.hoTen}</b><small>{ROLE_NAMES[role]}</small></span>
-          {user.roles.length > 1 && (
-            <select aria-label="Vai trò" value={role} onChange={(e) => switchRole(e.target.value)}>
-              {user.roles.map((r) => <option key={r} value={r}>{ROLE_NAMES[r]}</option>)}
-            </select>
-          )}
           {state.currentUserId && !state.mustChangePassword && <Notices state={state} />}
           <button className="btn ghost" onClick={reload}>Tải lại</button>
           <Action action={PASSWORD} state={state} reload={reload} notify={setToast} autoOpen={state.mustChangePassword} />

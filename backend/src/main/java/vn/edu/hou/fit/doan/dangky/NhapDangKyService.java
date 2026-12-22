@@ -1,0 +1,183 @@
+package vn.edu.hou.fit.doan.dangky;
+
+import java.security.SecureRandom;
+import java.util.*;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.edu.hou.fit.doan.common.*;
+import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.thongbao.ReminderService;
+
+/** Giáo vụ Khoa nhập danh sách sinh viên từ form đăng ký (2.3) và gửi tài khoản cho sinh viên (2.18). */
+@Service
+public class NhapDangKyService {
+    /** Tài khoản chưa được cấp mật khẩu: không chuỗi nào khớp nên chưa đăng nhập được. */
+    private static final String CHUA_CAP_MAT_KHAU = "!";
+
+    private final NguoiDungRepo users;
+    private final NguoiDungVaiTroRepo userRoles;
+    private final TopicRules rules;
+    private final PasswordEncoder passwords;
+    private final ReminderService mail;
+    private final AuditService audit;
+    private final Me me;
+
+    public NhapDangKyService(NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, TopicRules rules, PasswordEncoder passwords,
+                             ReminderService mail, AuditService audit, Me me) {
+        this.users = users;
+        this.userRoles = userRoles;
+        this.rules = rules;
+        this.passwords = passwords;
+        this.mail = mail;
+        this.audit = audit;
+        this.me = me;
+    }
+
+    @Transactional
+    public Res importForm(Body in) {
+        me.require("GVU");
+        List<List<String>> rows = new ArrayList<>();
+        for (Object r : in.list("rows")) {
+            if (!(r instanceof List<?> cells)) throw ApiException.sai("Tệp không đúng định dạng.");
+            rows.add(cells.stream().map(Body::text).toList());
+        }
+        if (rows.size() < 2) throw ApiException.sai("Tệp không có dòng dữ liệu nào.");
+        if (rows.size() > 2000) throw ApiException.sai("Mỗi lần chỉ nhập tối đa 2000 dòng.");
+        String maDot = rules.currentCohort().maDot;
+        List<String> loi = new ArrayList<>(), canhBao = new ArrayList<>();
+
+        // sinh viên nộp form nhiều lần: lấy câu trả lời sau cùng
+        Map<String, FormDangKy.Dong> theoMa = new LinkedHashMap<>();
+        int nopLai = 0;
+        for (FormDangKy.Dong d : FormDangKy.doc(rows)) {
+            if (d.loi() != null) loi.add("Dòng " + d.so() + ": " + d.loi() + ".");
+            else if (theoMa.put(d.maSv(), d) != null) nopLai++;
+        }
+        Map<String, String> chuEmail = new HashMap<>();
+        Map<String, NguoiDung> coSan = new HashMap<>();
+        users.findAll().forEach(u -> {
+            coSan.put(u.maNd.toUpperCase(), u);
+            chuEmail.put(u.email.toLowerCase(), u.maNd.toUpperCase());
+        });
+
+        int moi = 0, capNhat = 0, giuNguyen = 0;
+        for (FormDangKy.Dong d : theoMa.values()) {
+            String dong = "Dòng " + d.so() + " (" + d.hoTen() + "): ";
+            NguoiDung u = coSan.get(d.maSv());
+            if (u != null && !rules.hasRole(u.maNd, "SV")) {
+                loi.add(dong + "mã này là tài khoản không phải sinh viên.");
+                continue;
+            }
+            String chu = chuEmail.get(d.email().toLowerCase());
+            if (chu != null && !chu.equals(d.maSv())) {
+                loi.add(dong + "email đã dùng cho tài khoản " + chu + ".");
+                continue;
+            }
+            boolean trongDot = u != null && maDot.equals(u.dkMaDot) && u.dkTrangThai != null;
+            if (trongDot && "DA_DUYET".equals(u.dkTrangThai)) {
+                giuNguyen++; // Khoa đã duyệt thì không ghi đè
+                continue;
+            }
+            boolean taoMoi = u == null;
+            if (taoMoi) {
+                u = new NguoiDung();
+                u.maNd = d.maSv();
+                u.hoTen = d.hoTen();
+                u.email = d.email();
+                u.matKhauHash = CHUA_CAP_MAT_KHAU;
+                u.phaiDoiMatKhau = true;
+                chuEmail.put(d.email().toLowerCase(), d.maSv());
+                moi++;
+            } else {
+                capNhat++;
+            }
+            ghi(u, d);
+            u.dkMaDot = maDot;
+            if (!trongDot) { // đã rà soát rồi thì giữ kết quả
+                u.dkTrangThai = "CHO_RA_SOAT";
+                u.dkGhiChu = null;
+            }
+            users.save(u);
+            if (taoMoi) {
+                users.flush();
+                NguoiDungVaiTro r = new NguoiDungVaiTro();
+                r.maNd = u.maNd;
+                r.maVaiTro = "SV";
+                r.nguoiCap = me.id();
+                userRoles.save(r);
+            }
+            if (!d.canhBao().isEmpty()) canhBao.add(dong + String.join("; ", d.canhBao()) + ".");
+        }
+        audit.log("NHAP_DANH_SACH_DANG_KY", "nguoi_dung", maDot, null, Map.of("tao_moi", moi, "cap_nhat", capNhat, "loi", loi.size()));
+        String message = "Đã nhập " + (moi + capNhat) + " sinh viên (" + moi + " tài khoản mới)"
+                + (nopLai > 0 ? ", " + nopLai + " lần nộp lại lấy lần sau cùng" : "")
+                + (giuNguyen > 0 ? ", " + giuNguyen + " sinh viên Khoa đã duyệt được giữ nguyên" : "")
+                + (loi.isEmpty() ? "." : ", " + loi.size() + " dòng lỗi không nhập.");
+        return Res.ok(Map.of("created", moi, "updated", capNhat, "errors", loi, "warnings", canhBao), message);
+    }
+
+    private static void ghi(NguoiDung u, FormDangKy.Dong d) {
+        u.ngaySinh = d.ngaySinh();
+        u.soDienThoai = d.dienThoai();
+        u.chuyenNganh = d.chuyenNganh();
+        if (d.lop() != null) u.lopHanhChinh = d.lop();
+        if (d.tinChi() != null) u.soTcTichLuy = d.tinChi();
+        u.heDaoTao = d.loai().equals("KLTN") ? "CU_NHAN_KLTN" : "KY_SU_DATN";
+        u.monBatBuocOk = d.hetMon() ? Boolean.TRUE : null; // còn môn thì Giáo vụ xem rồi mới kết luận
+        u.dkMonChuaHoc = d.monChuaHoc();
+        u.dkMonDangKy = d.monDangKy();
+        u.dkSoTruong = d.soTruong();
+        u.dkLoaiHocPhan = d.loai();
+        u.dkMaNhom = d.maNhom();
+        u.dkGvhdNguyenVong = d.giangVien();
+        u.dkTenDeTai = d.deTai();
+    }
+
+    /**
+     * Gửi tài khoản và mật khẩu tạm qua email. Không chọn sinh viên thì gửi cho mọi tài khoản chưa được cấp mật khẩu.
+     * Không chạy trong một giao dịch: thư nào gửi được thì mật khẩu của tài khoản đó phải được lưu ngay.
+     */
+    public Res sendAccounts(Body in) {
+        me.require("GVU");
+        String maDot = rules.currentCohort().maDot, ma = in.str("ma_sv");
+        List<NguoiDung> list;
+        if (ma.isEmpty()) {
+            list = users.findByDkMaDotAndMatKhauHash(maDot, CHUA_CAP_MAT_KHAU);
+            if (list.isEmpty()) throw ApiException.xungDot("Mọi sinh viên trong danh sách đã được cấp tài khoản.");
+        } else {
+            NguoiDung u = users.findById(ma).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
+            if (!maDot.equals(u.dkMaDot) || !rules.hasRole(u.maNd, "SV")) throw ApiException.xungDot("Sinh viên này không có trong danh sách đăng ký của đợt.");
+            if (!Boolean.TRUE.equals(u.phaiDoiMatKhau)) throw ApiException.xungDot("Sinh viên đã tự đặt mật khẩu. Nếu quên mật khẩu, hãy nhờ Quản trị viên đặt lại.");
+            list = List.of(u);
+        }
+        if (!mail.configured()) throw ApiException.xungDot("Chưa cấu hình máy chủ thư (SMTP) nên chưa gửi được tài khoản. Có " + list.size() + " sinh viên đang chờ.");
+        List<String> loi = new ArrayList<>();
+        int sent = 0;
+        for (NguoiDung u : list) {
+            String pw = matKhauTam();
+            boolean ok = !Boolean.TRUE.equals(u.trangThaiKhoa) && mail.sendMail(u.email, "[FITHOU] Tài khoản hệ thống đồ án, khóa luận tốt nghiệp",
+                    "Chào " + u.hoTen + ",\n\nTài khoản của bạn trên hệ thống đồ án, khóa luận tốt nghiệp:\n- Tên đăng nhập: " + u.maNd
+                            + "\n- Mật khẩu tạm: " + pw + "\n\nHệ thống sẽ yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên."
+                            + " Không chuyển thư này cho người khác. Đây là thư tự động, không cần trả lời.");
+            if (!ok) {
+                loi.add(u.hoTen + " (" + u.maNd + "): chưa gửi được.");
+                continue;
+            }
+            u.matKhauHash = passwords.encode(pw);
+            u.phaiDoiMatKhau = true;
+            users.save(u);
+            sent++;
+        }
+        audit.log("GUI_TAI_KHOAN_SV", "nguoi_dung", ma.isEmpty() ? maDot : ma, null, Map.of("da_gui", sent, "loi", loi.size()));
+        return Res.ok(Map.of("sent", sent, "errors", loi), "Đã gửi tài khoản cho " + sent + "/" + list.size() + " sinh viên.");
+    }
+
+    private static String matKhauTam() {
+        String chars = "abcdefghjkmnpqrstuvwxyz23456789";
+        SecureRandom random = new SecureRandom();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 10; i++) b.append(chars.charAt(random.nextInt(chars.length())));
+        return b.toString();
+    }
+}

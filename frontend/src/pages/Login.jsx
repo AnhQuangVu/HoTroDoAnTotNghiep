@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from '../api.js'
 
 const STEPS = [
-  ['Đăng ký đề tài', 'Lập nhóm, chọn giảng viên, nộp đề cương'],
+  ['Đăng ký đề tài', 'Lập nhóm, phân công giảng viên, nộp đề cương'],
   ['Thực hiện', 'Nộp tiến độ tuần, báo cáo BC1 và BC2'],
   ['Bảo vệ', 'Hồ sơ, phản biện, hội đồng chấm'],
   ['Hoàn thành', 'Chỉnh sửa, lưu chiểu, khóa sổ điểm'],
@@ -11,9 +11,14 @@ const STEPS = [
 export default function Login({ onLogin, notice }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [showPw, setShowPw] = useState(false)
+
+  const onInvalid = (msg) => (e) => e.target.setCustomValidity(e.target.validity.valueMissing ? msg : '')
+  const clearValidity = (e) => e.target.setCustomValidity('')
 
   async function submit(e) {
     e.preventDefault()
+    setError('')
     setBusy(true)
     try {
       const { data } = await api('/auth/login', Object.fromEntries(new FormData(e.target)))
@@ -39,9 +44,21 @@ export default function Login({ onLogin, notice }) {
         </div>
         <form className="login" onSubmit={submit}>
           <h2>Đăng nhập</h2>
+          <small className="req-note">Các trường có dấu <em>*</em> là bắt buộc.</small>
           {notice && !error && <p role="status" className="warning">{notice}</p>}
-          <label>Mã người dùng hoặc email<input name="identity" autoComplete="username" required autoFocus /></label>
-          <label>Mật khẩu<input name="password" type="password" autoComplete="current-password" required /></label>
+          <label>
+            <span>Mã người dùng hoặc email <em>*</em></span>
+            <input name="identity" autoComplete="username" required autoFocus
+              onInvalid={onInvalid('Vui lòng nhập mã người dùng hoặc email.')} onInput={clearValidity} />
+          </label>
+          <label>
+            <span>Mật khẩu <em>*</em></span>
+            <div className="pw-field">
+              <input name="password" type={showPw ? 'text' : 'password'} autoComplete="current-password" required
+                onInvalid={onInvalid('Vui lòng nhập mật khẩu.')} onInput={clearValidity} />
+              <button type="button" className="btn small" onClick={() => setShowPw((s) => !s)}>{showPw ? 'Ẩn' : 'Hiện'}</button>
+            </div>
+          </label>
           {error && <p role="alert" className="alert">{error}</p>}
           <button className="btn primary" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
           <p className="muted">Quên mật khẩu? Liên hệ Quản trị viên để được cấp lại.</p>

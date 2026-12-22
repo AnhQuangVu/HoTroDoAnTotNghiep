@@ -13,7 +13,8 @@
 | | Đợt đồ án, mốc hạn, trọng số điểm, định mức hướng dẫn | ✅ |
 | | Tự đổi mật khẩu | ✅ |
 | | Tự gia hạn phiên đăng nhập | ✅ |
-| Tiếp nhận | Form đăng ký, rà soát điều kiện, Khoa duyệt danh sách (FR-02.1) | ✅ |
+| Tiếp nhận | Giáo vụ nhập Excel từ form đăng ký, tạo và gửi tài khoản sinh viên, rà soát điều kiện, Khoa duyệt danh sách (FR-02.1) | ✅ gửi thư mới thử với máy chủ thư giả |
+| | Giáo vụ lập nhóm theo mã nhóm trên form, ghép sinh viên chưa có nhóm | ✅ |
 | Đăng ký đề tài | Đơn BM-01, lập nhóm, phân công GVHD, đề cương, Khoa phê duyệt đề tài, đổi tên đề tài | ✅ |
 | | Kiểm tra trùng tên đề tài: so từ khóa, thêm so ngữ nghĩa bằng pgvector khi có cấu hình AI (FR-09.1) | ✅ mới thử với dịch vụ AI giả |
 | Thực hiện đề tài | Nộp tiến độ (BM-04), sổ theo dõi, GVHD cho dự BC1/BC2, hội đồng chấm A13/A14 | ✅ |
@@ -38,6 +39,7 @@ Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài li�
 
 ## Quy tắc nghiệp vụ đã chốt (đừng thêm bớt)
 - Trưởng bộ môn phân công GVHD, GVPB và lập danh sách hội đồng; Ban Chủ nhiệm Khoa duyệt; Giáo vụ Khoa xếp phòng và công bố lịch cho mọi đợt. Không có hội đồng ở tuần 1.
+- Sinh viên khai form đăng ký ngoài hệ thống. Giáo vụ Khoa nhập danh sách và lập nhóm 3–5 sinh viên; sinh viên không tự lập nhóm.
 - Mỗi giảng viên hướng dẫn 2–3 nhóm trong một đợt và không quá 10 nhóm trong một năm học.
 - BC1 và BC2 chỉ cho điểm A13, A14, không có đạt hay không đạt. Điểm do hội đồng chấm (trung bình các thành viên).
 - GVHD hoặc GVPB không đồng ý cho bảo vệ thì sinh viên nhận điểm 0. Điểm làm tròn một chữ số thập phân.

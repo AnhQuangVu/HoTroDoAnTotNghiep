@@ -24,14 +24,24 @@ public class TienIchController {
 
     @Operation(summary = "Ghi các dòng đang xem ra tệp .xlsx")
     @PostMapping("/xlsx")
-    public ResponseEntity<byte[]> write(@RequestBody Map<String, List<List<String>>> body) {
-        List<List<String>> rows = body.get("rows");
-        if (rows == null || rows.size() > 5000 || rows.stream().anyMatch(r -> r == null || r.size() > 100)) {
+    public ResponseEntity<byte[]> write(@RequestBody Map<String, Object> body) {
+        Object rawRows = body.get("rows");
+        if (!(rawRows instanceof List<?> list) || list.size() > 5000) {
             throw ApiException.sai("Bảng cần xuất không hợp lệ hoặc quá lớn.");
         }
+        List<List<String>> rows = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof List<?> row) || row.size() > 100) {
+                throw ApiException.sai("Bảng cần xuất không hợp lệ hoặc quá lớn.");
+            }
+            List<String> cells = new ArrayList<>(row.size());
+            for (Object c : row) cells.add(c == null ? "" : String.valueOf(c));
+            rows.add(cells);
+        }
+        String title = body.get("title") instanceof String s ? s : null;
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .body(Xlsx.write(rows));
+                .body(Xlsx.write(rows, title));
     }
 
     @Operation(summary = "Đọc trang đầu của tệp .xlsx thành các dòng")

@@ -86,53 +86,150 @@ public class DangKyService {
     }
 
     // ---------- QT-02 ----------
+    /** Giáo vụ Khoa lập một nhóm: chọn thành viên, nhóm trưởng, nguyện vọng giảng viên. */
     public Res createGroup(Body in) {
-        me.require("SV");
+        me.require("GVU");
         DotDoAn dot = rules.currentCohort();
-        String maDot = dot.maDot;
-        List<NhomSv> existing = groups.findByMaDotOrderByMaNhomDesc(maDot);
-        String name = in.str("ten_nhom");
-        if (name.isEmpty()) name = "Nhóm " + (existing.size() + 1);
         Set<String> ids = new LinkedHashSet<>();
-        ids.add(me.id());
         in.list("members").stream().map(Body::text).filter(s -> !s.isEmpty()).forEach(ids::add);
-        Object rawMin = dot.cauHinhTrongSoJson != null ? dot.cauHinhTrongSoJson.get("min_group_members") : null;
-        Object rawMax = dot.cauHinhTrongSoJson != null ? dot.cauHinhTrongSoJson.get("max_group_members") : null;
-        int minMembers = rawMin instanceof Number n ? n.intValue() : 1;
-        int maxMembers = rawMax instanceof Number n ? n.intValue() : 5;
-        if (ids.size() < minMembers || ids.size() > maxMembers) {
-            throw ApiException.sai("Mỗi nhóm có từ " + minMembers + " đến tối đa " + maxMembers + " sinh viên.");
-        }
+        String leader = in.str("ma_truong_nhom");
+        if (leader.isEmpty()) throw ApiException.sai("Vui lòng chọn nhóm trưởng.");
+        if (!ids.contains(leader)) throw ApiException.sai("Nhóm trưởng phải là một thành viên của nhóm.");
+        String gv = in.orNull("nv1");
+        if (gv != null && !rules.hasRole(gv, "GV")) throw ApiException.sai("Tài khoản được chọn không phải giảng viên.");
+        List<NguoiDung> list = new ArrayList<>();
         for (String id : ids) {
+            NguoiDung sv = users.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên " + id + "."));
             if (!rules.hasRole(id, "SV")) throw ApiException.sai("Danh sách thành viên có tài khoản không phải sinh viên.");
-            NguoiDung sv = users.findById(id).orElseThrow();
-            boolean daDuyet = maDot.equals(sv.dkMaDot) && "DA_DUYET".equals(sv.dkTrangThai);
-            if (!daDuyet && !petitions.existsByMaDotAndMaSvAndTrangThai(maDot, id, "DA_DUYET")) {
+            if (!duocLamDoAn(dot.maDot, sv)) {
                 throw ApiException.xungDot("Sinh viên " + sv.hoTen + " chưa có trong danh sách đủ điều kiện được Ban Chủ nhiệm Khoa duyệt.");
             }
-            if (members.findByMaDotAndMaSv(maDot, id).isPresent()) {
-                throw ApiException.xungDot("Sinh viên " + users.findById(id).orElseThrow().hoTen + " đã thuộc một nhóm khác trong đợt này.");
+            if (members.findByMaDotAndMaSv(dot.maDot, id).isPresent()) {
+                throw ApiException.xungDot("Sinh viên " + sv.hoTen + " đã thuộc một nhóm khác trong đợt này.");
             }
+            list.add(sv);
         }
+        String conflict = khongHopLe(dot, list);
+        if (conflict != null) throw ApiException.sai("Chưa lập được nhóm: " + conflict + ".");
+        Long id = saveGroup(dot, in.str("ten_nhom"), in.strOr("ma_bo_mon", "CNPM"), list, leader, gv);
+        return Res.ok(Map.of("ma_nhom", id), "Đã lập nhóm sinh viên.");
+    }
+
+    /**
+     * Lập nhóm hàng loạt theo mã nhóm sinh viên đã khai trên form. Mã nào chưa đủ hoặc quá số người, hoặc khai không thống nhất
+     * thì báo lại, không lập. Sinh viên khai 0 để Giáo vụ ghép bằng tay.
+     */
+    public Res createGroupsFromForm(Body in) {
+        me.require("GVU");
+        DotDoAn dot = rules.currentCohort();
+        List<BoMon> depts = departments.findAll();
+        String fallback = in.str("ma_bo_mon");
+        if (depts.stream().noneMatch(b -> b.maBoMon.equals(fallback))) throw ApiException.sai("Vui lòng chọn bộ môn.");
+        Map<String, List<NguoiDung>> byCode = new LinkedHashMap<>();
+        int noCode = 0;
+        for (NguoiDung u : users.findByDkMaDotOrderByMaNdAsc(dot.maDot)) {
+            if (!duocLamDoAn(dot.maDot, u) || members.findByMaDotAndMaSv(dot.maDot, u.maNd).isPresent()) continue;
+            if (u.dkMaNhom == null) noCode++;
+            else byCode.computeIfAbsent(FormDangKy.khoaNhom(u.dkMaNhom), k -> new ArrayList<>()).add(u);
+        }
+        if (byCode.isEmpty() && noCode == 0) throw ApiException.xungDot("Không còn sinh viên đủ điều kiện nào chưa có nhóm.");
+        List<NguoiDung> lecturers = users.findAll().stream().filter(u -> rules.hasRole(u.maNd, "GV")).toList();
+        List<String> problems = new ArrayList<>(), notes = new ArrayList<>();
+        int created = 0;
+        for (List<NguoiDung> list : byCode.values()) {
+            String code = list.get(0).dkMaNhom, conflict = khongHopLe(dot, list);
+            if (conflict != null) {
+                problems.add("Mã nhóm " + code + ": " + conflict + ".");
+                continue;
+            }
+            String wish = list.stream().map(u -> u.dkGvhdNguyenVong).filter(Objects::nonNull).findFirst().orElse(null);
+            NguoiDung gv = timGiangVien(lecturers, wish);
+            if (wish != null && gv == null) notes.add("Mã nhóm " + code + ": không khớp được giảng viên \"" + wish + "\", chưa ghi nguyện vọng.");
+            String dept = gv != null && gv.maBoMon != null ? gv.maBoMon : boMonTheoNganh(depts, list.get(0).chuyenNganh, fallback);
+            saveGroup(dot, code, dept, list, list.get(0).maNd, gv == null ? null : gv.maNd);
+            created++;
+        }
+        String message = "Đã lập " + created + " nhóm theo mã nhóm trên form"
+                + (problems.isEmpty() ? "" : ", " + problems.size() + " mã nhóm chưa lập được")
+                + (noCode == 0 ? "." : ". Còn " + noCode + " sinh viên chưa có nhóm cần ghép.");
+        return Res.ok(Map.of("created", created, "chua_co_nhom", noCode, "errors", problems, "warnings", notes), message);
+    }
+
+    /** Đổi nhóm trưởng (form không khai ai là nhóm trưởng nên lập hàng loạt lấy người đầu danh sách). */
+    public Res changeLeader(long maNhom, Body in) {
+        me.require("GVU");
+        String sv = in.str("ma_sv");
+        List<ThanhVienNhom> list = members.findByMaNhom(maNhom);
+        if (list.stream().noneMatch(m -> m.maSv.equals(sv))) throw ApiException.sai("Nhóm trưởng phải là một thành viên của nhóm.");
+        list.forEach(m -> m.laTruongNhom = m.maSv.equals(sv));
+        audit.log("DOI_NHOM_TRUONG", "nhom_sv", maNhom, null, Map.of("ma_sv", sv));
+        return Res.ok("Đã đổi nhóm trưởng.");
+    }
+
+    private boolean duocLamDoAn(String maDot, NguoiDung sv) {
+        return maDot.equals(sv.dkMaDot) && "DA_DUYET".equals(sv.dkTrangThai)
+                || petitions.existsByMaDotAndMaSvAndTrangThai(maDot, sv.maNd, "DA_DUYET");
+    }
+
+    private static int gioiHan(DotDoAn dot, String key, int def) {
+        return dot.cauHinhTrongSoJson != null && dot.cauHinhTrongSoJson.get(key) instanceof Number n ? n.intValue() : def;
+    }
+
+    /** Lý do chưa lập được nhóm, hoặc null nếu hợp lệ. */
+    private static String khongHopLe(DotDoAn dot, List<NguoiDung> list) {
+        int min = gioiHan(dot, "min_group_members", 3), max = gioiHan(dot, "max_group_members", 5);
+        if (list.size() < min || list.size() > max) return "có " + list.size() + " sinh viên đủ điều kiện, mỗi nhóm cần " + min + "–" + max;
+        if (list.stream().map(u -> u.dkLoaiHocPhan).filter(Objects::nonNull).distinct().count() > 1) return "có bạn đăng ký đồ án, có bạn đăng ký khóa luận";
+        if (list.stream().map(u -> u.dkGvhdNguyenVong).filter(Objects::nonNull).map(FormDangKy::tenNguoi).distinct().count() > 1) {
+            return "các thành viên khai nguyện vọng giảng viên khác nhau";
+        }
+        return null;
+    }
+
+    /** Khớp theo tên, bỏ học hàm, học vị. Trùng tên thì không đoán. */
+    private static NguoiDung timGiangVien(List<NguoiDung> lecturers, String name) {
+        if (name == null) return null;
+        List<NguoiDung> hit = lecturers.stream().filter(u -> FormDangKy.tenNguoi(u.hoTen).equals(FormDangKy.tenNguoi(name))).toList();
+        return hit.size() == 1 ? hit.get(0) : null;
+    }
+
+    /** Bộ môn có tên chung nhiều từ nhất với chuyên ngành; không có từ nào chung thì dùng bộ môn Giáo vụ chọn. */
+    private static String boMonTheoNganh(List<BoMon> depts, String major, String fallback) {
+        Set<String> words = tuRieng(major);
+        String best = fallback;
+        int most = 0;
+        for (BoMon b : depts) {
+            Set<String> common = tuRieng(b.tenBoMon);
+            common.retainAll(words);
+            if (common.size() > most) { most = common.size(); best = b.maBoMon; }
+        }
+        return best;
+    }
+
+    private static Set<String> tuRieng(String s) {
+        Set<String> out = new HashSet<>(List.of(FormDangKy.khongDau(s).split("[^a-z0-9]+")));
+        out.removeAll(List.of("", "cong", "nghe", "thong", "tin", "he", "va"));
+        return out;
+    }
+
+    private Long saveGroup(DotDoAn dot, String name, String dept, List<NguoiDung> list, String leader, String gv) {
         NhomSv g = new NhomSv();
-        g.maDot = maDot;
-        g.maBoMon = in.strOr("ma_bo_mon", "CNPM");
-        g.tenNhom = name;
+        g.maDot = dot.maDot;
+        g.maBoMon = dept;
+        g.tenNhom = name.isEmpty() ? "Nhóm " + (groups.findByMaDotOrderByMaNhomDesc(dot.maDot).size() + 1) : name;
         g.trangThaiNhom = "CHO_PHAN_CONG";
         groups.saveAndFlush(g);
-        for (String id : ids) {
+        for (NguoiDung sv : list) {
             ThanhVienNhom m = new ThanhVienNhom();
             m.maNhom = g.maNhom;
-            m.maDot = maDot;
-            m.maSv = id;
-            m.laTruongNhom = id.equals(me.id());
+            m.maDot = dot.maDot;
+            m.maSv = sv.maNd;
+            m.laTruongNhom = sv.maNd.equals(leader);
             members.save(m);
         }
-        String nv1 = in.str("nv1"), nv2 = in.str("nv2");
-        if (!nv1.isEmpty()) addWish(g.maNhom, nv1, 1);
-        if (!nv2.isEmpty() && !nv2.equals(nv1)) addWish(g.maNhom, nv2, 2);
-        audit.log("LAP_NHOM_SV", "nhom_sv", g.maNhom, null, Map.of("ten_nhom", name, "members", ids));
-        return Res.ok(Map.of("ma_nhom", g.maNhom), "Đã lập nhóm sinh viên thành công.");
+        if (gv != null) addWish(g.maNhom, gv, 1);
+        audit.log("LAP_NHOM_SV", "nhom_sv", g.maNhom, null, Map.of("ten_nhom", g.tenNhom, "members", list.stream().map(u -> u.maNd).toList()));
+        return g.maNhom;
     }
 
     private void addWish(Long group, String lecturer, int order) {
@@ -223,11 +320,11 @@ public class DangKyService {
 
     /** Rút hoặc gỡ thành viên khi đề cương chưa được duyệt. */
     public Res removeMember(long maNhom, Body in) {
-        me.require("SV", "BCN");
+        me.require("SV", "GVU", "BCN");
         String sv = me.is("SV") ? me.id() : in.str("ma_sv");
         ThanhVienNhom m = members.findByMaNhomAndMaSv(maNhom, sv)
                 .orElseThrow(() -> ApiException.khongThay("Sinh viên này không thuộc nhóm."));
-        if (m.laTruongNhom) throw ApiException.xungDot("Không thể rút nhóm trưởng. Hãy nhờ Ban Chủ nhiệm xử lý.");
+        if (m.laTruongNhom) throw ApiException.xungDot("Không thể rút nhóm trưởng. Hãy nhờ Giáo vụ Khoa đổi nhóm trưởng trước.");
         DeTai dt = topics.findByMaNhom(maNhom).orElse(null);
         if (dt != null && TopicRules.rank(dt) > 1) throw ApiException.xungDot("Đề cương đã được duyệt, không thể thay đổi thành viên nhóm.");
         if (dt != null) scores.findByMaDeTaiAndMaSv(dt.maDeTai, sv).ifPresent(scores::delete);
@@ -237,7 +334,7 @@ public class DangKyService {
     }
 
     public Res addMember(long maNhom, Body in) {
-        me.require("TBM", "BCN");
+        me.require("GVU", "TBM", "BCN");
         String sv = in.str("ma_sv");
         if (sv.isEmpty()) throw ApiException.sai("Vui lòng chọn sinh viên cần thêm.");
         NhomSv g = groups.findById(maNhom).orElseThrow(() -> ApiException.khongThay("Không tìm thấy nhóm sinh viên."));
@@ -254,8 +351,7 @@ public class DangKyService {
             throw ApiException.xungDot("Sinh viên " + u.hoTen + " đã thuộc một nhóm khác trong đợt này.");
         }
         DotDoAn dot = rules.currentCohort();
-        Object rawMax = dot.cauHinhTrongSoJson != null ? dot.cauHinhTrongSoJson.get("max_group_members") : null;
-        int maxMembers = rawMax instanceof Number n ? n.intValue() : 5;
+        int maxMembers = gioiHan(dot, "max_group_members", 5);
         if (members.findByMaNhom(maNhom).size() >= maxMembers) {
             throw ApiException.xungDot("Nhóm đã đạt số thành viên tối đa (" + maxMembers + ").");
         }
@@ -368,27 +464,12 @@ public class DangKyService {
     }
 
     // ---------- QT-01: đăng ký làm đồ án, rà soát điều kiện (FR-02.1) ----------
-    public Res registerCourse(Body in) {
-        me.require("SV");
-        String kind = in.str("loai_hoc_phan");
-        if (!kind.equals("DATN") && !kind.equals("KLTN")) throw ApiException.sai("Vui lòng chọn Đồ án hoặc Khóa luận.");
-        String maDot = rules.currentCohort().maDot;
-        NguoiDung u = users.findById(me.id()).orElseThrow();
-        if (maDot.equals(u.dkMaDot) && "DA_DUYET".equals(u.dkTrangThai)) throw ApiException.xungDot("Bạn đã có trong danh sách đủ điều kiện của đợt này.");
-        u.dkMaDot = maDot;
-        u.dkLoaiHocPhan = kind;
-        u.dkTrangThai = "CHO_RA_SOAT";
-        u.dkGhiChu = null;
-        audit.log("NOP_FORM_DANG_KY", "nguoi_dung", me.id(), null, Map.of("loai_hoc_phan", kind));
-        return Res.ok("Đã nộp form đăng ký, chờ Giáo vụ Khoa rà soát điều kiện.");
-    }
-
     public Res reviewCourse(String sv, Body in) {
         me.require("GVU");
         boolean ok = in.requireBool("eligible", "Vui lòng chọn đủ điều kiện hay không đủ điều kiện.");
         String note = in.str("ghi_chu");
         NguoiDung u = users.findById(sv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
-        if (!rules.currentCohort().maDot.equals(u.dkMaDot)) throw ApiException.xungDot("Sinh viên này chưa nộp form đăng ký trong đợt hiện tại.");
+        if (!rules.currentCohort().maDot.equals(u.dkMaDot)) throw ApiException.xungDot("Sinh viên này không có trong danh sách đăng ký của đợt hiện tại.");
         if ("DA_DUYET".equals(u.dkTrangThai)) throw ApiException.xungDot("Danh sách có sinh viên này đã được Ban Chủ nhiệm Khoa duyệt.");
         if (!ok && note.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ điều kiện còn thiếu.");
         u.dkTrangThai = ok ? "DU_DK" : "KHONG_DU_DK";
@@ -445,7 +526,8 @@ public class DangKyService {
                 u.dkGhiChu = String.join("; ", missing);
                 failed++;
             } else if (u.soTcTichLuy == null || u.monBatBuocOk == null) {
-                u.dkGhiChu = "Chưa đủ dữ liệu tín chỉ hoặc môn bắt buộc, cần rà tay.";
+                u.dkGhiChu = u.dkMonChuaHoc != null ? "Còn môn chưa học: " + u.dkMonChuaHoc + ". Cần rà tay."
+                        : "Chưa đủ dữ liệu tín chỉ hoặc môn bắt buộc, cần rà tay.";
                 unknown++;
             } else {
                 u.dkTrangThai = "DU_DK";

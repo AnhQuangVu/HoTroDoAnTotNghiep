@@ -109,12 +109,22 @@ public class QuanTriService {
         grant(u.maNd, roles);
     }
 
+    private static Set<String> singleRole(Body in, String fallback) {
+        Set<String> roles = new LinkedHashSet<>();
+        if (!in.str("role").isEmpty()) roles.add(in.str("role").trim().toUpperCase());
+        in.list("roles").forEach(r -> {
+            String v = Body.text(r).trim().toUpperCase();
+            if (!v.isEmpty()) roles.add(v);
+        });
+        if (roles.isEmpty() && fallback != null) roles.add(fallback);
+        if (roles.size() != 1) throw ApiException.sai("Mỗi tài khoản chỉ được gán duy nhất 1 vai trò.");
+        if (!ROLES.containsAll(roles)) throw ApiException.sai("Vai trò không hợp lệ.");
+        return roles;
+    }
+
     public Res createUser(Body in) {
         me.require("ADMIN");
-        Set<String> roles = new LinkedHashSet<>();
-        in.list("roles").forEach(r -> roles.add(Body.text(r)));
-        if (roles.isEmpty()) roles.add("SV");
-        if (!ROLES.containsAll(roles)) throw ApiException.sai("Có vai trò không hợp lệ.");
+        Set<String> roles = singleRole(in, "SV");
         String password = in.str("password");
         if (!password.isEmpty() && password.length() < 8) throw ApiException.sai("Mật khẩu phải có ít nhất 8 ký tự.");
         if (in.str("ma_nd").isEmpty() || in.str("ho_ten").isEmpty() || in.str("email").isEmpty()) {
@@ -144,8 +154,8 @@ public class QuanTriService {
             for (String x : r.strOr("roles", "SV").split("[;,|]")) if (!x.isBlank()) roles.add(x.trim().toUpperCase());
             if (r.str("ma_nd").isEmpty() || r.str("ho_ten").isEmpty() || !validEmail(r.str("email"))) {
                 errors.add(line + "thiếu mã, họ tên hoặc email không hợp lệ.");
-            } else if (roles.isEmpty() || !ROLES.containsAll(roles)) {
-                errors.add(line + "vai trò không hợp lệ (dùng SV, GV, TBM, BCN, GVU, ADMIN).");
+            } else if (roles.size() != 1 || !ROLES.containsAll(roles)) {
+                errors.add(line + "mỗi tài khoản chỉ được gán đúng 1 vai trò hợp lệ (SV, GV, TBM, BCN, GVU hoặc ADMIN).");
             } else if (!r.str("ma_bo_mon").isEmpty() && !departmentIds.contains(r.str("ma_bo_mon"))) {
                 errors.add(line + "mã bộ môn không tồn tại.");
             } else if (users.demTrung(r.str("ma_nd"), r.str("email")) > 0 || !seen.add(r.str("email").toLowerCase())) {
@@ -162,10 +172,7 @@ public class QuanTriService {
 
     public Res updateRoles(String id, Body in) {
         me.require("ADMIN");
-        Set<String> roles = new LinkedHashSet<>();
-        in.list("roles").forEach(r -> roles.add(Body.text(r)));
-        if (roles.isEmpty()) throw ApiException.sai("Người dùng phải có ít nhất 1 vai trò.");
-        if (!ROLES.containsAll(roles)) throw ApiException.sai("Có vai trò không hợp lệ.");
+        Set<String> roles = singleRole(in, null);
         user(id);
         if (!roles.contains("ADMIN") && userRoles.existsByMaNdAndMaVaiTro(id, "ADMIN")
                 && (id.equals(me.id()) || userRoles.countByMaVaiTro("ADMIN") <= 1)) {
@@ -291,7 +298,7 @@ public class QuanTriService {
                     throw ApiException.sai("Số thành viên tối đa mỗi nhóm phải từ 1 đến 10.");
                 }
             }
-            int effMin = new BigDecimal(Body.text(cfg.getOrDefault("min_group_members", dot.cauHinhTrongSoJson.getOrDefault("min_group_members", 1)))).intValue();
+            int effMin = new BigDecimal(Body.text(cfg.getOrDefault("min_group_members", dot.cauHinhTrongSoJson.getOrDefault("min_group_members", 3)))).intValue();
             int effMax = new BigDecimal(Body.text(cfg.getOrDefault("max_group_members", dot.cauHinhTrongSoJson.getOrDefault("max_group_members", 5)))).intValue();
             if (effMin > effMax) throw ApiException.sai("Số thành viên tối thiểu không được lớn hơn số thành viên tối đa.");
             if (cfg.containsKey("pass_score")) {

@@ -1,0 +1,109 @@
+package vn.edu.hou.fit.doan.dangky;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** Nhập form → duyệt danh sách → lập nhóm. Cần cơ sở dữ liệu trống riêng, xem LuongXetBaoVeTest. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@EnabledIfEnvironmentVariable(named = "TEST_DB_URL", matches = ".+")
+class LuongDangKyTuFormTest {
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry r) {
+        r.add("spring.datasource.url", () -> System.getenv("TEST_DB_URL"));
+        r.add("spring.datasource.username", () -> System.getenv("TEST_DB_USER"));
+        r.add("spring.datasource.password", () -> System.getenv("TEST_DB_PASSWORD"));
+        r.add("app.jwt-secret", () -> "khoa-chi-dung-khi-kiem-thu-0123456789");
+        r.add("app.ai.base-url", () -> "");
+        r.add("app.smtp.host", () -> "");
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate db;
+    @Autowired ObjectMapper json;
+
+    private String login(String id, String role) throws Exception {
+        var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("identity", id, "password", "123456", "role", role)))).andReturn().getResponse();
+        return json.readTree(res.getContentAsString()).at("/data/token").asText();
+    }
+
+    private JsonNode send(String token, int status, String path, Object body) throws Exception {
+        var res = mvc.perform(post("/api" + path).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andReturn().getResponse();
+        String text = res.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(status, res.getStatus(), text);
+        return json.readTree(text);
+    }
+
+    @BeforeEach
+    @AfterEach
+    void clean() {
+        db.update("DELETE FROM thanh_vien_nhom WHERE ma_sv LIKE '23T%'");
+        db.update("DELETE FROM nhom_sv g WHERE ma_nhom <> 900 AND NOT EXISTS (SELECT 1 FROM thanh_vien_nhom t WHERE t.ma_nhom = g.ma_nhom)");
+        db.update("DELETE FROM nguoi_dung_vai_tro WHERE ma_nd LIKE '23T%'");
+        db.update("DELETE FROM nguoi_dung WHERE ma_nd LIKE '23T%'");
+    }
+
+    @Test
+    void nhapFormRoiLapNhom() throws Exception {
+        String gvu = login("GVU01", "GVU"), bcn = login("BCN01", "BCN"), sv = login("2021600101", "SV");
+        List<List<String>> rows = new ArrayList<>(List.of(FormDangKyTest.TIEU_DE));
+        for (int i = 1; i <= 3; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Đủ " + i, "2310A01", i == 1 ? "ĐA_ABC" : "DA-abc", "Trần Tiến Dũng"));
+        for (int i = 4; i <= 5; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Thiếu " + i, "2310A01", "ĐA_XY", "0"));
+        rows.add(FormDangKyTest.dong("23T0000006", "Chưa Có Nhóm", "2310A01", "0", "0"));
+        rows.add(FormDangKyTest.dong("GV_HA", "Không Phải Sinh Viên", "2310A01", "0", "0"));
+        Map<String, Object> file = Map.of("rows", rows);
+
+        send(sv, 403, "/course-registration/import", file);
+        JsonNode r = send(gvu, 200, "/course-registration/import", file).get("data");
+        assertEquals(6, r.get("created").asInt());
+        assertEquals(1, r.get("errors").size());
+        r = send(gvu, 200, "/course-registration/import", file).get("data");
+        assertEquals(0, r.get("created").asInt(), "nhập lại không tạo trùng");
+        assertEquals(6, r.get("updated").asInt());
+
+        var login = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"identity\":\"23T0000001\",\"password\":\"!\"}")).andReturn().getResponse();
+        assertEquals(401, login.getStatus(), "chưa được cấp mật khẩu thì chưa đăng nhập được");
+        send(gvu, 409, "/course-registration/send-accounts", Map.of()); // chưa cấu hình máy chủ thư
+
+        List<String> thieu = List.of("23T0000004", "23T0000005", "23T0000006");
+        Map<String, Object> ghep = Map.of("members", thieu, "ma_truong_nhom", "23T0000005", "ma_bo_mon", "CNPM");
+        send(gvu, 409, "/groups", ghep); // Khoa chưa duyệt danh sách
+        send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_toi_thieu", 120));
+        send(bcn, 200, "/course-registration/approve", Map.of());
+
+        send(sv, 403, "/groups", ghep);
+        send(sv, 403, "/groups/from-form", Map.of("ma_bo_mon", "HTTT"));
+        r = send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "HTTT")).get("data");
+        assertEquals(1, r.get("created").asInt());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM thanh_vien_nhom WHERE ma_sv = '23T0000006'", Integer.class), "khai 0 thì chờ Giáo vụ ghép");
+        assertTrue(r.get("errors").get(0).asText().contains("ĐA_XY"), "mã nhóm có 2 bạn thì báo lại");
+        var g = db.queryForMap("SELECT g.ma_nhom, g.ten_nhom, g.ma_bo_mon, n.ma_gv FROM nhom_sv g JOIN thanh_vien_nhom t USING (ma_nhom) "
+                + "JOIN nguyen_vong_gvhd n USING (ma_nhom) WHERE t.ma_sv = '23T0000002'");
+        assertEquals("ĐA_ABC", g.get("ten_nhom"));
+        assertEquals("CNPM", g.get("ma_bo_mon"), "bộ môn của giảng viên mong muốn");
+        assertEquals("GV_DUNG", g.get("ma_gv"));
+
+        send(gvu, 422, "/groups", Map.of("members", thieu.subList(0, 2), "ma_truong_nhom", "23T0000005", "ma_bo_mon", "CNPM"));
+        send(gvu, 200, "/groups", ghep);
+        send(gvu, 200, "/groups/" + g.get("ma_nhom") + "/leader", Map.of("ma_sv", "23T0000003"));
+        assertEquals(List.of("23T0000003"), db.queryForList("SELECT ma_sv FROM thanh_vien_nhom WHERE la_truong_nhom AND ma_nhom = ?", String.class, g.get("ma_nhom")));
+        send(gvu, 422, "/groups/" + g.get("ma_nhom") + "/leader", Map.of("ma_sv", "23T0000006"));
+    }
+}
