@@ -4,6 +4,16 @@ import { label, departments, F, Opt, Sel, fixed, without, empty, cohortTable } f
 const users = (s) => (s.nguoi_dung || []).map(label)
 const roleList = fixed(['ADMIN', 'BCN', 'GVU', 'TBM', 'GV', 'SV'].map((r) => [r, ROLE_NAMES[r] || r]))
 
+// ô chưa sửa không được gửi lên, nên phải ghép với giá trị đang dùng
+const rulesNow = (s) => ({
+  min_group_members: s.dot_do_an?.cau_hinh_trong_so_json?.min_group_members ?? 3,
+  max_group_members: s.dot_do_an?.cau_hinh_trong_so_json?.max_group_members ?? 5,
+  pass_score: s.dot_do_an?.cau_hinh_trong_so_json?.pass_score ?? 4.0,
+  max_pdf_mb: s.dot_do_an?.cau_hinh_trong_so_json?.max_pdf_mb ?? 50,
+  max_zip_mb: s.dot_do_an?.cau_hinh_trong_so_json?.max_zip_mb ?? 200,
+})
+const WEIGHTS = ['a11', 'a12', 'a13', 'a14', 'a22']
+
 export const quanTri = {
   name: 'Quản trị hệ thống',
   tables: [
@@ -18,14 +28,11 @@ export const quanTri = {
       path: () => '/admin/cohort',
       grid: true,
       submitLabel: 'Lưu cấu hình',
-      initial: (s) => ({
-        min_group_members: s.dot_do_an?.cau_hinh_trong_so_json?.min_group_members ?? 3,
-        max_group_members: s.dot_do_an?.cau_hinh_trong_so_json?.max_group_members ?? 5,
-        pass_score: s.dot_do_an?.cau_hinh_trong_so_json?.pass_score ?? 4.0,
-        max_pdf_mb: s.dot_do_an?.cau_hinh_trong_so_json?.max_pdf_mb ?? 50,
-        max_zip_mb: s.dot_do_an?.cau_hinh_trong_so_json?.max_zip_mb ?? 200,
-      }),
-      validate: (v) => (Number(v.min_group_members) > Number(v.max_group_members) ? 'Số thành viên tối thiểu không được lớn hơn số thành viên tối đa.' : ''),
+      initial: rulesNow,
+      validate: (given, s) => {
+        const v = { ...rulesNow(s), ...given }
+        return Number(v.min_group_members) > Number(v.max_group_members) ? 'Số thành viên tối thiểu không được lớn hơn số thành viên tối đa.' : ''
+      },
       fields: [
         F('min_group_members', 'Số thành viên tối thiểu mỗi nhóm (1 đến 10)', { type: 'number', min: 1, max: 10 }),
         F('max_group_members', 'Số thành viên tối đa mỗi nhóm (1 đến 10)', { type: 'number', min: 1, max: 10 }),
@@ -33,15 +40,7 @@ export const quanTri = {
         F('max_pdf_mb', 'Dung lượng báo cáo, slide tối đa (MB, tối đa 200)', { type: 'number', min: 1, max: 200 }),
         F('max_zip_mb', 'Dung lượng mã nguồn .zip tối đa (MB, tối đa 200)', { type: 'number', min: 1, max: 200 }),
       ],
-      body: (v) => ({
-        cau_hinh_trong_so_json: {
-          min_group_members: Number(v.min_group_members),
-          max_group_members: Number(v.max_group_members),
-          pass_score: Number(v.pass_score),
-          max_pdf_mb: Number(v.max_pdf_mb),
-          max_zip_mb: Number(v.max_zip_mb),
-        },
-      }),
+      body: (v, s) => ({ cau_hinh_trong_so_json: Object.fromEntries(Object.entries({ ...rulesNow(s), ...v }).map(([k, x]) => [k, Number(x)])) }),
     },
     {
       title: 'Cấu hình trọng số điểm',
@@ -52,12 +51,12 @@ export const quanTri = {
       initial: (s) => s.dot_do_an?.cau_hinh_trong_so_json,
       warn: (s, v) => {
         const cur = s.dot_do_an?.cau_hinh_trong_so_json || {}
-        const sum = ['a11', 'a12', 'a13', 'a14', 'a22'].reduce((acc, k) => acc + Number(v[k] ?? cur[k] ?? 0), 0)
+        const sum = WEIGHTS.reduce((acc, k) => acc + Number(v[k] ?? cur[k] ?? 0), 0)
         return Math.abs(sum - 1) > 0.0001 ? `Tổng trọng số hiện tại: ${(sum * 100).toFixed(1)}% (cần đúng 100% hay 1.00).` : ''
       },
       validate: (v, s) => {
         const cur = s.dot_do_an?.cau_hinh_trong_so_json || {}
-        const sum = ['a11', 'a12', 'a13', 'a14', 'a22'].reduce((acc, k) => acc + Number(v[k] ?? cur[k] ?? 0), 0)
+        const sum = WEIGHTS.reduce((acc, k) => acc + Number(v[k] ?? cur[k] ?? 0), 0)
         return Math.abs(sum - 1) > 0.0001 ? `Tổng 5 trọng số đang là ${sum.toFixed(2)}, phải bằng đúng 1.00 (100%).` : ''
       },
       fields: [
@@ -67,7 +66,7 @@ export const quanTri = {
         ['a14', 'A14 – Báo cáo chuyên môn (BC2) (0 đến 1)'],
         ['a22', 'A22 – Bảo vệ (phản biện và hội đồng) (0 đến 1)'],
       ].map(([k, lbl]) => F(k, lbl, { type: 'number', min: 0, max: 1 })),
-      body: (v) => ({ cau_hinh_trong_so_json: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, Number(x)])) }),
+      body: (v, s) => ({ cau_hinh_trong_so_json: Object.fromEntries(WEIGHTS.map((k) => [k, Number(v[k] ?? s.dot_do_an?.cau_hinh_trong_so_json?.[k])])) }),
     },
     { title: 'Tạo tài khoản', roles: ['ADMIN'], submitLabel: 'Tạo tài khoản', path: () => '/admin/users', fields: [F('ma_nd', 'Mã người dùng'), F('ho_ten', 'Họ tên'), F('email', 'Email', { type: 'email' }), Opt('password', 'Mật khẩu (để trống: tự sinh mật khẩu tạm)', { type: 'password' }), Sel('role', 'Vai trò (1 tài khoản = 1 vai trò)', roleList), Opt('ma_bo_mon', 'Bộ môn (chọn với SV, GV, TBM)', { type: 'select', options: departments })], body: (v) => ({ ...v, roles: [v.role] }) },
     { title: 'Nhập tài khoản từ danh sách', roles: ['ADMIN'], confirm: 'Mỗi tài khoản được cấp một mật khẩu tạm riêng, hiện một lần ngay sau khi nhập.', path: () => '/admin/users-import', fields: [F('csv', 'Mỗi dòng: mã, họ tên, email, 1 vai trò, mã bộ môn', { type: 'textarea', excel: { header: ['Mã', 'Họ tên', 'Email', 'Vai trò', 'Mã bộ môn'], sample: ['2021600999', 'Nguyễn Văn A', 'a.nv@sv.edu.vn', 'SV', 'CNPM'] } })], body: (v) => ({ rows: v.csv.split('\n').filter((l) => l.trim()).map((l) => { const [ma_nd = '', ho_ten = '', email = '', roles = 'SV', ma_bo_mon = ''] = l.split(',').map((x) => x.trim()); return { ma_nd, ho_ten, email, roles, ma_bo_mon } }) }) },

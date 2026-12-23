@@ -118,7 +118,7 @@ public class DotDoAnService {
         return x.isAfter(d.ngayKetThuc) ? d.ngayKetThuc : x;
     }
 
-    /** Tạo đợt mới. Đợt có ngày bắt đầu muộn nhất là đợt hiện tại. */
+    /** Tạo đợt mới. Đợt mới thành đợt hiện tại từ ngày bắt đầu, nên không được chồng lên đợt đang chạy. */
     public Res createCohort(Body in) {
         me.require("GVU"); // mở đợt: Giáo vụ Khoa (FR-02.3)
         String year = in.str("nam_hoc");
@@ -128,9 +128,9 @@ public class DotDoAnService {
         String message = "Vui lòng nhập ngày bắt đầu và ngày kết thúc của đợt.";
         LocalDate from = date(in.str("ngay_bat_dau"), message), to = date(in.str("ngay_ket_thuc"), message);
         if (to.isBefore(from)) throw ApiException.sai("Ngày kết thúc phải sau ngày bắt đầu.");
-        DotDoAn current = cohorts.findFirstByOrderByNgayBatDauDesc().orElse(null);
-        if (current != null && !from.isAfter(current.ngayBatDau)) {
-            throw ApiException.sai("Ngày bắt đầu của đợt mới phải sau ngày bắt đầu của đợt hiện tại (" + current.ngayBatDau + ").");
+        DotDoAn current = cohorts.findAllByOrderByNgayBatDauDesc().stream().findFirst().orElse(null);
+        if (current != null && !from.isAfter(current.ngayKetThuc)) {
+            throw ApiException.sai("Ngày bắt đầu của đợt mới phải sau ngày kết thúc của đợt trước (" + current.ngayKetThuc.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ").");
         }
         DotDoAn dot = new DotDoAn();
         dot.namHoc = year;
@@ -148,6 +148,8 @@ public class DotDoAnService {
                 : Map.of("a11", 0.05, "a12", 0.10, "a13", 0.15, "a14", 0.15, "a22", 0.55);
         cohorts.save(dot);
         audit.log("TAO_DOT_MOI", "dot_do_an", dot.maDot, null, Map.of("nam_hoc", year));
-        return Res.ok(Map.of("ma_dot", dot.maDot), "Đã tạo đợt mới. Đợt này là đợt hiện tại; dữ liệu đợt cũ được chuyển vào kho lưu trữ.");
+        return Res.ok(Map.of("ma_dot", dot.maDot), from.isAfter(LocalDate.now())
+                ? "Đã tạo đợt mới. Đợt này thành đợt hiện tại từ ngày " + from.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "; đến lúc đó hệ thống vẫn dùng đợt đang chạy."
+                : "Đã tạo đợt mới. Đợt này là đợt hiện tại; dữ liệu đợt cũ được chuyển vào kho lưu trữ.");
     }
 }

@@ -89,16 +89,23 @@ public class FormService {
     private record Board(HoiDong h, BienBanHoiDong b) {}
 
     /** Hội đồng mới nhất của loại đó đã có biên bản; sinh viên chỉ thấy khi Chủ tịch đã ký. */
-    private Optional<Board> board(long topic, String kind) {
+    private Optional<Board> board(long topic, String kind) { return board(topic, kind, null); }
+
+    /** Có maHd thì chỉ lấy đúng hội đồng đó (xuất lại biên bản bảo vệ lần 1). */
+    private Optional<Board> board(long topic, String kind, Long maHd) {
+        return boards(topic, kind).stream().filter(x -> maHd == null || x.h().maHd.equals(maHd))
+                .max(Comparator.comparing((Board x) -> x.h().caHop));
+    }
+
+    private List<Board> boards(long topic, String kind) {
         return slots.findByMaDeTai(topic).stream()
                 .map(p -> councils.findById(p.maHd).orElseThrow())
                 .filter(h -> h.loaiHd.equals(kind))
                 .flatMap(h -> minutes.findByMaHdAndMaDeTai(h.maHd, topic).stream().map(b -> new Board(h, b)))
-                .filter(x -> !me.is("SV") || x.b().kyChuTich)
-                .max(Comparator.comparing((Board x) -> x.h().caHop));
+                .filter(x -> !me.is("SV") || x.b().kyChuTich).toList();
     }
 
-    private boolean available(long id, String code) {
+    private boolean available(long id, String code, Long maHd) {
         return switch (code) {
             case "BM-02", "BM-04" -> true;
             case "BM-05" -> board(id, "BC1").isPresent();
@@ -107,22 +114,26 @@ public class FormService {
             case "BM-08" -> reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").isPresent();
             case "BM-09" -> dossiers.findByMaDeTai(id).isPresent();
             // Phiếu chấm cá nhân không công bố cho sinh viên.
-            case "BM-10a", "BM-10b" -> !me.is("SV") && board(id, "BAO_VE").isPresent();
-            case "BM-10c" -> board(id, "BAO_VE").isPresent();
+            case "BM-10a", "BM-10b" -> !me.is("SV") && board(id, "BAO_VE", maHd).isPresent();
+            case "BM-10c" -> board(id, "BAO_VE", maHd).isPresent();
             case "BM-11" -> corrections.findByMaDeTai(id).isPresent();
             default -> false;
         };
     }
 
-    public List<Map<String, String>> list(long id) {
+    public List<Map<String, String>> list(long id) { return list(id, null); }
+
+    private List<Map<String, String>> list(long id, Long maHd) {
         visible(id);
-        return NAMES.entrySet().stream().filter(e -> available(id, e.getKey()))
+        return NAMES.entrySet().stream().filter(e -> available(id, e.getKey(), maHd))
                 .map(e -> Map.of("ma", e.getKey(), "ten", e.getValue())).toList();
     }
 
-    public Docx document(long id, String code) {
+    public Docx document(long id, String code) { return document(id, code, null); }
+
+    private Docx document(long id, String code, Long maHd) {
         var t = visible(id);
-        if (!available(id, code)) throw ApiException.khongThay("Chưa có dữ liệu để xuất biểu mẫu này.");
+        if (!available(id, code, maHd)) throw ApiException.khongThay("Chưa có dữ liệu để xuất biểu mẫu này.");
         Docx d = header();
         switch (code) {
             case "BM-02" -> info(d, t);
@@ -132,9 +143,9 @@ public class FormService {
             case "BM-07" -> supervisorReview(d, t, reviews.findByMaDeTaiAndLoaiPhieu(id, "BM07_GVHD").orElseThrow());
             case "BM-08" -> reviewerReview(d, t, reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").orElseThrow());
             case "BM-09" -> checklist(d, t, dossiers.findByMaDeTai(id).orElseThrow());
-            case "BM-10a" -> memberSheets(d, t, board(id, "BAO_VE").orElseThrow());
-            case "BM-10b" -> summary(d, t);
-            case "BM-10c" -> defenseMinutes(d, t, board(id, "BAO_VE").orElseThrow());
+            case "BM-10a" -> memberSheets(d, t, board(id, "BAO_VE", maHd).orElseThrow());
+            case "BM-10b" -> summary(d, t, board(id, "BAO_VE", maHd).orElseThrow());
+            case "BM-10c" -> defenseMinutes(d, t, board(id, "BAO_VE", maHd).orElseThrow());
             default -> correction(d, t, corrections.findByMaDeTai(id).orElseThrow());
         }
         return d;
@@ -144,13 +155,14 @@ public class FormService {
     public byte[] councilBundle(long maHd) {
         me.require("ADMIN", "BCN", "GVU", "TBM");
         var assigned = slots.findByMaHd(maHd);
+        Long only = councils.findById(maHd).filter(h -> h.loaiHd.equals("BAO_VE")).map(h -> h.maHd).orElse(null);
         if (assigned.isEmpty()) throw ApiException.khongThay("Hội đồng này chưa có đề tài.");
         var bytes = new java.io.ByteArrayOutputStream();
         try (var zip = new java.util.zip.ZipOutputStream(bytes, java.nio.charset.StandardCharsets.UTF_8)) {
             for (var p : assigned) {
-                for (var form : list(p.maDeTai)) {
+                for (var form : list(p.maDeTai, only)) {
                     zip.putNextEntry(new java.util.zip.ZipEntry("de-tai-" + p.maDeTai + "/" + form.get("ma") + ".docx"));
-                    zip.write(document(p.maDeTai, form.get("ma")).build());
+                    zip.write(document(p.maDeTai, form.get("ma"), only).build());
                     zip.closeEntry();
                 }
             }
@@ -189,24 +201,69 @@ public class FormService {
     private static String blank(Object v) { return v == null || v.toString().isBlank() ? "........................................" : v.toString(); }
     private static String num(BigDecimal v) { return v == null ? "" : v.stripTrailingZeros().toPlainString().replace('.', ','); }
 
-    /** Điểm thang 10, một chữ số thập phân, viết bằng chữ. */
+    /** Điểm thang 10 viết bằng chữ, đọc đúng các chữ số in ở ô bằng số (tối đa hai chữ số thập phân). */
     static String words(BigDecimal v) {
         if (v == null) return "";
         String[] digit = {"không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín", "mười"};
-        BigDecimal r = TopicRules.round1(v);
-        int whole = r.intValue(), tenth = r.remainder(BigDecimal.ONE).movePointRight(1).intValue();
-        String s = digit[whole] + (tenth == 0 ? "" : " phẩy " + digit[tenth]);
+        String[] parts = v.setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().split("\\.");
+        StringBuilder s = new StringBuilder(digit[Integer.parseInt(parts[0])]);
+        if (parts.length > 1) {
+            s.append(" phẩy");
+            for (char c : parts[1].toCharArray()) s.append(' ').append(digit[c - '0']);
+        }
         return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
     private List<NguoiDung> team(TopicRules.Topic t) { return rules.memberIds(t.dt().maNhom).stream().map(this::user).toList(); }
     private Optional<DiemHocPhan> score(TopicRules.Topic t, NguoiDung sv) { return scores.findByMaDeTaiAndMaSv(t.dt().maDeTai, sv.maNd); }
 
-    private Docx students(Docx d, TopicRules.Topic t) {
+    private record KetQua(NguoiDung sv, BigDecimal a22, String ketQua) {}
+
+    /**
+     * Người dự và kết quả của đúng một buổi bảo vệ. Bảng điểm chỉ giữ lần cuối, nên lần 1 của người đã bảo vệ lại
+     * được tính lại từ phiếu chấm; lần 2 chỉ gồm người chưa đạt lần 1.
+     */
+    private List<KetQua> results(TopicRules.Topic t, Board x) {
+        long id = t.dt().maDeTai;
+        List<Board> all = boards(id, "BAO_VE");
+        boolean retake = all.stream().anyMatch(o -> o.h().caHop.isBefore(x.h().caHop));
+        List<Board> later = all.stream().filter(o -> o.h().caHop.isAfter(x.h().caHop)).toList();
+        List<KetQua> out = new ArrayList<>();
+        for (NguoiDung sv : team(t)) {
+            var s = score(t, sv);
+            boolean absentLast = s.map(z -> z.vangBaoVe).orElse(false);
+            List<BigDecimal> here = marks(x.h().maHd, id, sv.maNd);
+            if (retake && here.isEmpty() && !absentLast) continue;
+            boolean again = !later.isEmpty() && (absentLast || later.stream().anyMatch(o -> !marks(o.h().maHd, id, sv.maNd).isEmpty()));
+            if (!again) {
+                out.add(new KetQua(sv, s.map(z -> z.a22_55).orElse(null), s.map(z -> "DAT".equals(z.ketQuaBaoVe) ? "Đạt" : "Không đạt").orElse("")));
+                continue;
+            }
+            BigDecimal a22 = BigDecimal.ZERO;
+            if (!here.isEmpty()) {
+                BigDecimal avg = TopicRules.round1(here.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .divide(BigDecimal.valueOf(here.size()), 4, java.math.RoundingMode.HALF_UP));
+                BigDecimal pb = reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB")
+                        .flatMap(n -> reviewScores.findByMaNxAndMaSv(n.maNx, sv.maNd)).map(z -> z.diemPhanBien).orElse(avg);
+                a22 = TopicRules.round1(pb.add(avg).divide(BigDecimal.valueOf(2), 4, java.math.RoundingMode.HALF_UP));
+            }
+            out.add(new KetQua(sv, a22, "Không đạt"));
+        }
+        return out;
+    }
+
+    private List<BigDecimal> marks(Long maHd, Long topic, String sv) {
+        return seats.findByMaHd(maHd).stream().flatMap(m -> sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(maHd, m.maGv, topic, sv).stream())
+                .map(p -> p.diemCaNhan).toList();
+    }
+
+    private Docx students(Docx d, TopicRules.Topic t) { return students(d, t, team(t)); }
+
+    private Docx students(Docx d, TopicRules.Topic t, List<NguoiDung> people) {
         d.p("Tên đề tài: " + t.dt().tenDeTai);
         List<List<String>> rows = new ArrayList<>(List.of(List.of("TT", "Họ và tên", "Mã sinh viên", "Lớp")));
         int i = 1;
-        for (NguoiDung sv : team(t)) rows.add(List.of(String.valueOf(i++), sv.hoTen, sv.maNd, sv.lopHanhChinh == null ? "" : sv.lopHanhChinh));
+        for (NguoiDung sv : people) rows.add(List.of(String.valueOf(i++), sv.hoTen, sv.maNd, sv.lopHanhChinh == null ? "" : sv.lopHanhChinh));
         return d.table(rows).p("Giảng viên hướng dẫn: " + name(t.nhom().maGvhd));
     }
 
@@ -316,12 +373,13 @@ public class FormService {
         if (first) d.p("Chưa có phiếu chấm của thành viên nào.");
     }
 
-    private void summary(Docx d, TopicRules.Topic t) {
+    private void summary(Docx d, TopicRules.Topic t, Board x) {
         boolean first = true;
-        for (NguoiDung sv : team(t)) {
+        for (KetQua k : results(t, x)) {
+            NguoiDung sv = k.sv();
             if (!first) d.pageBreak();
             first = false;
-            BigDecimal v = score(t, sv).map(s -> s.a22_55).orElse(null);
+            BigDecimal v = k.a22();
             d.center("PHIẾU TỔNG HỢP ĐIỂM\nĐÁNH GIÁ KHÓA LUẬN TỐT NGHIỆP")
                     .p("Sinh viên: " + sv.hoTen + "    Mã sinh viên: " + sv.maNd + "    Lớp: " + blank(sv.lopHanhChinh))
                     .p("Tên đề tài: " + t.dt().tenDeTai).p("Người hướng dẫn: " + name(t.nhom().maGvhd))
@@ -337,14 +395,11 @@ public class FormService {
                 .p("Thành viên Hội đồng (Tổng số: " + list.size() + ", có mặt: ....., vắng mặt: .....):");
         int i = 1;
         for (ThanhVienHoiDong m : list) d.p(i++ + ". " + name(m.maGv) + " – " + SEAT.get(m.vaiTroHd));
-        students(d, t).bold("I. Nhận xét, đánh giá").p(blank(x.b().noiDungHoiDap))
+        List<KetQua> kq = results(t, x);
+        students(d, t, kq.stream().map(KetQua::sv).toList()).bold("I. Nhận xét, đánh giá").p(blank(x.b().noiDungHoiDap))
                 .bold("II. Kiến nghị").p(blank(x.b().yeuCauChinhSua)).bold("III. Kết luận của Hội đồng");
         List<List<String>> rows = new ArrayList<>(List.of(List.of("Sinh viên", "Điểm bằng số", "Bằng chữ", "Kết quả")));
-        for (NguoiDung sv : team(t)) {
-            var s = score(t, sv);
-            BigDecimal v = s.map(z -> z.a22_55).orElse(null);
-            rows.add(List.of(sv.hoTen, num(v), words(v), s.map(z -> "DAT".equals(z.ketQuaBaoVe) ? "Đạt" : "Không đạt").orElse("")));
-        }
+        for (KetQua k : kq) rows.add(List.of(k.sv().hoTen, num(k.a22()), words(k.a22()), k.ketQua()));
         d.table(rows).p("Buổi chấm kết thúc hồi ..... cùng ngày, biên bản đã được đọc lại cho mọi người có mặt cùng nghe.")
                 .signatures("Thư ký", "Chủ tịch");
     }

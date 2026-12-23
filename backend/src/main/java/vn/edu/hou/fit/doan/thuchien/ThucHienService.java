@@ -31,7 +31,7 @@ public class ThucHienService {
     }
 
     public Res submitProgress(long id, Body in) {
-        var t = rules.memberTopic(id, 2, 4, "Chỉ nộp tiến độ khi đề tài đã được phê duyệt và trước khi kết thúc BC2.");
+        var t = rules.memberTopic(id, 2, 3, "Chỉ nộp tiến độ khi đề tài đã được phê duyệt và trước khi kết thúc BC2.");
         String moc = in.strOr("moc_tien_do", "TUAN_BM04");
         int week = in.intOr("tuan_thu", 1);
         String report = in.str("tep_bao_cao_url");
@@ -75,7 +75,9 @@ public class ThucHienService {
         if (rank < 2 || rank > 3) throw ApiException.xungDot("Đề tài không ở giai đoạn xét tiến độ.");
         if (moc.equals("TUAN_BM04")) {
             // Nhận xét nằm trên bài nộp tuần, nên chưa có bài thì phải báo chứ không bỏ qua.
-            NopSanPhamDot n = submissions.findFirstByMaDeTaiAndMocTienDoOrderByMaNopDesc(id, "TUAN_BM04").orElseThrow(() -> ApiException.xungDot(
+            long maNop = in.intOr("ma_nop", 0); // có chọn bài thì ghi đúng bài đó, không thì bài tuần mới nhất
+            NopSanPhamDot n = (maNop > 0 ? submissions.findById(maNop).filter(x -> x.maDeTai == id && x.mocTienDo.equals("TUAN_BM04"))
+                    : submissions.findFirstByMaDeTaiAndMocTienDoOrderByMaNopDesc(id, "TUAN_BM04")).orElseThrow(() -> ApiException.xungDot(
                     "Nhóm chưa nộp bài tiến độ tuần nào nên chưa ghi nhận xét được. Muốn dặn nhóm trước, hãy dùng “Ghi yêu cầu theo mốc”."));
             n.nhanXetGvhd = themNhanXet(n.nhanXetGvhd, in.str("nhan_xet"));
             n.gvhdXacNhanGate = ok;

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.hoidong.HoiDongService;
 
 /**
  * Phân hệ 7 Hỗ trợ tra cứu, chức năng 7.3 và 7.5: tra cứu.
@@ -48,13 +49,16 @@ public class StateService {
     private final Me me;
     private final YeuCauMocRepo requirements;
 
-    public StateService(ObjectMapper json, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, BoMonRepo departments,
+    private final HoiDongService defense;
+
+    public StateService(HoiDongService defense, ObjectMapper json, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, BoMonRepo departments,
                         DotDoAnRepo cohorts, DonBm01Repo petitions, NhomSvRepo groups, ThanhVienNhomRepo members,
                         NguyenVongRepo wishes, DeTaiRepo topics, LichSuTaiLieuRepo history, NopSanPhamDotRepo submissions,
                         YeuCauDoiDeTaiRepo renames, NhanXetRepo reviews, DiemPhanBienRepo reviewScores, HoSoBaoVeRepo dossiers,
                         HoiDongRepo councils, ThanhVienHoiDongRepo seats, PhanBoDeTaiRepo slots, PhieuChamHoiDongRepo sheets,
                         BienBanHoiDongRepo minutes, XacNhanChinhSuaRepo corrections, DiemHocPhanRepo scores, NhatKyRepo logs,
                         TopicRules rules, Me me, YeuCauMocRepo requirements) {
+        this.defense = defense;
         this.requirements = requirements;
         this.json = json;
         this.users = users;
@@ -214,6 +218,7 @@ public class StateService {
             m.put("yeu_cau_sua_de_cuong", !t.trangThaiDeTai.equals("CHO_SUA_DE_CUONG") ? null
                     : logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("TU_CHOI_YEU_CAU_SUA_BM03", String.valueOf(t.maDeTai))
                     .map(l -> l.duLieuMoiJson.get("ly_do")).orElse(null));
+            m.put("cho_bao_ve_lan_2", List.of("CHO_BAO_VE_LAI", "DA_BAO_VE_CHO_SUA").contains(t.trangThaiDeTai) && defense.waitingRetake(t.maDeTai));
             topicRows.add(m);
         }
 
@@ -239,12 +244,13 @@ public class StateService {
         out.put("bo_mon", departments.findAll());
         out.put("nguoi_dung", people);
         out.put("dot_do_an", dot);
-        out.put("don_bm01", don);
+        out.put("don_bm01", don.stream().map(d -> withReason(d, d.trangThai, d.maBm01, "TU_CHOI_BM01")).toList());
         out.put("nhom_sv", groupRows);
         out.put("de_tai", topicRows);
         out.put("lich_su_tai_lieu", keep(history.findAll(), x -> x.maDeTai, ids));
         out.put("nop_san_pham_dot", keep(submissions.findAll(), x -> x.maDeTai, ids));
-        out.put("yeu_cau_doi_de_tai", keep(renames.findAll(), x -> x.maDeTai, ids));
+        out.put("yeu_cau_doi_de_tai", keep(renames.findAll(), x -> x.maDeTai, ids).stream()
+                .map(y -> withReason(y, y.trangThai, y.maYc, "KHOA_KHONG_DUYET_DOI_TEN", "GVHD_DUYET_DOI_TEN")).toList());
         out.put("nhan_xet_bm07_bm08", nx);
         out.put("diem_phan_bien_sv", keep(reviewScores.findAll(), x -> x.maNx, nxIds));
         out.put("ho_so_bao_ve_bm09", keep(dossiers.findAll(), x -> x.maDeTai, ids));
@@ -260,6 +266,20 @@ public class StateService {
         return out;
     }
 
+
+    /** Kèm lý do từ chối (lấy từ nhật ký) để người gửi biết vì sao. */
+    private Map<String, Object> withReason(Object row, String status, Long id, String... actions) {
+        Map<String, Object> m = asMap(row);
+        Object reason = null;
+        if ("TU_CHOI".equals(status)) {
+            for (String a : actions) {
+                if (reason == null) reason = logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc(a, String.valueOf(id))
+                        .map(l -> l.duLieuMoiJson.get("ly_do")).orElse(null);
+            }
+        }
+        m.put("ly_do_tu_choi", reason);
+        return m;
+    }
 
     private Map<String, Object> stats(DotDoAn dot) {
         List<NhomSv> g = groups.findByMaDotOrderByMaNhomDesc(dot.maDot);
@@ -306,10 +326,11 @@ public class StateService {
     public List<Map<String, Object>> cohortList() {
         me.require("ADMIN", "BCN", "GVU", "TBM");
         List<Map<String, Object>> out = new ArrayList<>();
+        String now = cohorts.hienTai().map(d -> d.maDot).orElse("");
         for (DotDoAn d : cohorts.findAllByOrderByNgayBatDauDesc()) {
             Map<String, Object> m = asMap(d);
             m.remove("cau_hinh_trong_so_json");
-            m.put("la_dot_hien_tai", out.isEmpty());
+            m.put("la_dot_hien_tai", d.maDot.equals(now));
             m.put("thong_ke", stats(d));
             out.add(m);
         }

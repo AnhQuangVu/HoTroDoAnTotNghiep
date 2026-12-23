@@ -1,5 +1,5 @@
 import { saveXlsx } from '../exports.js'
-import { signable } from '../rows.js'
+import { defensesOf, signable } from '../rows.js'
 import { person, topic, topicName, students, councils, councilTopics, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, topicTable, slotTable } from './chung.js'
 
 // sinh viên có mặt và giảng viên được chấm đề tài đang chọn (không gồm người hướng dẫn)
@@ -8,13 +8,22 @@ const board = (s, v) => {
   return s.hoi_dong?.find((h) => String(h.ma_hd) === v.hd)?.thanh_vien.filter((m) => m.ma_gv !== gvhd) || []
 }
 const isDefense = (s, v) => s.hoi_dong?.find((h) => String(h.ma_hd) === v.hd)?.loai_hd === 'BAO_VE'
-const studentList = (s, id) => students(s, id).map((sv) => [sv, person(s, sv)])
+const studentList = (s, v) => examinees(s, v).map((sv) => [sv, person(s, sv)])
+
+// lần 2 chỉ chấm người chưa đạt lần 1 (hoặc đã có phiếu ở hội đồng này), khớp với máy chủ
+const examinees = (s, v) => {
+  const all = students(s, v.topic)
+  const first = defensesOf(s, v.topic)[0]
+  if (!isDefense(s, v) || !first || String(first.ma_hd) === v.hd) return all
+  return all.filter((sv) => s.diem_hoc_phan_sv?.some((d) => String(d.ma_de_tai) === v.topic && d.ma_sv === sv && d.ket_qua_bao_ve === 'KHONG_DAT')
+    || s.phieu_cham_hoi_dong?.some((p) => String(p.ma_hd) === v.hd && String(p.ma_de_tai) === v.topic && p.ma_sv === sv))
+}
 
 // bảng điểm đã khóa sổ, xuất ra tệp .xlsx có định dạng (chức năng 6.12)
 function exportGrades(s) {
-  const head = ['Mã sinh viên', 'Họ tên', 'Đề tài', 'A11', 'A12', 'A13', 'A14', 'A22', 'Tổng kết']
+  const head = ['Mã sinh viên', 'Họ tên', 'Đề tài', 'A11', 'A12', 'A13', 'A14', 'A22', 'Tổng kết', 'Kết quả']
   const rows = (s.diem_hoc_phan_sv || []).filter((d) => d.da_khoa_so_hoc_phan).map((d) => [d.ma_sv, person(s, d.ma_sv), topicName(s, d.ma_de_tai),
-    d.a11_5, d.a12_10, d.a13_15, d.a14_15, d.a22_55, d.diem_tong_ket])
+    d.a11_5, d.a12_10, d.a13_15, d.a14_15, d.a22_55, d.diem_tong_ket, d.ket_qua_bao_ve === 'DAT' ? 'Đạt' : 'Không đạt'])
   if (!rows.length) return window.alert('Chưa có điểm nào đã khóa sổ.')
   return saveXlsx(`bang-diem-${s.dot_do_an?.ma_dot || 'dot'}`, [head, ...rows], 'Bảng điểm học phần đã khóa sổ')
     .catch((e) => window.alert(e.message))
@@ -34,7 +43,7 @@ export const diem = {
       title: 'Phiếu chấm của tôi',
       roles: ['GV'],
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/my-score`,
-      fields: (s, v) => [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), ...students(s, v.topic).map((sv) => F('d:' + sv, `Điểm (0–10): ${person(s, sv)}`, { type: 'number', min: 0, max: 10 }))],
+      fields: (s, v) => [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), ...examinees(s, v).map((sv) => F('d:' + sv, `Điểm (0–10): ${person(s, sv)}`, { type: 'number', min: 0, max: 10 }))],
       body: (v) => ({ scores: collect(v, 'd:') }),
     },
     {
@@ -44,18 +53,18 @@ export const diem = {
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/scores`,
       fields: (s, v) => {
         const seats = board(s, v).filter((m) => !v.away?.includes(m.ma_gv))
-        const present = students(s, v.topic).filter((sv) => !v.vang?.includes(sv))
+        const present = examinees(s, v).filter((sv) => !v.vang?.includes(sv))
         // điểm thành viên đã tự ghi: để trống ô thì máy chủ dùng điểm này
         const own = (sv, gv) => s.phieu_cham_hoi_dong?.find((p) => String(p.ma_hd) === v.hd && String(p.ma_de_tai) === v.topic && p.ma_sv === sv && p.ma_gv === gv)?.diem_ca_nhan
         return [
           Sel('hd', 'Hội đồng', councils),
           Sel('topic', 'Đề tài', councilTopics),
           Opt('away', 'Thành viên hội đồng vắng họp', { type: 'multi', options: () => board(s, v).map((m) => [m.ma_gv, person(s, m.ma_gv)]) }),
-          Opt('vang', 'Sinh viên vắng', { type: 'multi', options: () => studentList(s, v.topic) }),
+          Opt('vang', 'Sinh viên vắng', { type: 'multi', options: () => studentList(s, v) }),
           ...present.flatMap((sv) => seats.map((m) => (own(sv, m.ma_gv) != null
             ? Opt(`d:${sv}|${m.ma_gv}`, `${person(s, sv)} · ${person(s, m.ma_gv)} (0–10, đã tự ghi ${own(sv, m.ma_gv)})`, { type: 'number', min: 0, max: 10 })
             : F(`d:${sv}|${m.ma_gv}`, `${person(s, sv)} · ${person(s, m.ma_gv)} (0–10)`, { type: 'number', min: 0, max: 10 })))),
-          ...(isDefense(s, v) ? [Opt('failed', 'Sinh viên bảo vệ không đạt', { type: 'multi', options: () => studentList(s, v.topic) })] : []),
+          ...(isDefense(s, v) ? [Opt('failed', 'Sinh viên bảo vệ không đạt', { type: 'multi', options: () => studentList(s, v) })] : []),
           Opt('noi_dung_hoi_dap', 'Nội dung hỏi đáp (ghi lý do nếu có sinh viên không đạt)', { type: 'textarea' }),
           Opt('yeu_cau_chinh_sua', 'Yêu cầu chỉnh sửa', { type: 'textarea' }),
         ]
@@ -82,7 +91,7 @@ export const diem = {
           ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần sửa tiếp', { type: 'textarea' })] : []),
         ]),
       ],
-      body: without('id'),
+      body: ({ id, ...v }, s) => ({ ...v, tep: s.xac_nhan_chinh_sua_bm11?.find((x) => String(x.ma_bm11) === id)?.tep_bao_cao_luu_chieu_url }),
     },
     { title: 'Ký duyệt bảng điểm', when: (s) => signable(s).length > 0, warn: (s) => `Sẽ ký ${signable(s).length} đề tài đã đủ điểm: ${signable(s).map((t) => t.ten_de_tai).join('; ')}.`, confirm: 'Chữ ký không có chức năng rút lại.', roles: ['BCN'], path: () => '/grades/sign', fields: [], body: empty },
     { title: 'Xuất bảng điểm', roles: ['GVU'], run: exportGrades },

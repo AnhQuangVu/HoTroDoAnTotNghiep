@@ -105,7 +105,7 @@ public class ReminderService {
     /** Người nhận → các dòng việc còn thiếu, cho những hạn có số ngày còn lại thỏa điều kiện. */
     public Map<String, List<String>> pending(IntPredicate daysLeft, boolean warnLate) {
         Map<String, List<String>> out = new TreeMap<>();
-        var cohort = cohorts.findFirstByOrderByNgayBatDauDesc();
+        var cohort = cohorts.hienTai();
         if (cohort.isEmpty()) return out;
         DotDoAn d = cohort.get();
         BiConsumer<String, String> add = (who, what) -> {

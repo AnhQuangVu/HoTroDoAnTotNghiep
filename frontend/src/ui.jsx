@@ -307,7 +307,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
   const dirty = !result && !action.check && Object.entries(values).some(([k, x]) => String(x ?? '') !== String(current[k] ?? ''))
   const [opened, setOpened] = useState(false)
   const live = useRef(null)
-  live.current = { dirty, accounts: result?.accounts, close }
+  live.current = { dirty, locked: busy || !!result?.accounts, close }
 
   // Mở thì thêm một mục vào lịch sử: Back chỉ đóng hộp thoại, đang nhập dở thì hỏi lại. F5 cũng được hỏi.
   useEffect(() => {
@@ -315,7 +315,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
     const back = () => {
       if (!dialog.current?.open) return
       confirmDialog.current?.close()
-      if (!live.current.dirty && !live.current.accounts) return dialog.current.close()
+      if (!live.current.dirty && !live.current.locked) return dialog.current.close()
       history.pushState({ dialog: true }, '')
       if (!discardDialog.current.open) live.current.close()
     }
@@ -329,6 +329,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
     if (e.target !== dialog.current) return
     if (result?.accounts) return dialog.current.showModal() // Chrome vẫn đóng khi bấm Esc lần hai
     setOpened(false)
+    if (result) reload() // đã ghi dữ liệu: người dùng đọc xong kết quả mới tải lại
     if (history.state?.dialog) history.back() // đóng bằng nút hoặc Esc: bỏ mục đã thêm
   }
 
@@ -344,6 +345,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
 
   // đã nhập gì thì hỏi lại trước khi đóng, để lỡ bấm Esc hoặc Hủy không mất dữ liệu
   function close() {
+    if (busy) return // đang gửi, không hủy được nữa
     if (result?.accounts) return // mật khẩu chỉ hiện một lần: phải bấm Đóng
     if (dirty) { discardDialog.current.showModal(); discardDialog.current.querySelector('.primary').focus() } // Enter là nhập tiếp
     else dialog.current.close()
@@ -378,7 +380,6 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
       if (accounts || res.data?.errors?.length || res.data?.warnings?.length) {
         setResult({ message: res.message, errors: res.data.errors || [], warnings: res.data.warnings || [], accounts })
         setBusy(false)
-        if (!accounts) reload() // tải lại có thể dựng lại dòng và làm mất hộp thoại đang hiện mật khẩu
         return
       }
       dialog.current.close()
@@ -393,7 +394,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
 
   async function submit(e) {
     e.preventDefault()
-    if (result) { setResult(null); dialog.current.close(); if (result.accounts) reload(); return }
+    if (result) { setResult(null); dialog.current.close(); reload(); return }
     if (action.check) return checkTitle() // chỉ xem kết quả, hộp thoại giữ nguyên
     const v = { ...values, ...preset }
     for (const f of fields) {
@@ -455,7 +456,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
           {!result && warning && <p role="status" className="warning">{warning}</p>}
           {error && <p role="alert" className="alert">{error}</p>}
           <div className="dialog-foot">
-            {!result && <button type="button" className="btn ghost" onClick={close}>{action.check ? 'Đóng' : 'Hủy'}</button>}
+            {!result && <button type="button" className="btn ghost" disabled={busy} onClick={close}>{action.check ? 'Đóng' : 'Hủy'}</button>}
             <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : result ? 'Đóng' : action.check ? 'Kiểm tra' : ((typeof action.submitLabel === 'function' ? action.submitLabel(state) : action.submitLabel) || 'Thực hiện')}</button>
           </div>
         </form>

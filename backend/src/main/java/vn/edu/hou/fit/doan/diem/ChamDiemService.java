@@ -160,17 +160,17 @@ public class ChamDiemService {
 
             BigDecimal pb = reviews.findByMaDeTaiAndLoaiPhieu(maDeTai, "BM08_GVPB")
                     .flatMap(n -> reviewScores.findByMaNxAndMaSv(n.maNx, sv)).map(x -> x.diemPhanBien).orElse(avg);
-            // Vắng không phép: A22 = 0. Không đủ điều kiện bảo vệ (mục 5): điểm 0.
+            // Vắng bảo vệ: A22 và tổng kết bằng 0, không đạt. Không đủ điều kiện bảo vệ (mục 5): điểm 0.
             BigDecimal a22 = vang || !ok ? BigDecimal.ZERO
                     : TopicRules.round1(pb.add(avg).divide(BigDecimal.valueOf(2), 4, RoundingMode.HALF_UP));
             d.diemTbcHd = avg;
             d.a22_55 = a22;
             d.vangBaoVe = vang;
-            d.diemTongKet = !ok ? BigDecimal.ZERO : TopicRules.round1(part(d.a11_5, w(), "a11", "0.05")
+            d.diemTongKet = vang || !ok ? BigDecimal.ZERO : TopicRules.round1(part(d.a11_5, w(), "a11", "0.05")
                     .add(part(d.a12_10, w(), "a12", "0.10")).add(part(d.a13_15, w(), "a13", "0.15"))
                     .add(part(d.a14_15, w(), "a14", "0.15")).add(part(a22, w(), "a22", "0.55")));
             BigDecimal passScore = new BigDecimal(Body.text(w().getOrDefault("pass_score", "4.0")));
-            d.ketQuaBaoVe = !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) || d.diemTongKet.compareTo(passScore) < 0 ? "KHONG_DAT" : "DAT";
+            d.ketQuaBaoVe = vang || !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) || d.diemTongKet.compareTo(passScore) < 0 ? "KHONG_DAT" : "DAT";
             if (d.ketQuaBaoVe.equals("DAT")) passed++;
         }
 

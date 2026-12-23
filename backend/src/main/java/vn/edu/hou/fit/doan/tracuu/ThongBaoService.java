@@ -20,6 +20,7 @@ public class ThongBaoService {
             m("TBM_PHAN_CONG_GVHD", "Đã đề xuất giảng viên hướng dẫn", "SV HD"),
             m("BCN_KHONG_DUYET_GVHD", "Khoa trả lại đề xuất giảng viên hướng dẫn", "SV BM"),
             m("PHAN_CONG_GVHD_UC09A", "Khoa đã duyệt giảng viên hướng dẫn", "SV HD BM"),
+            m("GVHD_DUYET_DOI_TEN", "Giảng viên hướng dẫn đã cho ý kiến về yêu cầu đổi tên", "SV"),
             m("DANG_KY_BM03", "Nhóm đã đăng ký đề tài và nộp đề cương", "SV HD"),
             m("NOP_LAI_DE_CUONG_BM03", "Nhóm đã nộp lại đề cương", "HD"),
             m("DUYET_BM03_CHAM_A12", "Giảng viên hướng dẫn đã xử lý đề cương", "SV"),

@@ -1,8 +1,8 @@
-import { missingFor } from '../rows.js'
+import { defensesOf, missingFor } from '../rows.js'
 import { person, topic, lecturers, councils, councilTopics, F, Opt, Sel, fixed, approve, without, slotTable } from './chung.js'
 
 // còn sinh viên chưa đạt ở lần bảo vệ thứ nhất; máy chủ kiểm tra tiếp hạn 45 ngày
-const canRetake = (s, t) => ['CHO_BAO_VE_LAI', 'DA_BAO_VE_CHO_SUA'].includes(t.trang_thai_de_tai)
+const canRetake = (s, t) => t.cho_bao_ve_lan_2 && defensesOf(s, t.ma_de_tai).length === 1
   && !!s.diem_hoc_phan_sv?.some((d) => d.ma_de_tai === t.ma_de_tai && d.ket_qua_bao_ve === 'KHONG_DAT')
 // Trưởng bộ môn chỉ lập hội đồng cho đề tài của bộ môn mình.
 const inMyDepartment = (s, t) => {

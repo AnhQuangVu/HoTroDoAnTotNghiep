@@ -40,11 +40,13 @@ public class DiemService {
     public Res submitBm11(long id, Body in) {
         var t = rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
         if (t.dt().trangThaiDeTai.equals("CHO_BAO_VE_LAI")) throw ApiException.xungDot("Đề tài chưa bảo vệ đạt, đang chờ bảo vệ lần 2.");
+        XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
         var deadline = rules.currentCohort().hanChinhSuaBm11;
-        if (deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa BM-11.");
+        // bị yêu cầu sửa tiếp thì vẫn được nộp lại sau hạn, nếu không cả hai bên cùng bị chặn
+        // hạn của đợt tính cho lần 1, nên nhóm bảo vệ lần 2 không bị khóa theo hạn này
+        if (x.yeuCauSuaTiep == null && defense.defenses(id).size() < 2 && deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa BM-11.");
         String content = in.str("noi_dung_da_sua"), url = in.str("tep_bao_cao_luu_chieu_url");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.");
-        XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
         x.maDeTai = id;
         x.noiDungDaSua = content;
         x.tepBaoCaoLuuChieuUrl = url;
@@ -85,6 +87,9 @@ public class DiemService {
         if (!advisor && !secretary && !(who.equals("gvu") && me.is("GVU"))) throw ApiException.cam("Không đúng vai trò xác nhận.");
         if (!t.dt().trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA")) throw ApiException.xungDot("Đề tài không còn ở bước chỉnh sửa sau bảo vệ.");
         if (x.yeuCauSuaTiep != null) throw ApiException.xungDot("Bản chỉnh sửa đang được yêu cầu sửa tiếp, chờ sinh viên nộp lại.");
+        if (!in.str("tep").isEmpty() && !in.str("tep").equals(x.tepBaoCaoLuuChieuUrl)) {
+            throw ApiException.xungDot("Sinh viên vừa nộp bản mới. Hãy tải lại trang và xem bản mới trước khi ký.");
+        }
 
         if (who.equals("gvu")) {
             if (!x.xacNhanGvhd || !x.xacNhanThuKyHd) {
@@ -120,7 +125,8 @@ public class DiemService {
         groups.findByMaDotOrderByMaNhomDesc(maDot).forEach(g -> groupIds.add(g.maNhom));
         int count = 0;
         for (DeTai dt : topics.findAll()) {
-            if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai) || defense.waitingRetake(dt.maDeTai)) continue;
+            if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai) || defense.waitingRetake(dt.maDeTai)
+                    || defense.chuaKyChot(dt.maDeTai)) continue;
             var list = scores.findByMaDeTai(dt.maDeTai);
             if (list.stream().anyMatch(d -> d.diemTongKet == null)) continue;
             for (var d : list) {
@@ -129,7 +135,7 @@ public class DiemService {
                 count++;
             }
         }
-        if (count == 0) throw ApiException.xungDot("Không có điểm nào chờ ký duyệt.");
+        if (count == 0) throw ApiException.xungDot("Không có điểm nào chờ ký duyệt. Đề tài mà Chủ tịch hội đồng chưa ký chốt biên bản thì chưa ký duyệt được.");
         audit.log("BCN_KY_BANG_DIEM", "diem_hoc_phan_sv", maDot, null, Map.of("so_sv", count));
         return Res.ok("Đã ký duyệt bảng điểm của " + count + " sinh viên.");
     }
@@ -141,6 +147,7 @@ public class DiemService {
         if (defense.waitingRetake(id)) {
             throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên chờ bảo vệ lần 2 (trong 45 ngày kể từ lần 1).");
         }
+        if (defense.chuaKyChot(id)) throw ApiException.xungDot("Chưa thể khóa sổ: Chủ tịch hội đồng chưa ký chốt biên bản bảo vệ.");
         // Quá 45 ngày mà không bảo vệ lại: không đạt, đơn vị đào tạo giao đề tài khác (Phụ lục 20.1, 6e).
         if (dt.trangThaiDeTai.equals("CHO_BAO_VE_LAI")) dt.trangThaiDeTai = "KHONG_DAT";
         var list = scores.findByMaDeTai(id);

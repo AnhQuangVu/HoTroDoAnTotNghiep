@@ -11,6 +11,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // hai người ký cùng lúc không ghi đè chữ ký của nhau
 @Table(name = "xac_nhan_chinh_sua_bm11")
 public class XacNhanChinhSua {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) @Column(name = "ma_bm11") @JsonProperty("ma_bm11")

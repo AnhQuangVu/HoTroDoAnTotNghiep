@@ -192,6 +192,10 @@ public class XetBaoVeService {
         if (!verified(id) || TopicRules.rank(t.dt()) < 4) {
             throw ApiException.xungDot("Chỉ phân công phản biện sau khi Giáo vụ xác nhận hồ sơ bảo vệ đã đủ.");
         }
+        if (TopicRules.rank(t.dt()) >= 6) throw ApiException.xungDot("Đề tài đã bảo vệ, không đổi giảng viên phản biện được nữa.");
+        if (t.dt().maGvpb != null && !gv.equals(t.dt().maGvpb) && reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").isPresent()) {
+            throw ApiException.xungDot("Giảng viên phản biện hiện tại đã lập phiếu BM-08 nên không đổi người được nữa.");
+        }
         if (me.is("TBM")) {
             String dept = users.findById(me.id()).orElseThrow().maBoMon;
             if (dept != null && !dept.equals(t.nhom().maBoMon)) throw ApiException.cam("Bạn chỉ đề xuất phản biện cho đề tài thuộc bộ môn của mình.");

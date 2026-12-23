@@ -61,7 +61,7 @@ Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài li�
 - Sinh viên khai form đăng ký ngoài hệ thống. Giáo vụ Khoa nhập danh sách và lập nhóm 3–5 sinh viên; sinh viên không tự lập nhóm.
 - Mỗi giảng viên hướng dẫn 2–3 nhóm trong một đợt và không quá 10 nhóm trong một năm học.
 - BC1 và BC2 chỉ cho điểm A13, A14, không có đạt hay không đạt. Điểm do hội đồng chấm (trung bình các thành viên).
-- GVHD hoặc GVPB không đồng ý cho bảo vệ thì sinh viên nhận điểm 0. Điểm làm tròn một chữ số thập phân.
+- GVHD hoặc GVPB không đồng ý cho bảo vệ thì sinh viên nhận điểm 0. Sinh viên vắng bảo vệ cũng nhận tổng kết 0 điểm, không đạt. Điểm làm tròn một chữ số thập phân.
 - Bảo vệ lần 1 chưa đạt thì được bảo vệ lần 2 trong 45 ngày; không có lần 3 (Phụ lục 20.1, mục 6d, 6e).
 - Không được giảng viên hướng dẫn cho dự BC1/BC2 và không được bổ sung thì điểm mốc đó bằng 0.
 - Mọi bước phải có biểu mẫu tương ứng (BM-01 đến BM-11).

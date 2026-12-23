@@ -15,6 +15,10 @@ public class DangKyService {
     private static final int TOI_DA_MOT_NAM = 10;
 
     private final DotDoAnRepo cohorts;
+    private final NhanXetRepo reviews;
+    private final PhanBoDeTaiRepo slots;
+    private final ThanhVienHoiDongRepo seats;
+    private final HoiDongRepo councils;
     private final DonBm01Repo petitions;
     private final NhomSvRepo groups;
     private final ThanhVienNhomRepo members;
@@ -32,8 +36,13 @@ public class DangKyService {
     public DangKyService(DonBm01Repo petitions, NhomSvRepo groups, ThanhVienNhomRepo members, NguyenVongRepo wishes,
                          BoMonRepo departments, NguoiDungRepo users, DeTaiRepo topics, LichSuTaiLieuRepo history,
                          DiemHocPhanRepo scores, SimilarityService similarity,
-                         TopicRules rules, AuditService audit, Me me, DotDoAnRepo cohorts) {
+                         TopicRules rules, AuditService audit, Me me, DotDoAnRepo cohorts, NhanXetRepo reviews,
+                         PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats, HoiDongRepo councils) {
         this.cohorts = cohorts;
+        this.reviews = reviews;
+        this.slots = slots;
+        this.seats = seats;
+        this.councils = councils;
         this.petitions = petitions;
         this.groups = groups;
         this.members = members;
@@ -77,10 +86,11 @@ public class DangKyService {
         } else if (!d.trangThai.equals("CHO_DUYET") && !d.trangThai.equals("CHO_GV")) {
             throw ApiException.xungDot("Đơn này đã được xử lý.");
         }
+        String lyDo = ok ? "" : in.lyDoTraLai("sinh viên biết vì sao đơn bị từ chối");
         String old = d.trangThai;
         d.trangThai = !ok ? "TU_CHOI" : lecturer ? "CHO_DUYET" : "DA_DUYET";
-        audit.log(lecturer ? "GV_Y_KIEN_BM01" : ok ? "DUYET_BM01" : "TU_CHOI_BM01", "don_bm01", id,
-                Map.of("trang_thai", old), Map.of("trang_thai", d.trangThai));
+        audit.log(!ok ? "TU_CHOI_BM01" : lecturer ? "GV_Y_KIEN_BM01" : "DUYET_BM01", "don_bm01", id,
+                Map.of("trang_thai", old), ok ? Map.of("trang_thai", d.trangThai) : Map.of("trang_thai", d.trangThai, "ly_do", lyDo));
         return Res.ok(Map.of("trang_thai", d.trangThai), "Đã cập nhật trạng thái đơn BM-01.");
     }
 
@@ -321,6 +331,16 @@ public class DangKyService {
             if (gv.equals(dt.maGvpb) || gv.equals(dt.maGvpbDeXuat)) {
                 throw ApiException.xungDot("Giảng viên này đang được chỉ định phản biện đề tài của nhóm, không thể làm người hướng dẫn.");
             }
+            if (reviews.findByMaDeTaiAndLoaiPhieu(dt.maDeTai, "BM07_GVHD").isPresent()) {
+                throw ApiException.xungDot("Người hướng dẫn hiện tại đã lập phiếu nhận xét BM-07 nên không đổi người hướng dẫn được nữa.");
+            }
+            for (PhanBoDeTai p : slots.findByMaDeTai(dt.maDeTai)) { // hội đồng còn phải chấm thì người hướng dẫn không được ngồi
+                HoiDong h = councils.findById(p.maHd).orElseThrow();
+                if (List.of("YEU_CAU_SUA", "DA_NHAP_BIEN_BAN", "DA_DOI_CHIEU_BAN_CUNG").contains(h.trangThai)) continue;
+                if (seats.findByMaHd(h.maHd).stream().anyMatch(m -> m.maGv.equals(gv))) {
+                    throw ApiException.xungDot("Giảng viên này đang ngồi hội đồng \"" + h.tenHd + "\" sắp chấm đề tài của nhóm, không thể làm người hướng dẫn.");
+                }
+            }
         }
         // Khóa dòng giảng viên để hai yêu cầu đồng thời không cùng vượt định mức.
         NguoiDung lecturer = users.khoaDong(gv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy giảng viên."));
@@ -347,6 +367,9 @@ public class DangKyService {
         if (m.laTruongNhom) throw ApiException.xungDot("Không thể rút nhóm trưởng. Hãy nhờ Giáo vụ Khoa đổi nhóm trưởng trước.");
         DeTai dt = topics.findByMaNhom(maNhom).orElse(null);
         if (dt != null && TopicRules.rank(dt) > 1) throw ApiException.xungDot("Đề cương đã được duyệt, không thể thay đổi thành viên nhóm.");
+        if (dt != null && dt.trangThaiDeTai.equals("CHO_KHOA_DUYET")) {
+            throw ApiException.xungDot("Đề cương của nhóm đã được chấm điểm. Chỉ đổi được thành viên khi Khoa trả lại đề tài cho nhóm sửa.");
+        }
         if (dt != null) scores.findByMaDeTaiAndMaSv(dt.maDeTai, sv).ifPresent(scores::delete);
         members.delete(m);
         audit.log("RUT_KHOI_NHOM", "thanh_vien_nhom", maNhom + ":" + sv, null, null);
@@ -406,7 +429,10 @@ public class DangKyService {
         Map<String, Object> sim = similarity.check(title, goal);
         DeTai dt = new DeTai();
         dt.maNhom = g.maNhom;
-        dt.loaiHocPhan = in.str("loai_hoc_phan").equals("KLTN") ? "KLTN" : "DATN";
+        // Theo loại sinh viên đã khai trên form; không khai thì lấy loại chọn khi đăng ký.
+        String loai = rules.memberIds(g.maNhom).stream().map(sv -> users.findById(sv).orElseThrow().dkLoaiHocPhan)
+                .filter(Objects::nonNull).findFirst().orElse(in.str("loai_hoc_phan"));
+        dt.loaiHocPhan = loai.equals("KLTN") ? "KLTN" : "DATN";
         dt.tenDeTai = title;
         dt.mucTieu = goal;
         dt.phamVi = scope;
@@ -560,10 +586,17 @@ public class DangKyService {
         if (!t.dt().trangThaiDeTai.equals("CHO_SUA_DE_CUONG")) throw ApiException.xungDot("Đề cương hiện không có yêu cầu chỉnh sửa.");
         String url = in.str("de_cuong_bm03_url");
         if (url.isEmpty()) throw ApiException.sai("Vui lòng tải lên bản đề cương đã chỉnh sửa.");
+        DeTai dt = t.dt();
+        // Bị yêu cầu sửa thì được sửa cả tên và nội dung đề tài; ô không gửi thì giữ nguyên.
+        if (!in.str("ten_de_tai").isEmpty()) dt.tenDeTai = in.str("ten_de_tai");
+        if (!in.str("muc_tieu").isEmpty()) dt.mucTieu = in.str("muc_tieu");
+        if (!in.str("pham_vi").isEmpty()) dt.phamVi = in.str("pham_vi");
+        if (!in.str("cong_nghe").isEmpty()) dt.congNghe = in.str("cong_nghe");
+        dt.tyLeTrungAi = BigDecimal.valueOf(similarity.titleOverlap(dt.tenDeTai, dt.mucTieu == null ? "" : dt.mucTieu, id));
         addVersion(id, "DE_CUONG_BM03", url);
-        t.dt().deCuongBm03Url = url;
-        t.dt().trangThaiDeTai = "MOI_DANG_KY";
-        audit.log("NOP_LAI_DE_CUONG_BM03", "de_tai", id, null, Map.of("url", url));
+        dt.deCuongBm03Url = url;
+        dt.trangThaiDeTai = "MOI_DANG_KY";
+        audit.log("NOP_LAI_DE_CUONG_BM03", "de_tai", id, null, Map.of("url", url, "ten_de_tai", dt.tenDeTai));
         return Res.ok("Đã nộp lại đề cương, chờ giảng viên hướng dẫn duyệt.");
     }
 }

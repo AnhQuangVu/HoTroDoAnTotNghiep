@@ -49,6 +49,11 @@ public class HoiDongService {
                 .sorted(Comparator.comparing((HoiDong h) -> h.caHop)).toList();
     }
 
+    /** Còn biên bản bảo vệ chưa được Chủ tịch ký chốt, tức điểm vẫn có thể bị sửa. */
+    public boolean chuaKyChot(long maDeTai) {
+        return defenses(maDeTai).stream().anyMatch(h -> minutes.findByMaHdAndMaDeTai(h.maHd, maDeTai).map(b -> !b.kyChuTich).orElse(false));
+    }
+
     private boolean anyFailed(long maDeTai) {
         return rules.memberIds(rules.topic(maDeTai).dt().maNhom).stream()
                 .anyMatch(sv -> "KHONG_DAT".equals(rules.score(maDeTai, sv).ketQuaBaoVe));
@@ -241,7 +246,7 @@ public class HoiDongService {
         if (h.trangThai.equals("YEU_CAU_SUA") || h.trangThai.equals("DA_NHAP_BIEN_BAN") || h.trangThai.equals("DA_DOI_CHIEU_BAN_CUNG")) {
             throw ApiException.xungDot("Hội đồng đang ở trạng thái không xếp phòng được.");
         }
-        if (councils.findByCaHopAndPhongHoc(h.caHop, room).stream().anyMatch(x -> x.maHd != id)) {
+        if (councils.findByCaHopAndPhongHoc(h.caHop, room).stream().anyMatch(x -> x.maHd != id && !x.trangThai.equals("YEU_CAU_SUA"))) {
             throw ApiException.xungDot("Phòng " + room + " đã được sử dụng trong ca họp này.");
         }
         audit.log("XEP_PHONG_UC12", "hoi_dong", id, Collections.singletonMap("phong_hoc", h.phongHoc), Map.of("phong_hoc", room));

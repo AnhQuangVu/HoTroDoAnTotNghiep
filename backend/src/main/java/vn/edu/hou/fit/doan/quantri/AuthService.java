@@ -139,6 +139,7 @@ public class AuthService {
         if (old.equals(neu)) throw ApiException.sai("Mật khẩu mới phải khác mật khẩu hiện tại.");
         u.matKhauHash = passwords.encode(neu);
         u.phaiDoiMatKhau = false;
+        sessions.findByMaNd(me.id()).stream().filter(p -> !p.maPhien.equals(me.sid())).forEach(p -> p.daThuHoi = true);
         audit.log("DOI_MAT_KHAU", "nguoi_dung", me.id(), null, null);
         return Res.ok("Đã đổi mật khẩu.");
     }

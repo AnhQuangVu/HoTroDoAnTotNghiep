@@ -172,8 +172,9 @@ function Workspace({ user, onLogout }) {
   const emptyHint = (title) => {
     if (role !== 'SV') return undefined
     const hasGroup = !!state.nhom_sv?.length
+    const hasGvhd = !!state.nhom_sv?.[0]?.ma_gvhd
     const [text, name] = title === 'Nhóm sinh viên' ? ['Bạn chưa có nhóm. Giáo vụ Khoa lập nhóm theo mã nhóm bạn khai trên form đăng ký.']
-      : title === 'Đề tài' ? (hasGroup ? (closedOn(state, 'Đăng ký đề tài và nộp đề cương')
+      : title === 'Đề tài' ? (hasGroup ? !hasGvhd ? ['Nhóm bạn chưa có giảng viên hướng dẫn. Khoa phân công xong thì bạn đăng ký đề tài ở đây.'] : (closedOn(state, 'Đăng ký đề tài và nộp đề cương')
         ? [`Đã hết hạn nộp đề cương từ ${closedOn(state, 'Đăng ký đề tài và nộp đề cương')}. Hãy liên hệ Giáo vụ Khoa.`]
         : ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương']) : ['Bạn cần có nhóm trước khi đăng ký đề tài.'])
         : title === 'Hồ sơ đăng ký bảo vệ' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên đã cho phép bảo vệ.'] : []

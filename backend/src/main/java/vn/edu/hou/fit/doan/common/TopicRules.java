@@ -73,7 +73,7 @@ public class TopicRules {
     public boolean hasRole(String userId, String role) { return userRoles.existsByMaNdAndMaVaiTro(userId, role); }
 
     public DotDoAn currentCohort() {
-        return cohorts.findFirstByOrderByNgayBatDauDesc().orElseThrow(() -> ApiException.xungDot("Chưa có đợt đồ án nào."));
+        return cohorts.hienTai().orElseThrow(() -> ApiException.xungDot("Chưa có đợt đồ án nào."));
     }
 
     /** Bản ghi điểm của sinh viên; đã khóa sổ thì không cho sửa. */

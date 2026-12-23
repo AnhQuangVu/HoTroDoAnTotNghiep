@@ -80,7 +80,7 @@ export function tasks(state, allowed) {
   }
   // sinh viên có nhóm nhưng chưa đăng ký đề tài: chưa có dòng nào để gắn việc
   if (state.activeRole === 'SV') {
-    const mine = state.nhom_sv?.length && !state.de_tai.length ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong'] : null
+    const mine = state.nhom_sv?.[0]?.ma_gvhd && !state.de_tai.length ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong'] : null
     if (mine) {
       const due = state.dot_do_an?.[mine[1]]
       out.push({ module: 'Đăng ký đề tài', title: mine[0], about: '', due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, closed: closedOn(state, mine[0]) })

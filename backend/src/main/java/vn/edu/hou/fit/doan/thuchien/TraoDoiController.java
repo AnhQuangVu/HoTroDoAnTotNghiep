@@ -56,7 +56,7 @@ public class TraoDoiController {
     @Transactional
     public Res send(@PathVariable long id, @RequestBody Map<String, String> body) {
         participant(id);
-        String text = body.getOrDefault("noi_dung", "").trim();
+        String text = Objects.toString(body.get("noi_dung"), "").trim();
         if (text.isEmpty() || text.length() > 1000) throw ApiException.sai("Nội dung trao đổi từ 1 đến 1000 ký tự.");
         TraoDoi c = new TraoDoi();
         c.maDeTai = id;

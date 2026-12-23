@@ -46,19 +46,26 @@ public class DoiTenDeTaiService {
         boolean ok = in.requireBool("approve", "Thiếu quyết định đồng ý hoặc từ chối.");
         YeuCauDoiDeTai y = renames.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy yêu cầu đổi tên."));
         var t = rules.topic(y.maDeTai);
-        String old = y.trangThai;
+        String old = y.trangThai, lyDo = ok ? "" : in.str("ly_do");
         if (me.is("GV")) {
             if (!me.id().equals(t.nhom().maGvhd) || !old.equals("CHO_GVHD")) throw ApiException.cam("Yêu cầu này không chờ ý kiến của bạn.");
+            checkDecision(ok, in, t.dt());
             y.duyetGvhd = ok;
             y.trangThai = ok ? "CHO_KHOA" : "TU_CHOI";
-            audit.log("GVHD_DUYET_DOI_TEN", "yeu_cau_doi_de_tai", id, Map.of("trang_thai", old), Map.of("trang_thai", y.trangThai));
+            audit.log("GVHD_DUYET_DOI_TEN", "yeu_cau_doi_de_tai", id, Map.of("trang_thai", old), Map.of("trang_thai", y.trangThai, "ly_do", lyDo));
             return Res.ok(ok ? "Đã chuyển yêu cầu lên Khoa." : "Đã từ chối yêu cầu đổi tên.");
         }
         if (!old.equals("CHO_KHOA")) throw ApiException.xungDot("Yêu cầu này chưa đến bước Khoa duyệt hoặc đã được xử lý.");
+        checkDecision(ok, in, t.dt());
         y.duyetKhoa = ok;
         y.trangThai = ok ? "DA_DUYET" : "TU_CHOI";
         if (ok) t.dt().tenDeTai = y.tenMoi;
-        audit.log(ok ? "KHOA_DUYET_DOI_TEN" : "KHOA_KHONG_DUYET_DOI_TEN", "yeu_cau_doi_de_tai", id, Map.of("ten_cu", y.tenCu), Map.of("ten_moi", y.tenMoi, "trang_thai", y.trangThai));
+        audit.log(ok ? "KHOA_DUYET_DOI_TEN" : "KHOA_KHONG_DUYET_DOI_TEN", "yeu_cau_doi_de_tai", id, Map.of("ten_cu", y.tenCu), Map.of("ten_moi", y.tenMoi, "trang_thai", y.trangThai, "ly_do", lyDo));
         return Res.ok(ok ? "Đã duyệt đổi tên đề tài chính thức." : "Đã từ chối yêu cầu đổi tên.");
+    }
+
+    private static void checkDecision(boolean ok, Body in, DeTai dt) {
+        if (!ok) in.lyDoTraLai("sinh viên biết vì sao không được đổi tên");
+        else if (TopicRules.rank(dt) > 3) throw ApiException.xungDot("Đề tài đã qua báo cáo chuyên môn (BC2) nên không đổi tên được nữa. Hãy từ chối yêu cầu này.");
     }
 }

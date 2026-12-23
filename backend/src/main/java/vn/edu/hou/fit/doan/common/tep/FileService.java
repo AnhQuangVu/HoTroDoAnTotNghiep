@@ -53,7 +53,7 @@ public class FileService {
     /** Giới hạn theo cấu hình của đợt hiện tại (FR-01.4), mặc định 50 MB và 200 MB cho mã nguồn. */
     private long limitMb(String ext) {
         String key = ext.equals("zip") ? "max_zip_mb" : "max_pdf_mb";
-        Object v = cohorts.findFirstByOrderByNgayBatDauDesc().map(d -> d.cauHinhTrongSoJson.get(key)).orElse(null);
+        Object v = cohorts.hienTai().map(d -> d.cauHinhTrongSoJson.get(key)).orElse(null);
         return v instanceof Number n ? n.longValue() : ext.equals("zip") ? 200 : 50;
     }
 

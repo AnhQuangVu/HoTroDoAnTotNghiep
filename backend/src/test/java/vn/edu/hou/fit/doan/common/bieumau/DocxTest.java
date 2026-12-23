@@ -50,6 +50,6 @@ class DocxTest {
         assertEquals("Bảy phẩy năm", FormService.words(new BigDecimal("7.5")));
         assertEquals("Mười", FormService.words(new BigDecimal("10")));
         assertEquals("Không", FormService.words(BigDecimal.ZERO));
-        assertEquals("Tám phẩy ba", FormService.words(new BigDecimal("8.25")));
+        assertEquals("Tám phẩy hai năm", FormService.words(new BigDecimal("8.25")));
     }
 }

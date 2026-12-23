@@ -47,6 +47,17 @@ public class SimilarityService {
     }
 
     /** So tên và mục tiêu (FR-09.1); mức trùng là giá trị cao hơn của hai phép so. */
+    /** Tỷ lệ trùng lớn nhất với các đề tài khác, dùng khi nhóm nộp lại đề cương. */
+    public double titleOverlap(String title, String goal, long self) {
+        double max = 0;
+        for (DeTai t : topics.findAll()) {
+            if (t.maDeTai == self) continue;
+            max = Math.max(max, jaccard(title, t.tenDeTai));
+            if (!goal.isBlank() && t.mucTieu != null) max = Math.max(max, jaccard(goal, t.mucTieu));
+        }
+        return max;
+    }
+
     public Map<String, Object> check(String title, String goal) {
         List<Map<String, Object>> matches = new ArrayList<>();
         double max = 0;

@@ -114,6 +114,7 @@ public class QuanTriService {
         if (in.str("ma_nd").isEmpty() || in.str("ho_ten").isEmpty() || in.str("email").isEmpty()) {
             throw ApiException.sai("Vui lòng nhập đầy đủ mã số, họ tên và email.");
         }
+        if (!validEmail(in.str("email"))) throw ApiException.sai("Email không hợp lệ.");
         if (users.demTrung(in.str("ma_nd"), in.str("email")) > 0) throw ApiException.xungDot("Mã người dùng hoặc email đã tồn tại.");
         boolean tuSinh = password.isEmpty();
         if (tuSinh) password = matKhauTam();
@@ -213,6 +214,7 @@ public class QuanTriService {
         }
         if (in.has("email")) {
             if (!validEmail(in.str("email"))) throw ApiException.sai("Email không hợp lệ.");
+            if (users.demEmailNguoiKhac(id, in.str("email")) > 0) throw ApiException.xungDot("Email này đã thuộc tài khoản khác.");
             u.email = in.str("email");
             changed.put("email", u.email);
         }
@@ -244,6 +246,7 @@ public class QuanTriService {
         }
         u.matKhauHash = passwords.encode(pw);
         u.phaiDoiMatKhau = true;
+        sessions.findByMaNd(id).forEach(p -> p.daThuHoi = true);
         audit.log("DAT_LAI_MAT_KHAU", "nguoi_dung", id, null, null);
         return Res.ok(Map.of("password", pw), "Đã đặt lại mật khẩu.");
     }
@@ -297,6 +300,13 @@ public class QuanTriService {
                     || new BigDecimal(Body.text(cfg.get("pass_score"))).compareTo(BigDecimal.TEN) > 0) {
                 throw ApiException.sai("Điểm đạt tối thiểu phải từ 0 đến 10.");
             }
+        }
+        // Đổi công thức khi đã có điểm tổng kết thì một đợt có hai cách tính.
+        Map<String, String> macDinh = Map.of("a11", "0.05", "a12", "0.10", "a13", "0.15", "a14", "0.15", "a22", "0.55", "pass_score", "4.0");
+        boolean doiCongThuc = macDinh.keySet().stream().anyMatch(k -> cfg.containsKey(k) && new BigDecimal(Body.text(cfg.get(k)))
+                .compareTo(new BigDecimal(Body.text(dot.cauHinhTrongSoJson.getOrDefault(k, macDinh.get(k))))) != 0);
+        if (doiCongThuc && scores.findAll().stream().anyMatch(d -> d.diemTongKet != null && rules.topic(d.maDeTai).nhom().maDot.equals(dot.maDot))) {
+            throw ApiException.xungDot("Đợt đã có sinh viên được tính điểm tổng kết, không đổi trọng số hoặc điểm đạt được nữa.");
         }
         Map<String, Object> merged = new LinkedHashMap<>(dot.cauHinhTrongSoJson);
         merged.putAll(cfg);
