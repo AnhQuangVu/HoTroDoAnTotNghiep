@@ -395,7 +395,7 @@ public class DangKyService {
         if (members.findByMaDotAndMaSv(g.maDot, sv).isPresent()) {
             throw ApiException.xungDot("Sinh viên " + u.hoTen + " đã thuộc một nhóm khác trong đợt này.");
         }
-        DotDoAn dot = rules.currentCohort();
+        DotDoAn dot = rules.cohortOf(g);
         int maxMembers = gioiHan(dot, "max_group_members", 5);
         if (members.findByMaNhom(maNhom).size() >= maxMembers) {
             throw ApiException.xungDot("Nhóm đã đạt số thành viên tối đa (" + maxMembers + ").");
@@ -414,7 +414,7 @@ public class DangKyService {
     public Res registerTopic(Body in) {
         me.require("SV");
         String title = in.str("ten_de_tai");
-        String url = in.str("de_cuong_bm03_url");
+        String url = in.tep("de_cuong_bm03_url", Body.TAI_LIEU);
         if (title.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập tên đề tài và tải lên tệp đề cương BM-03.");
         String goal = in.str("muc_tieu"), scope = in.str("pham_vi"), tech = in.str("cong_nghe");
         if (goal.isEmpty() || scope.isEmpty() || tech.isEmpty()) throw ApiException.sai("Vui lòng nhập mục tiêu, phạm vi và công nghệ của đề tài.");
@@ -584,7 +584,7 @@ public class DangKyService {
     public Res resubmitOutline(long id, Body in) {
         var t = rules.memberTopic(id, 1, 1, "Đề cương hiện không có yêu cầu chỉnh sửa.");
         if (!t.dt().trangThaiDeTai.equals("CHO_SUA_DE_CUONG")) throw ApiException.xungDot("Đề cương hiện không có yêu cầu chỉnh sửa.");
-        String url = in.str("de_cuong_bm03_url");
+        String url = in.tep("de_cuong_bm03_url", Body.TAI_LIEU);
         if (url.isEmpty()) throw ApiException.sai("Vui lòng tải lên bản đề cương đã chỉnh sửa.");
         DeTai dt = t.dt();
         // Bị yêu cầu sửa thì được sửa cả tên và nội dung đề tài; ô không gửi thì giữ nguyên.

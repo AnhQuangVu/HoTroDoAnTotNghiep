@@ -6,7 +6,7 @@ import BusyButton from './busy.jsx'
 import TopicDetail from './detail.jsx'
 import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
-import { nextDays, waitingFor } from './rows.js'
+import { nextDays, oldCohort, waitingFor } from './rows.js'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
 
 // cột ghi một bước sẽ làm sau: chưa có thì là “Chưa”, không phải “Không” (dễ đọc thành bị từ chối)
@@ -88,6 +88,7 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
                     const v = value(r, f, h)
                     return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} />
                         : f === 'ten_de_tai' && r.ma_de_tai && r.trang_thai_de_tai ? <TopicDetail topic={r} state={state} /> : cell(v, f)}
+                      {((f === 'ten_de_tai' && r.trang_thai_de_tai) || (f === 'ten_nhom' && r.thanh_vien)) && oldCohort(state, r) && <small className="muted"> Đợt trước ({oldCohort(state, r)})</small>}
                       {f === 'trang_thai_de_tai' && ['SV', 'GV'].includes(state.activeRole)
                         && !(state.activeRole === 'SV' && nextDays(state, r) < 0 && waitingFor(state, r)) && <> <Due days={nextDays(state, r)} /></>}</td>
                   })}

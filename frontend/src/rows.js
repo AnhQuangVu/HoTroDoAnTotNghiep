@@ -17,14 +17,23 @@ const CLOSES = {
   'Nộp hồ sơ đăng ký bảo vệ': 'han_nop_ho_so_bv', 'Nộp bản chỉnh sửa sau bảo vệ': 'han_chinh_sua_bm11',
   BC1: 'han_nop_bc1', BC2: 'han_nop_bc2',
 }
-/** Ngày hết hạn nếu việc này đã khóa, không thì chuỗi rỗng. */
-export const closedOn = (s, what) => {
+/** Đợt mà dòng này thuộc về: đề tài đợt trước chưa xong tính hạn theo đợt của nó, không theo đợt hiện tại. */
+export const cohortOf = (s, row) => {
+  const nhom = row?.ma_nhom ?? s.de_tai?.find((t) => t.ma_de_tai === row?.ma_de_tai)?.ma_nhom
+  const ma = s.nhom_sv?.find((g) => g.ma_nhom === nhom)?.ma_dot ?? row?.ma_dot
+  return s.dot_cu?.find((d) => d.ma_dot === ma) || s.dot_do_an
+}
+/** Mã đợt trước của dòng này, để ghi cạnh tên; dòng của đợt hiện tại thì chuỗi rỗng. */
+export const oldCohort = (s, row) => { const d = cohortOf(s, row); return d && d !== s.dot_do_an ? d.ma_dot : '' }
+
+/** Ngày hết hạn nếu việc này đã khóa, không thì chuỗi rỗng. Không có dòng thì tính theo đợt hiện tại. */
+export const closedOn = (s, what, row) => {
   // giảng viên yêu cầu sửa tiếp thì vẫn được nộp lại sau hạn
   if (what === 'Nộp bản chỉnh sửa sau bảo vệ' && s.xac_nhan_chinh_sua_bm11?.some((x) => x.yeu_cau_sua_tiep)) return ''
   // hạn của đợt tính cho lần 1, nhóm bảo vệ lần 2 hoặc được hoãn sang buổi khác không bị khóa
   if (what === 'Nộp bản chỉnh sửa sau bảo vệ' && s.hoan_bao_ve?.length) return ''
   if (what === 'Nộp bản chỉnh sửa sau bảo vệ' && s.de_tai?.some((t) => defensesOf(s, t.ma_de_tai).length > 1)) return ''
-  const due = s.dot_do_an?.[CLOSES[what]]
+  const due = cohortOf(s, row)?.[CLOSES[what]]
   return due && daysUntil(due) < 0 ? date(due) : ''
 }
 
@@ -112,7 +121,7 @@ export const defensesOf = (s, id) => (s.phan_bo_de_tai_hoi_dong || []).filter((p
 /** Ngày họp của buổi bảo vệ gần nhất đã xếp; chưa xếp thì undefined. */
 export const defenseDay = (s, id) => defensesOf(s, id).at(-1)?.ca_hop.slice(0, 10)
 /** Số ngày tới hạn của bước tiếp theo; đã có lịch bảo vệ thì tính theo ngày họp, không theo mốc chung của đợt. */
-export const nextDays = (s, t) => daysUntil((t.trang_thai_de_tai === 'DU_DK_BAO_VE' && defenseDay(s, t.ma_de_tai)) || s.dot_do_an?.[NEXT[t.trang_thai_de_tai]])
+export const nextDays = (s, t) => daysUntil((t.trang_thai_de_tai === 'DU_DK_BAO_VE' && defenseDay(s, t.ma_de_tai)) || cohortOf(s, t)?.[NEXT[t.trang_thai_de_tai]])
 
 /** Đã có buổi bảo vệ được xếp mà chưa lập biên bản. */
 export const waitingDefense = (s, t) => defensesOf(s, t.ma_de_tai).some((h) => !minutes(s, { ma_hd: h.ma_hd, ma_de_tai: t.ma_de_tai }))
@@ -157,8 +166,8 @@ export const ROW_ACTIONS = {
   'Khóa hoặc mở khóa tài khoản': user((u) => (u.trang_thai_khoa ? 'Mở khóa' : 'Khóa')),
   'Đặt lại mật khẩu': user('Mật khẩu'),
 
-  'Rà soát điều kiện tham gia': byId('candidate', 'ma_nd', 'Rà soát', (u) => ['CHO_RA_SOAT', 'DU_DK', 'KHONG_DU_DK'].includes(u.dk_trang_thai)),
-  'Duyệt sinh viên đủ điều kiện': { on: 'candidate', label: 'Duyệt', preset: (u) => ({ ma_sv: u.ma_nd }), when: (u) => u.dk_trang_thai === 'DU_DK' },
+  'Rà soát điều kiện tham gia': byId('candidate', 'ma_nd', 'Rà soát', (u, s) => u.dk_ma_dot === s.dot_do_an?.ma_dot && ['CHO_RA_SOAT', 'DU_DK', 'KHONG_DU_DK'].includes(u.dk_trang_thai)),
+  'Duyệt sinh viên đủ điều kiện': { on: 'candidate', label: 'Duyệt', preset: (u) => ({ ma_sv: u.ma_nd }), when: (u, s) => u.dk_ma_dot === s.dot_do_an?.ma_dot && u.dk_trang_thai === 'DU_DK' },
   'Ghi nhận sức khỏe, kỷ luật, học phí': byId('candidate', 'ma_nd', 'Điều kiện bảo vệ', () => true),
   'Phê duyệt đề tài': topic('Phê duyệt', (t) => t.trang_thai_de_tai === 'CHO_KHOA_DUYET'),
 

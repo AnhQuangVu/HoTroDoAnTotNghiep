@@ -279,6 +279,7 @@ class LuongDuyetVaTraLaiTest {
         db.update("INSERT INTO thanh_vien_hoi_dong (ma_hd, ma_gv, vai_tro_hd) VALUES (910,'GV_TBM','THU_KY'), (911,'GV_HA','THU_KY')");
         db.update("INSERT INTO phan_bo_de_tai_hoi_dong (ma_hd, ma_de_tai, thu_tu_bao_cao) VALUES (910,910,1), (911,910,1)");
         Map<String, Object> ban = Map.of("noi_dung_da_sua", "Da sua", "tep_bao_cao_luu_chieu_url", "/api/files/x.pdf");
+        send(sv, 422, "/topics/910/bm11", Map.of("noi_dung_da_sua", "Da sua", "tep_bao_cao_luu_chieu_url", "/api/files/x.docx")); // sau bảo vệ chỉ nhận PDF
         send(sv, 200, "/topics/910/bm11", ban);
         String ky = "/bm11/" + db.queryForObject("SELECT ma_bm11 FROM xac_nhan_chinh_sua_bm11 WHERE ma_de_tai = 910", Long.class) + "/sign";
         Map<String, Object> gvhd = Map.of("who", "gvhd", "approve", true), thuKy = Map.of("who", "tk", "approve", true), nhan = Map.of("who", "gvu");
@@ -385,9 +386,29 @@ class LuongDuyetVaTraLaiTest {
     }
 
     @Test
+    void giuTungLanGopYPhanBien() throws Exception {
+        state("DA_CHAM_BC2");
+        db.update("DELETE FROM lich_su_tai_lieu WHERE ma_de_tai = 910");
+        db.update("UPDATE de_tai SET ma_gvpb = 'GV_HA', pb_yeu_cau_sua = NULL, pb_phan_hoi = NULL, pb_tep_sua_url = NULL WHERE ma_de_tai = 910");
+        String gopY = "/topics/910/pb-feedback", traLoi = "/topics/910/pb-response";
+        send(tk, 200, gopY, Map.of("noi_dung", "Thieu kiem thu"));
+        send(tk, 200, gopY, Map.of("noi_dung", "Thieu so do")); // chưa trả lời thì nối thêm
+        send(sv, 422, traLoi, Map.of("noi_dung", "Da sua", "tep_url", "/api/files/l1.zip"));
+        send(sv, 200, traLoi, Map.of("noi_dung", "Da bo sung", "tep_url", "/api/files/l1.docx"));
+        send(tk, 200, gopY, Map.of("noi_dung", "Sua ket luan"));
+        send(sv, 200, traLoi, Map.of("noi_dung", "Da sua ket luan", "tep_url", "/api/files/l2.pdf"));
+        var lan = db.queryForList("SELECT concat_ws('|', phien_ban, gop_y, tra_loi, tep_url) FROM lich_su_tai_lieu WHERE ma_de_tai = 910 AND loai_tai_lieu = 'SUA_PHAN_BIEN' ORDER BY phien_ban", String.class);
+        assertEquals(List.of("1|Thieu kiem thu\nThieu so do|Da bo sung|/api/files/l1.docx", "2|Sua ket luan|Da sua ket luan|/api/files/l2.pdf"), lan);
+        assertTrue(get("/state", tk).contains("Da bo sung")); // phản biện xem lại được lần trước
+        db.update("UPDATE de_tai SET pb_yeu_cau_sua = NULL, pb_phan_hoi = NULL, pb_tep_sua_url = NULL WHERE ma_de_tai = 910");
+    }
+
+    @Test
     void danhGiaDungBaiTuanDaChon() throws Exception {
         state("DANG_THUC_HIEN");
         Map<String, Object> tuan = new HashMap<>(Map.of("tuan_thu", 1, "tep_bao_cao_url", "/api/files/a.pdf"));
+        send(sv, 422, "/topics/910/progress", Map.of("tuan_thu", 1, "tep_bao_cao_url", "/api/files/a.pptx")); // tài liệu chỉ nhận Word, PDF
+        send(sv, 422, "/topics/910/progress", Map.of("tuan_thu", 1, "tep_bao_cao_url", "/api/files/a.pdf", "tep_source_url", "/api/files/a.pdf"));
         long bai1 = send(sv, 200, "/topics/910/progress", tuan).at("/data/ma_nop").asLong();
         tuan.put("tuan_thu", 2);
         long bai2 = send(sv, 200, "/topics/910/progress", tuan).at("/data/ma_nop").asLong();

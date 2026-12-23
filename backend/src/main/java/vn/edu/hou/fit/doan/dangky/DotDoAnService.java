@@ -47,9 +47,11 @@ public class DotDoAnService {
         }
     }
 
-    /** Sửa các mốc hạn của đợt hiện tại. */
+    /** Sửa các mốc hạn của đợt hiện tại, hoặc của đợt trước còn đề tài chưa xong ({ma_dot}). */
     public Res updateDeadlines(Body in) {
-        DotDoAn dot = rules.currentCohort();
+        DotDoAn now = rules.currentCohort();
+        String ma = in.strOr("ma_dot", now.maDot);
+        DotDoAn dot = cohorts.findById(ma).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đợt đồ án."));
         me.require("GVU"); // mốc hạn của đợt: Giáo vụ Khoa (FR-02.3)
         Map<String, Object> changed = new LinkedHashMap<>();
         MOC_HAN.forEach((key, set) -> {
@@ -58,13 +60,14 @@ public class DotDoAnService {
             changed.put(key, in.str(key));
         });
         if (changed.isEmpty()) throw ApiException.sai("Không có thay đổi nào để lưu.");
-        validateTimeline(dot);
+        // Đợt trước đã hết ngày thì gia hạn cho đề tài còn lại phải vượt qua ngày kết thúc của đợt.
+        validateTimeline(dot, dot.ngayBatDau.isBefore(now.ngayBatDau));
         cohorts.save(dot);
         audit.log("CAP_NHAT_MOC_HAN", "dot_do_an", dot.maDot, null, changed);
         return Res.ok("Đã lưu lịch hạn đợt đồ án.");
     }
 
-    private static void validateTimeline(DotDoAn d) {
+    private static void validateTimeline(DotDoAn d, boolean quaNgayKetThuc) {
         LocalDate[][] seq = {
                 { d.hanNopDonBm01, d.hanDangKyNhom },
                 { d.hanDangKyNhom, d.hanNopDeCuong },
@@ -89,7 +92,7 @@ public class DotDoAnService {
         };
         LocalDate[] all = { d.hanNopDonBm01, d.hanDangKyNhom, d.hanNopDeCuong, d.hanDoiDeTai, d.hanNopBc1, d.hanNopBc2, d.hanNopHoSoBv, d.hanBaoVe, d.hanChinhSuaBm11 };
         for (LocalDate dt : all) {
-            if (dt != null && (dt.isBefore(d.ngayBatDau) || dt.isAfter(d.ngayKetThuc))) {
+            if (dt != null && (dt.isBefore(d.ngayBatDau) || !quaNgayKetThuc && dt.isAfter(d.ngayKetThuc))) {
                 throw ApiException.sai("Các mốc hạn phải nằm trong khoảng thời gian của đợt (" + d.ngayBatDau + " đến " + d.ngayKetThuc + ").");
             }
         }
@@ -140,7 +143,7 @@ public class DotDoAnService {
             if (!in.str(key).isEmpty()) set.accept(dot, date(in.str(key), "Mốc hạn không hợp lệ."));
         });
         suggestDeadlines(dot);
-        validateTimeline(dot);
+        validateTimeline(dot, false);
         int n = 1;
         do dot.maDot = "DOT-" + year.substring(0, 4) + "-" + n++;
         while (cohorts.existsById(dot.maDot));
@@ -150,6 +153,6 @@ public class DotDoAnService {
         audit.log("TAO_DOT_MOI", "dot_do_an", dot.maDot, null, Map.of("nam_hoc", year));
         return Res.ok(Map.of("ma_dot", dot.maDot), from.isAfter(LocalDate.now())
                 ? "Đã tạo đợt mới. Đợt này thành đợt hiện tại từ ngày " + from.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "; đến lúc đó hệ thống vẫn dùng đợt đang chạy."
-                : "Đã tạo đợt mới. Đợt này là đợt hiện tại; dữ liệu đợt cũ được chuyển vào kho lưu trữ.");
+                : "Đã tạo đợt mới. Đợt này là đợt hiện tại; đề tài chưa xong của đợt trước vẫn hiện để làm tiếp.");
     }
 }

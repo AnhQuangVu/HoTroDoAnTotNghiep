@@ -23,6 +23,11 @@ public class LichSuTaiLieu {
     public String tepUrl;
     @Column(name = "phien_ban") @JsonProperty("phien_ban")
     public Integer phienBan;
+    /** Chỉ có ở bản sửa theo góp ý phản biện: góp ý của giảng viên và câu trả lời của sinh viên. */
+    @Column(name = "gop_y") @JsonProperty("gop_y")
+    public String gopY;
+    @Column(name = "tra_loi") @JsonProperty("tra_loi")
+    public String traLoi;
     @Column(name = "ngay_tao") @JsonProperty("ngay_tao")
     public LocalDateTime ngayTao = LocalDateTime.now();
 }

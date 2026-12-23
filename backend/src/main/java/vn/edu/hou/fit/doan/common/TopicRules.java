@@ -76,6 +76,12 @@ public class TopicRules {
         return cohorts.hienTai().orElseThrow(() -> ApiException.xungDot("Chưa có đợt đồ án nào."));
     }
 
+    /** Đợt của nhóm: hạn nộp và trọng số tính theo đợt này, kể cả khi đợt mới đã bắt đầu. */
+    public DotDoAn cohortOf(NhomSv nhom) { return cohorts.findById(nhom.maDot).orElseThrow(); }
+
+    /** Đề tài của đợt trước chưa xong: vẫn phải hiện để các bên làm tiếp. */
+    public List<DeTai> carriedOver() { return topics.chuaXongNgoaiDot(currentCohort().maDot); }
+
     /** Bản ghi điểm của sinh viên; đã khóa sổ thì không cho sửa. */
     public DiemHocPhan score(long maDeTai, String maSv) {
         return scores.findByMaDeTaiAndMaSv(maDeTai, maSv)

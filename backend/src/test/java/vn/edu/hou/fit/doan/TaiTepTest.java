@@ -27,6 +27,7 @@ class TaiTepTest {
         r.add("spring.datasource.url", () -> System.getenv("TEST_DB_URL"));
         r.add("spring.datasource.username", () -> System.getenv("TEST_DB_USER"));
         r.add("spring.datasource.password", () -> System.getenv("TEST_DB_PASSWORD"));
+        r.add("app.upload-dir", () -> System.getProperty("java.io.tmpdir") + "/doan-kiem-thu-tep");
         r.add("app.jwt-secret", () -> "khoa-chi-dung-khi-kiem-thu-0123456789");
     }
 
@@ -50,5 +51,25 @@ class TaiTepTest {
         assertEquals(404, download("GV_DUNG", "GV"), "có quyền, tệp không tồn tại");
         assertEquals(403, download("GV_NAM", "GV"));
         assertEquals(404, download("BCN01", "BCN"));
+    }
+
+    @Test
+    void chanTepSaiDinhDang() throws Exception {
+        var body = json.writeValueAsString(Map.of("identity", "2021600101", "password", "123456", "role", "SV"));
+        var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
+        String token = json.readTree(res.getContentAsString()).at("/data/token").asText();
+        assertEquals(200, upload(token, "bao-cao.pdf", "%PDF-1.7"));
+        assertEquals(200, upload(token, "ma-nguon.zip", "PK\u0003\u0004"));
+        assertEquals(200, upload(token, "bao-cao.docx", "PK\u0003\u0004"));
+        assertEquals(200, upload(token, "slide.pptx", "PK\u0003\u0004"));
+        assertEquals(422, upload(token, "chay.exe", "MZ"));
+        assertEquals(422, upload(token, "gia-word.docx", "MZ"));
+        assertEquals(422, upload(token, "word-doi-duoi.pdf", "PK\u0003\u0004"));
+    }
+
+    private int upload(String token, String name, String content) throws Exception {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", name, null, content.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1));
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/upload").file(file)
+                .header("Authorization", "Bearer " + token)).andReturn().getResponse().getStatus();
     }
 }

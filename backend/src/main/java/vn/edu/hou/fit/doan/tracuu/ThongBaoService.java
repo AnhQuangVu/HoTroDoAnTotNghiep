@@ -89,17 +89,76 @@ public class ThongBaoService {
         this.departments = departments;
     }
 
-    public List<Map<String, Object>> list() {
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (NhatKy log : logs.findTop400ByHanhDongInOrderByMaLogDesc(MAU.keySet())) {
-            if (me.id().equals(log.maNd)) continue;
-            Mau mau = MAU.get(log.hanhDong);
-            String about = about(log, mau.nhan());
-            if (about == null) continue;
-            out.add(Map.of("ma", log.maLog, "noi_dung", mau.noiDung() + ketQua(log) + lyDo(log), "doi_tuong", about, "thoi_gian", log.thoiGian));
-            if (out.size() == 30) break;
+    private static final int TOI_DA = 100;
+
+    /** Các bản ghi liên quan đến người đang đăng nhập, kèm tư cách của họ với từng bản ghi. Tính một lần nên không phải tra lại theo từng dòng nhật ký. */
+    private static class LienQuan {
+        final Map<String, Set<String>> tuCach = new HashMap<>(); // "bảng:mã" → SV, HD, PB, TV, BM
+        final Map<String, String> ten = new HashMap<>();
+        final Map<String, Set<String>> ma = new HashMap<>(); // bảng → các mã
+
+        void them(String bang, Object id, String tenGoi, Collection<String> cach) {
+            String k = bang + ":" + id;
+            tuCach.computeIfAbsent(k, x -> new HashSet<>()).addAll(cach);
+            ten.putIfAbsent(k, tenGoi);
+            ma.computeIfAbsent(bang, x -> new HashSet<>(Set.of("-"))).add(String.valueOf(id));
         }
-        return out;
+
+        Set<String> cach(String bang, Object id) { return tuCach.getOrDefault(bang + ":" + id, Set.of()); }
+
+        /** Không có mã nào thì dùng "-", vì câu IN không nhận danh sách rỗng. */
+        Set<String> cacMa(String bang) { return ma.getOrDefault(bang, Set.of("-")); }
+    }
+
+    private LienQuan lienQuan() {
+        String toi = me.id();
+        LienQuan lq = new LienQuan();
+        Map<Long, NhomSv> nhom = new HashMap<>();
+        for (ThanhVienNhom m : members.findByMaSv(toi)) groups.findById(m.maNhom).ifPresent(g -> { nhom.put(g.maNhom, g); lq.them("nhom_sv", g.maNhom, g.tenNhom, Set.of("SV")); });
+        for (NhomSv g : groups.findByMaGvhd(toi)) { nhom.put(g.maNhom, g); lq.them("nhom_sv", g.maNhom, g.tenNhom, Set.of("HD")); }
+        if (me.is("TBM")) { // chưa ghi bộ môn thì phụ trách tất cả, như ở các bước đề xuất
+            String bm = users.findById(toi).map(u -> u.maBoMon).orElse(null);
+            for (BoMon b : bm == null ? departments.findAll() : departments.findAllById(List.of(bm))) lq.them("bo_mon", b.maBoMon, b.tenBoMon, Set.of("BM"));
+            for (NhomSv g : bm == null ? groups.findAll() : groups.findByMaBoMon(bm)) { nhom.put(g.maNhom, g); lq.them("nhom_sv", g.maNhom, g.tenNhom, Set.of("BM")); }
+            for (HoiDong h : bm == null ? councils.findAll() : councils.findByMaBoMon(bm)) lq.them("hoi_dong", h.maHd, h.tenHd, Set.of("BM"));
+        }
+        Set<Long> deTai = new HashSet<>(), lamViec = new HashSet<>(); // lamViec: có tư cách khác Trưởng bộ môn
+        if (!nhom.isEmpty()) for (DeTai t : topics.findByMaNhomIn(nhom.keySet())) { deTai.add(t.maDeTai); lq.them("de_tai", t.maDeTai, t.tenDeTai, lq.cach("nhom_sv", t.maNhom)); }
+        for (DeTai t : topics.findByMaGvpb(toi)) { deTai.add(t.maDeTai); lq.them("de_tai", t.maDeTai, t.tenDeTai, Set.of("PB")); }
+        for (Long id : deTai) if (!lq.cach("de_tai", id).equals(Set.of("BM"))) lamViec.add(id);
+        if (!lamViec.isEmpty()) {
+            for (NopSanPhamDot n : submissions.findByMaDeTaiIn(lamViec)) lq.them("nop_san_pham_dot", n.maNop, lq.ten.get("de_tai:" + n.maDeTai), lq.cach("de_tai", n.maDeTai));
+            for (YeuCauDoiDeTai y : renames.findByMaDeTaiIn(lamViec)) lq.them("yeu_cau_doi_de_tai", y.maYc, lq.ten.get("de_tai:" + y.maDeTai), lq.cach("de_tai", y.maDeTai));
+        }
+        Map<Long, Set<String>> hoiDong = new HashMap<>();
+        for (ThanhVienHoiDong s : seats.findByMaGv(toi)) hoiDong.computeIfAbsent(s.maHd, x -> new HashSet<>()).add("TV");
+        if (!deTai.isEmpty()) for (PhanBoDeTai p : slots.findByMaDeTaiIn(deTai)) hoiDong.computeIfAbsent(p.maHd, x -> new HashSet<>()).addAll(lq.cach("de_tai", p.maDeTai));
+        for (HoiDong h : councils.findAllById(hoiDong.keySet())) lq.them("hoi_dong", h.maHd, h.tenHd, hoiDong.get(h.maHd));
+        return lq;
+    }
+
+    private static final Set<String> BANG_RIENG = Set.of("bo_mon", "nhom_sv", "hoi_dong", "nop_san_pham_dot", "yeu_cau_doi_de_tai");
+
+    public List<Map<String, Object>> list() {
+        LienQuan lq = lienQuan();
+        List<Map<String, Object>> out = new ArrayList<>();
+        long truoc = Long.MAX_VALUE;
+        while (true) {
+            // Lọc theo người ngay trong cơ sở dữ liệu, nên việc của nhóm khác không đẩy tin của mình ra ngoài.
+            List<NhatKy> page = lq.ma.isEmpty() ? List.of() : logs.lienQuan(MAU.keySet(), truoc, me.id(), lq.cacMa("bo_mon"), lq.cacMa("nhom_sv"),
+                    lq.cacMa("hoi_dong"), lq.cacMa("nop_san_pham_dot"), lq.cacMa("yeu_cau_doi_de_tai"), lq.cacMa("de_tai"));
+            for (NhatKy log : page) {
+                truoc = log.maLog;
+                Mau mau = MAU.get(log.hanhDong);
+                String bang = BANG_RIENG.contains(log.bangTacDong) ? log.bangTacDong : "de_tai";
+                String khoa = bang.equals("bo_mon") ? log.maBanGhi : log.maBanGhi.replaceFirst("^.*?([0-9]+)$", "$1");
+                if (Collections.disjoint(lq.cach(bang, khoa), List.of(mau.nhan().split(" ")))) continue;
+                out.add(Map.of("ma", log.maLog, "noi_dung", mau.noiDung() + ketQua(log) + lyDo(log),
+                        "doi_tuong", String.valueOf(lq.ten.get(bang + ":" + khoa)), "thoi_gian", log.thoiGian));
+                if (out.size() == TOI_DA) return out;
+            }
+            if (page.size() < 200) return out;
+        }
     }
 
     /** Kết quả và nhận xét khi xét cho dự BC1, BC2. */
@@ -118,62 +177,5 @@ public class ThongBaoService {
         if (!me.is("TBM") && !SV_XEM_LY_DO.contains(log.hanhDong)) return "";
         Object v = log.duLieuMoiJson == null ? null : log.duLieuMoiJson.get("ly_do");
         return v == null || v.toString().isBlank() ? "" : ". Lý do: " + v;
-    }
-
-    /** Trưởng bộ môn của bộ môn này (chưa ghi bộ môn thì phụ trách tất cả, như ở các bước đề xuất). */
-    private boolean heads(String department) {
-        if (!me.is("TBM")) return false;
-        String mine = users.findById(me.id()).map(u -> u.maBoMon).orElse(null);
-        return mine == null || mine.equals(department);
-    }
-
-    /** Tên đề tài, nhóm hoặc hội đồng nếu người đang đăng nhập được nhận sự kiện này; không thì null. */
-    private String about(NhatKy log, String to) {
-        String table = log.bangTacDong, id = log.maBanGhi;
-        if (table.equals("hoi_dong")) {
-            Long hd = number(id);
-            HoiDong h = hd == null ? null : councils.findById(hd).orElse(null);
-            if (h == null) return null;
-            boolean mine = to.contains("TV") && seated(hd) || to.contains("BM") && heads(h.maBoMon)
-                    || slots.findByMaHd(hd).stream().anyMatch(p -> involved(p.maDeTai, to));
-            return mine ? h.tenHd : null;
-        }
-        if (table.equals("bo_mon")) return to.contains("BM") && heads(id) ? departments.findById(id).map(b -> b.tenBoMon).orElse(id) : null;
-        if (table.equals("nhom_sv")) {
-            Long g = number(id);
-            NhomSv nhom = g == null ? null : groups.findById(g).orElse(null);
-            if (nhom == null) return null;
-            boolean mine = to.contains("SV") && members.findByMaNhomAndMaSv(g, me.id()).isPresent()
-                    || to.contains("HD") && me.id().equals(nhom.maGvhd)
-                    || to.contains("BM") && heads(nhom.maBoMon);
-            return mine ? nhom.tenNhom : null;
-        }
-        Long topic = switch (table) {
-            case "nop_san_pham_dot" -> submissions.findById(number(id)).map(x -> x.maDeTai).orElse(null);
-            case "yeu_cau_doi_de_tai" -> {
-                Long n = number(id);
-                yield n == null ? null : renames.findById(n).map(x -> x.maDeTai).orElse(null);
-            }
-            // mã dạng "hội đồng-đề tài" hoặc "hội đồng:đề tài"
-            default -> number(id.substring(Math.max(id.lastIndexOf('-'), id.lastIndexOf(':')) + 1));
-        };
-        if (topic == null || !involved(topic, to)) return null;
-        return topics.findById(topic).map(t -> t.tenDeTai).orElse(null);
-    }
-
-    private boolean involved(Long topic, String to) {
-        DeTai t = topics.findById(topic).orElse(null);
-        if (t == null) return false;
-        if (to.contains("PB") && me.id().equals(t.maGvpb)) return true;
-        if (to.contains("SV") && members.findByMaNhomAndMaSv(t.maNhom, me.id()).isPresent()) return true;
-        return groups.findById(t.maNhom).map(g -> to.contains("HD") && me.id().equals(g.maGvhd) || to.contains("BM") && heads(g.maBoMon)).orElse(false);
-    }
-
-    private boolean seated(Long hd) {
-        return seats.findByMaHd(hd).stream().anyMatch(s -> s.maGv.equals(me.id()));
-    }
-
-    private static Long number(String s) {
-        try { return Long.valueOf(s); } catch (NumberFormatException e) { return null; }
     }
 }

@@ -78,8 +78,9 @@ JDK 17 trở lên, Maven, Node.js 20 trở lên, Docker Desktop.
 Điền các biến `AI_*`, `SMTP_*` trong `.env` (xem `.env.example`). Để trống thì hệ thống vẫn chạy: không so ngữ nghĩa, trợ lý chỉ rà bố cục, không gửi thư.
 
 ### Triển khai
+- Tự chạy lại: `scripts/chay-may-chu.ps1` giữ máy chủ (và Caddy nếu đã cài) luôn chạy, dừng vì lỗi thì chạy lại sau khoảng 10 giây; thêm `-CaiDat` để tự chạy khi đăng nhập Windows. PostgreSQL do Docker tự chạy lại.
 - HTTPS: `deploy/Caddyfile` (chưa chạy thử với tên miền thật).
-- Sao lưu hằng ngày: `scripts/sao-luu.ps1`, cách đặt lịch và khôi phục ghi ở đầu tệp.
+- Sao lưu hằng ngày: `scripts/sao-luu.ps1`, cách đặt lịch và khôi phục ghi ở đầu tệp. Kết quả từng lần ghi ở `nhat-ky-sao-luu.txt`; thiếu tệp đã nộp thì báo rõ, không coi là đủ.
 - Đo tải: `python scripts/kiem-thu-tai.py http://127.0.0.1:8081 --mat-khau <mật khẩu tài khoản thử>`.
 
 Tài liệu API (Swagger UI): http://localhost:8081/swagger-ui.html. Gọi `/api/auth/login` lấy `data.token`, bấm Authorize rồi dán token để thử các API. Đặc tả JSON ở `/v3/api-docs`.

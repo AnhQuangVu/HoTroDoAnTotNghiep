@@ -23,6 +23,7 @@ export default function Overview({ state, todo, open, editDeadlines }) {
   const [group, topic] = [state.nhom_sv?.[0], state.de_tai?.[0]]
   const waiting = state.activeRole !== 'SV' ? '' : topic ? waitingFor(state, topic)
     : !group ? 'Giáo vụ Khoa lập nhóm' : !group.ma_gvhd ? 'Khoa phân công giảng viên hướng dẫn' : ''
+  const carried = (state.nhom_sv || []).filter((g) => state.dot_cu?.some((d) => d.ma_dot === g.ma_dot)).length
   const stats = [
     ['Nhóm sinh viên', state.nhom_sv?.length],
     ['Đề tài', state.de_tai?.length],
@@ -55,6 +56,7 @@ export default function Overview({ state, todo, open, editDeadlines }) {
           <span className="muted">{date(dot.ngay_bat_dau)} đến {date(dot.ngay_ket_thuc)}</span>
           {editDeadlines}
         </div>
+        {carried > 0 && <p className="muted note">Còn {carried} đề tài của đợt trước ({state.dot_cu.map((d) => d.ma_dot).join(', ')}) chưa xong, vẫn hiện để làm tiếp. Hạn của các đề tài này tính theo đợt của chúng.</p>}
         <ol className="timeline">
           {DEADLINES.map(([key, label]) => (
             <li key={key} className={key === next ? 'next' : dot[key] && dot[key] < today ? 'past' : ''}>

@@ -1,7 +1,7 @@
 // Đường dẫn tài liệu: tệp trên máy chủ thì tải về, liên kết ngoài thì mở tab mới.
 import BusyButton from './busy.jsx'
 import { useEffect, useRef, useState } from 'react'
-import { blobUrl, download, upload } from './api.js'
+import { blobUrl, download, fileBlob, upload } from './api.js'
 
 // Đóng hộp thoại thì giải phóng địa chỉ tạm.
 function Preview({ url, onError }) {
@@ -26,12 +26,61 @@ function Preview({ url, onError }) {
   )
 }
 
+// Tệp Word do người khác nộp nên hiện trong khung không cho chạy mã. Thư viện đọc Word chỉ tải khi bấm Xem.
+function WordPreview({ url, onError }) {
+  const dialog = useRef(null)
+  const [data, setData] = useState(null)
+  const [status, setStatus] = useState('')
+  async function open() {
+    try {
+      setData(await fileBlob(url))
+      setStatus('Đang mở tài liệu…')
+      dialog.current.showModal()
+    } catch (e) {
+      onError(e.message)
+    }
+  }
+  async function render(e) {
+    const doc = e.target.contentDocument
+    try {
+      const { renderAsync } = await import('docx-preview')
+      await renderAsync(data, doc.body, doc.head, { renderAltChunks: false })
+      // trang giấy rộng hơn khung xem (điện thoại, trang ngang) thì thu nhỏ cho vừa
+      const pages = [...doc.querySelectorAll('section')].map((x) => [x, x.offsetWidth])
+      const room = doc.documentElement.clientWidth
+      pages.forEach(([x, width]) => { x.style.zoom = Math.min(1, room / (width + 60)) })
+      // chỉ cho nhảy trong tài liệu (mục lục), không mở trang ngoài ngay trong khung xem
+      doc.addEventListener('click', (ev) => {
+        const link = ev.target.closest('a')
+        if (!link) return
+        ev.preventDefault()
+        const to = link.getAttribute('href') || ''
+        if (to.startsWith('#')) doc.getElementById(decodeURIComponent(to.slice(1)))?.scrollIntoView()
+      })
+      setStatus('Ngắt trang và hình vẽ có thể khác bản gốc. Cần xem chính xác thì tải tệp về.')
+    } catch {
+      setStatus('Không mở được tài liệu này trên web. Vui lòng tải tệp về để xem.')
+    }
+  }
+  return (
+    <>
+      <BusyButton run={open}>Xem</BusyButton>
+      <dialog ref={dialog} className="preview" onClose={() => setData(null)}>
+        {data && <p role="status" className="muted">{status}</p>}
+        {data && <iframe title="Xem tài liệu" sandbox="allow-same-origin" srcDoc="<!doctype html><body style='margin:0'></body>" onLoad={render} />}
+        <div className="dialog-foot"><button type="button" className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>
+      </dialog>
+    </>
+  )
+}
+
 export function FileLink({ url }) {
   const [error, setError] = useState('')
   if (url.startsWith('/api/files/')) {
     return (
       <>
         {/\.pdf$/i.test(url) && <Preview url={url} onError={setError} />}
+        {/\.docx$/i.test(url) && <WordPreview url={url} onError={setError} />}
         <BusyButton run={() => { setError(''); return download(url).catch((e) => setError(e.message)) }}>Tải tệp</BusyButton>
         {error && <span role="alert" className="file-error">{error}</span>}
       </>
@@ -54,12 +103,21 @@ export function FileField({ f, value, set, state }) {
   const maxPdf = cfg.max_pdf_mb ?? 50
   const maxZip = cfg.max_zip_mb ?? 200
   const isSource = f.name.includes('source')
+  // sau bảo vệ chỉ nhận PDF; trước đó nhận cả Word, slide nhận cả PowerPoint
+  const exts = isSource ? ['.zip'] : f.name.includes('luu_chieu') ? ['.pdf'] : f.name.includes('slide') ? ['.pdf', '.ppt', '.pptx'] : ['.pdf', '.doc', '.docx']
   const hint = isSource
     ? `Chấp nhận .zip (tối đa ${maxZip} MB) hoặc kéo thả tệp vào đây.`
-    : `Chấp nhận .pdf, .doc, .docx, .ppt, .pptx (tối đa ${maxPdf} MB), .zip (tối đa ${maxZip} MB) hoặc kéo thả tệp vào đây.`
+    : `Chấp nhận ${exts.join(', ')} (tối đa ${maxPdf} MB) hoặc kéo thả tệp vào đây.`
 
   async function send(file, input) {
     if (!file || busy) return
+    if (!exts.some((x) => file.name.toLowerCase().endsWith(x))) {
+      setOk(false)
+      setStatus(`Tệp không đúng định dạng. Mục này chỉ nhận ${exts.join(', ')}.`)
+      set('')
+      if (input) input.value = ''
+      return
+    }
     setBusy(true)
     setOk(false)
     setStatus('Đang tải lên…')
@@ -81,13 +139,13 @@ export function FileField({ f, value, set, state }) {
     <div className={'file-field' + (drag ? ' drag' : '')} onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
       onDrop={(e) => { e.preventDefault(); setDrag(false); send(e.dataTransfer.files[0]) }}>
       <label><span>{f.label}{f.required && <em> *</em>}</span>
-        <input type="file" accept={isSource ? '.zip' : '.pdf,.doc,.docx,.ppt,.pptx,.zip'} aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={(e) => send(e.target.files[0], e.target)} />
+        <input type="file" accept={exts.join(',')} aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={(e) => send(e.target.files[0], e.target)} />
       </label>
       <input ref={holder} type="text" className="sr-file" tabIndex={-1} value={value ?? ''} required={f.required}
         onInvalid={(e) => e.target.setCustomValidity(e.target.validity.valueMissing ? `Vui lòng chọn tệp cho mục “${f.label}”.` : '')}
         onInput={(e) => e.target.setCustomValidity('')}
         onChange={() => {}} />
-      {status ? <small role="status" className={ok ? 'badge green' : 'file-error'}>{status}</small> : <small>{hint}</small>}
+      {status ? <small role="status" className={ok ? 'badge green' : busy ? '' : 'file-error'}>{status}</small> : <small>{hint}</small>}
     </div>
   )
 }

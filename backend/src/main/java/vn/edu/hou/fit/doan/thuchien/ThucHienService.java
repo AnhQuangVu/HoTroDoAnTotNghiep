@@ -34,7 +34,8 @@ public class ThucHienService {
         var t = rules.memberTopic(id, 2, 3, "Chỉ nộp tiến độ khi đề tài đã được phê duyệt và trước khi kết thúc BC2.");
         String moc = in.strOr("moc_tien_do", "TUAN_BM04");
         int week = in.intOr("tuan_thu", 1);
-        String report = in.str("tep_bao_cao_url");
+        String report = in.tep("tep_bao_cao_url", Body.TAI_LIEU);
+        String source = in.tep("tep_source_url", "zip");
         if (!List.of("TUAN_BM04", "BC1", "BC2").contains(moc)) throw ApiException.sai("Mốc nộp không hợp lệ.");
         if (report.isEmpty()) throw ApiException.sai("Vui lòng tải lên tệp báo cáo.");
         if (week < 1 || week > 15) throw ApiException.sai("Tuần thực hiện phải từ 1 đến 15.");
@@ -42,7 +43,7 @@ public class ThucHienService {
             if (!t.dt().trangThaiDeTai.equals("DU_DK_" + moc)) {
                 throw ApiException.xungDot("Cần được giảng viên hướng dẫn đồng ý cho dự " + moc + " trước khi đăng ký và nộp hồ sơ.");
             }
-            DotDoAn dot = rules.currentCohort();
+            DotDoAn dot = rules.cohortOf(t.nhom());
             LocalDate han = moc.equals("BC1") ? dot.hanNopBc1 : dot.hanNopBc2;
             if (han != null && LocalDate.now().isAfter(han)) throw ApiException.xungDot("Đã quá hạn nộp " + moc + ".");
         }
@@ -51,7 +52,7 @@ public class ThucHienService {
         n.mocTienDo = moc;
         n.tuanThu = week;
         n.tepBaoCaoUrl = report;
-        n.tepSourceUrl = in.orNull("tep_source_url");
+        n.tepSourceUrl = source.isEmpty() ? null : source;
         submissions.save(n);
         audit.log("NOP_SAN_PHAM_DOT", "nop_san_pham_dot", n.maNop, null, Map.of("ma_de_tai", id, "moc", n.mocTienDo));
         return Res.ok(Map.of("ma_nop", n.maNop), "Đã nộp sản phẩm tiến độ.");

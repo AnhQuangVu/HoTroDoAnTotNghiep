@@ -229,7 +229,7 @@ Tên nhóm trùng với tên nhóm trên Swagger UI. `POST /api/admin/cohort` d�
 
 | Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
 |---|---|---|---|
-| POST | `/api/upload` | — | Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx hoặc .zip.; Kích thước tệp vượt quá giới hạn cho phép.; Nội dung tệp không khớp với định dạng; . Vui lòng kiểm tra lại tệp. |
+| POST | `/api/upload` | — | Chỉ chấp nhận định dạng tệp .pdf, .doc, .docx, .ppt, .pptx hoặc .zip.; Kích thước tệp vượt quá giới hạn cho phép.; Nội dung tệp không khớp với định dạng; . Vui lòng kiểm tra lại tệp. |
 | GET | `/api/files/{name}` | — | Bạn không có quyền tải tệp này.; Không tìm thấy tệp trên máy chủ. |
 
 Kiểm thử bằng Postman: xem [HUONG_DAN_TEST_POSTMAN.md](../postman/HUONG_DAN_TEST_POSTMAN.md).

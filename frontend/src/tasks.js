@@ -1,7 +1,7 @@
 // Việc đang chờ chính người đăng nhập, kèm hạn của đợt (FR-09.4: nhắc hạn trên màn hình).
 // Dùng lại điều kiện của nút trên từng dòng (rows.js), thêm điều kiện "chưa làm".
-import { defenseDay, closedOn, ROW_ACTIONS, signable } from './rows.js'
-import { pendingQuotas } from './modules/dangKy.js'
+import { cohortOf, defenseDay, closedOn, oldCohort, ROW_ACTIONS, signable } from './rows.js'
+import { canRegister, pendingQuotas } from './modules/dangKy.js'
 import { needCouncil } from './modules/hoiDong.js'
 
 const groupOf = (s, t) => s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)
@@ -53,7 +53,7 @@ const DAY = 86400000
 // Ký và đối chiếu biên bản làm sau buổi họp nên không sớm hơn mốc chung.
 const AFTER_MEETING = ['Ký xác nhận biên bản hội đồng', 'Đối chiếu biên bản giấy']
 function dueOf(state, row, action, deadline) {
-  const general = deadline && state.dot_do_an?.[deadline]
+  const general = deadline && cohortOf(state, row)?.[deadline]
   if (deadline !== 'han_bao_ve') return general
   const h = row.ma_hd && state.hoi_dong?.find((x) => x.ma_hd === row.ma_hd)
   const day = h ? h.ca_hop?.slice(0, 10) : defenseDay(state, row.ma_de_tai)
@@ -80,8 +80,9 @@ export function tasks(state, allowed) {
       const t = key === 'de_tai' ? row : null
       const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
       const due = dueOf(state, row, action, deadline)
-      const closed = closedOn(state, action === 'Nộp nhật ký tiến độ và báo cáo BC1, BC2' ? (row.trang_thai_de_tai === 'DU_DK_BC1' ? 'BC1' : 'BC2') : action)
-      out.push({ module, title, about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: focus(row), closed })
+      const closed = closedOn(state, action === 'Nộp nhật ký tiến độ và báo cáo BC1, BC2' ? (row.trang_thai_de_tai === 'DU_DK_BC1' ? 'BC1' : 'BC2') : action, row)
+      const old = oldCohort(state, row)
+      out.push({ module, title, about: old ? `${about} (đợt trước, ${old})` : about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: focus(row), closed })
     }
   }
   // việc làm bằng nút đầu trang, không gắn với dòng nào
@@ -94,7 +95,8 @@ export function tasks(state, allowed) {
       const list = needCouncil(state, kind)
       if (!list.length) continue
       const again = list.filter((t) => t.trang_thai_de_tai !== `DU_DK_${kind}`).length // bảo vệ lần 2 hoặc được hoãn: không theo hạn của đợt
-      const due = again ? null : state.dot_do_an?.[deadline]
+      // có đề tài đợt trước thì lấy hạn sớm nhất
+      const due = again ? null : list.map((t) => cohortOf(state, t)?.[deadline]).filter(Boolean).sort()[0]
       out.push({ module: 'Hội đồng', title, focus: { action: 'Lập hội đồng' }, about: `${list.length} đề tài${again ? `, trong đó ${again} đề tài có sinh viên chờ bảo vệ buổi sau` : ''}`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
     }
   }
@@ -104,7 +106,7 @@ export function tasks(state, allowed) {
   }
   // sinh viên có nhóm nhưng chưa đăng ký đề tài: chưa có dòng nào để gắn việc
   if (state.activeRole === 'SV') {
-    const mine = state.nhom_sv?.[0]?.ma_gvhd && !state.de_tai.length ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong'] : null
+    const mine = canRegister(state) ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong'] : null
     if (mine) {
       const due = state.dot_do_an?.[mine[1]]
       out.push({ module: 'Đăng ký đề tài', title: mine[0], about: '', due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, closed: closedOn(state, mine[0]) })

@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.*;
 
 public interface NhomSvRepo extends JpaRepository<NhomSv, Long> {
     List<NhomSv> findByMaDotOrderByMaNhomDesc(String maDot);
+    List<NhomSv> findByMaGvhd(String maGvhd);
+    List<NhomSv> findByMaBoMon(String maBoMon);
     long countByMaDotAndMaGvhd(String maDot, String gv);
 
     // Đếm cả nhóm đang chờ duyệt để Trưởng bộ môn không phân công vượt định mức.

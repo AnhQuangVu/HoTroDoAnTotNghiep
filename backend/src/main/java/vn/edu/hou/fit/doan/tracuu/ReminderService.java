@@ -107,14 +107,25 @@ public class ReminderService {
         Map<String, List<String>> out = new TreeMap<>();
         var cohort = cohorts.hienTai();
         if (cohort.isEmpty()) return out;
-        DotDoAn d = cohort.get();
+        remind(cohort.get(), null, daysLeft, warnLate, out);
+        // Đề tài của đợt trước chưa xong: nhắc theo mốc của chính đợt đó.
+        List<DeTai> open = topics.chuaXongNgoaiDot(cohort.get().maDot);
+        for (DotDoAn d : open.isEmpty() ? List.<DotDoAn>of() : cohorts.findAll()) {
+            if (!d.maDot.equals(cohort.get().maDot)) remind(d, open, daysLeft, warnLate, out);
+        }
+        return out;
+    }
+
+    /** chuaXong = null: cả đợt hiện tại; ngược lại chỉ những đề tài này của đợt trước. */
+    private void remind(DotDoAn d, List<DeTai> chuaXong, IntPredicate daysLeft, boolean warnLate, Map<String, List<String>> out) {
         BiConsumer<String, String> add = (who, what) -> {
             if (who != null) out.computeIfAbsent(who, k -> new ArrayList<>()).add(what);
         };
         List<NhomSv> nhom = groups.findByMaDotOrderByMaNhomDesc(d.maDot);
         Map<Long, NhomSv> byId = new HashMap<>();
         nhom.forEach(g -> byId.put(g.maNhom, g));
-        List<DeTai> list = topics.findAll().stream().filter(t -> byId.containsKey(t.maNhom)).toList();
+        List<DeTai> list = (chuaXong == null ? topics.findAll() : chuaXong).stream().filter(t -> byId.containsKey(t.maNhom)).toList();
+        if (chuaXong != null && list.isEmpty()) return;
         Set<Long> withTopic = new HashSet<>();
         list.forEach(t -> withTopic.add(t.maNhom));
         List<ThanhVienNhom> tv = members.findByMaDot(d.maDot);
@@ -126,11 +137,11 @@ public class ReminderService {
             if ("BC2".equals(s.mocTienDo)) submitted2.add(s.maDeTai);
         });
 
-        due(d.hanDangKyNhom, daysLeft).ifPresent(h -> {
+        if (chuaXong == null) due(d.hanDangKyNhom, daysLeft).ifPresent(h -> {
             long left = users.findByDkMaDotAndDkTrangThai(d.maDot, "DA_DUYET").stream().filter(u -> !grouped.contains(u.maNd)).count();
             if (left > 0) userRoles.findByMaVaiTro("GVU").forEach(r -> add.accept(r.maNd, "Lập nhóm cho " + left + " sinh viên chưa có nhóm – hạn " + h));
         });
-        due(d.hanNopDeCuong, daysLeft).ifPresent(h -> tv.stream().filter(m -> !withTopic.contains(m.maNhom))
+        if (chuaXong == null) due(d.hanNopDeCuong, daysLeft).ifPresent(h -> tv.stream().filter(m -> !withTopic.contains(m.maNhom))
                 .forEach(m -> add.accept(m.maSv, "Đăng ký đề tài, nộp đề cương BM-03 – hạn " + h)));
         for (DeTai t : list) {
             List<String> team = members.findByMaNhom(t.maNhom).stream().map(m -> m.maSv).toList();
@@ -159,6 +170,7 @@ public class ReminderService {
             if (!List.of("DA_CONG_BO", "DA_NHAP_BIEN_BAN").contains(h.trangThai)
                     || h.caHop.isBefore(LocalDateTime.now())
                     || !daysLeft.test((int) ChronoUnit.DAYS.between(LocalDate.now(), h.caHop.toLocalDate()))) continue;
+            if (chuaXong != null && slots.findByMaHd(h.maHd).stream().noneMatch(p -> list.stream().anyMatch(t -> t.maDeTai.equals(p.maDeTai)))) continue;
             String when = h.caHop.format(time) + (h.phongHoc == null ? "" : ", phòng " + h.phongHoc);
             String label = "BAO_VE".equals(h.loaiHd) ? "Lịch bảo vệ" : "Lịch báo cáo " + h.loaiHd;
             for (PhanBoDeTai p : slots.findByMaHd(h.maHd)) {
@@ -167,7 +179,6 @@ public class ReminderService {
             seats.findByMaHd(h.maHd).forEach(s -> add.accept(s.maGv, label + " (" + h.tenHd + "): " + when));
         }
         if (warnLate) lagging(d, list, byId, add);
-        return out;
     }
 
     /** Cảnh báo chậm tiến độ (FR-09.4): đang thực hiện mà quá 14 ngày không nộp bài thì nhắc nhóm và GVHD đôn đốc. */

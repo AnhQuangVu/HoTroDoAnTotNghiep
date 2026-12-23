@@ -149,7 +149,7 @@ function Workspace({ user, onLogout }) {
     if (!list.length && !['topic', 'bm01', 'council'].includes(kind)) return undefined
     return (row) => {
       const buttons = list.filter((a) => ROW_ACTIONS[a.title].when(row, state))
-        .map((a) => closedOn(state, a.title) ? <span key={role + a.title} className="muted">{labelOf(a.title, row)}: đã hết hạn {closedOn(state, a.title)}</span>
+        .map((a) => closedOn(state, a.title, row) ? <span key={role + a.title} className="muted">{labelOf(a.title, row)}: đã hết hạn {closedOn(state, a.title, row)}</span>
           : <Action key={role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} about={about(kind, row, state)}
           primary={focus?.action === a.title && focusOn(kind)?.match(row)} preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || labelOf(a.title, row)} />)
       if (kind === 'slot' && role === 'GV' && !buttons.length && ownTopic(state, row.ma_de_tai)) return <span className="muted">Bạn hướng dẫn đề tài này nên không chấm</span>

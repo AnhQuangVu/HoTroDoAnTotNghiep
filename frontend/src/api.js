@@ -80,10 +80,14 @@ export async function upload(file, onProgress) {
 
 // Địa chỉ tạm trong trình duyệt để xem PDF mà không lưu về máy. Máy chủ trả mọi tệp là octet-stream
 // nên phải gán kiểu PDF thì trình duyệt mới hiển thị.
-export async function blobUrl(url) {
+export async function fileBlob(url) {
   const res = await request(url)
   if (!res.ok) await unwrap(res)
-  return URL.createObjectURL(new Blob([await res.blob()], { type: 'application/pdf' }))
+  return res.blob()
+}
+
+export async function blobUrl(url) {
+  return URL.createObjectURL(new Blob([await fileBlob(url)], { type: 'application/pdf' }))
 }
 
 // Tệp trên máy chủ cần token nên không mở bằng thẻ <a> được: tải về rồi lưu.

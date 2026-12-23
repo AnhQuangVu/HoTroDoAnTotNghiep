@@ -149,14 +149,30 @@ public class StateService {
         boolean manager = QUAN_LY.contains(role);
 
         List<NhomSv> nhom = groups.findByMaDotOrderByMaNhomDesc(maDot);
-        List<ThanhVienNhom> tv = members.findByMaDot(maDot);
+        List<ThanhVienNhom> tv = new ArrayList<>(members.findByMaDot(maDot));
+        // Đề tài của đợt trước chưa xong vẫn hiện, xếp sau đợt hiện tại; đề tài đã xong thì chỉ còn trong kho lưu trữ.
+        List<DeTai> carried = rules.carriedOver();
+        Set<Long> carriedGroups = new HashSet<>(), carriedIds = new HashSet<>();
+        carried.forEach(t -> { carriedGroups.add(t.maNhom); carriedIds.add(t.maDeTai); });
+        List<DotDoAn> dotCu = List.of();
+        if (!carried.isEmpty()) {
+            nhom = new ArrayList<>(nhom);
+            nhom.addAll(groups.findAllById(carriedGroups));
+            tv.addAll(members.findByMaNhomIn(carriedGroups));
+        }
         Set<Long> groupIds = new HashSet<>();
         nhom.forEach(g -> groupIds.add(g.maNhom));
         List<DeTai> deTai = new ArrayList<>(topics.findAll().stream().filter(t -> groupIds.contains(t.maNhom)).toList());
         deTai.sort(Comparator.comparing((DeTai t) -> t.maDeTai).reversed());
-        List<HoiDong> hoiDong = councils.findByMaDotOrderByMaHdDesc(maDot);
+        List<HoiDong> hoiDong = new ArrayList<>(councils.findByMaDotOrderByMaHdDesc(maDot));
         List<ThanhVienHoiDong> ghe = seats.findAll();
         List<PhanBoDeTai> phanBo = slots.findAll();
+        if (!carried.isEmpty()) {
+            Set<Long> have = new HashSet<>(), old = new HashSet<>();
+            hoiDong.forEach(h -> have.add(h.maHd));
+            phanBo.stream().filter(p -> carriedIds.contains(p.maDeTai) && !have.contains(p.maHd)).forEach(p -> old.add(p.maHd));
+            hoiDong.addAll(councils.findAllById(old));
+        }
         List<DonBm01> don = petitions.findByMaDotOrderByMaBm01Desc(maDot);
 
         // Phạm vi: SV thấy nhóm của mình; GV thấy đề tài mình hướng dẫn, phản biện hoặc chấm trong hội đồng.
@@ -176,6 +192,11 @@ public class StateService {
             don = don.stream().filter(d -> uid.equals(d.maGvhdDuKien)).toList();
         }
         nhom = keep(nhom, g -> g.maNhom, myGroups);
+        if (!carried.isEmpty()) {
+            Set<String> ma = new TreeSet<>();
+            nhom.stream().filter(g -> !g.maDot.equals(maDot)).forEach(g -> ma.add(g.maDot));
+            dotCu = cohorts.findAllById(ma);
+        }
         List<DeTai> visible = keep(deTai, t -> t.maNhom, myGroups);
         Set<Long> ids = new HashSet<>();
         visible.forEach(t -> ids.add(t.maDeTai));
@@ -276,6 +297,7 @@ public class StateService {
         out.put("bo_mon", departments.findAll());
         out.put("nguoi_dung", people);
         out.put("dot_do_an", dot);
+        out.put("dot_cu", dotCu);
         out.put("don_bm01", don.stream().map(d -> withReason(d, d.trangThai, d.maBm01, "TU_CHOI_BM01")).toList());
         out.put("nhom_sv", groupRows);
         out.put("de_tai", topicRows);

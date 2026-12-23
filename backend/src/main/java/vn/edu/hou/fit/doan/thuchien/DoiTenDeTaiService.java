@@ -26,7 +26,7 @@ public class DoiTenDeTaiService {
         var t = rules.memberTopic(id, 2, 3, "Chỉ được xin đổi tên khi đề cương đã được duyệt và trước báo cáo chuyên môn (BC2).");
         String title = in.str("ten_moi"), reason = in.str("ly_do");
         if (title.isEmpty() || reason.isEmpty()) throw ApiException.sai("Vui lòng nhập tên mới và lý do.");
-        var han = rules.currentCohort().hanDoiDeTai;
+        var han = rules.cohortOf(t.nhom()).hanDoiDeTai;
         if (han != null && java.time.LocalDate.now().isAfter(han)) throw ApiException.xungDot("Đã quá hạn xin đổi tên đề tài.");
         if (renames.existsByMaDeTaiAndTrangThaiIn(id, List.of("CHO_GVHD", "CHO_KHOA"))) {
             throw ApiException.xungDot("Đã có một yêu cầu đổi tên đang chờ duyệt.");

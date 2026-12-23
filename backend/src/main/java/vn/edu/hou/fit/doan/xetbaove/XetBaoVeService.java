@@ -22,17 +22,19 @@ public class XetBaoVeService {
     private final PhanBoDeTaiRepo slots;
     private final HoiDongRepo councils;
     private final TopicRules rules;
+    private final LichSuTaiLieuRepo history;
     private final AuditService audit;
     private final Me me;
 
     public XetBaoVeService(HoSoBaoVeRepo dossiers, NhanXetRepo reviews, DiemPhanBienRepo reviewScores, NguoiDungRepo users,
-                           PhanBoDeTaiRepo slots, HoiDongRepo councils, TopicRules rules, AuditService audit, Me me) {
+                           PhanBoDeTaiRepo slots, HoiDongRepo councils, LichSuTaiLieuRepo history, TopicRules rules, AuditService audit, Me me) {
         this.dossiers = dossiers;
         this.reviews = reviews;
         this.reviewScores = reviewScores;
         this.users = users;
         this.slots = slots;
         this.councils = councils;
+        this.history = history;
         this.rules = rules;
         this.audit = audit;
         this.me = me;
@@ -75,7 +77,9 @@ public class XetBaoVeService {
         var t = rules.topic(id);
         if (!me.id().equals(t.dt().maGvpb)) throw ApiException.cam("Chỉ giảng viên phản biện được phân công mới góp ý được.");
         if (reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").isPresent()) throw ApiException.xungDot("Đã ghi phiếu BM-08, không mở lại vòng góp ý.");
-        t.dt().pbYeuCauSua = content;
+        // Sinh viên chưa trả lời góp ý trước thì nối thêm, không làm mất góp ý đó.
+        boolean chuaTraLoi = t.dt().pbYeuCauSua != null && t.dt().pbPhanHoi == null;
+        t.dt().pbYeuCauSua = chuaTraLoi ? t.dt().pbYeuCauSua + "\n" + content : content;
         t.dt().pbPhanHoi = null;
         t.dt().pbTepSuaUrl = null;
         audit.log("GVPB_YEU_CAU_SUA", "de_tai", id, null, Map.of("noi_dung", content));
@@ -84,11 +88,19 @@ public class XetBaoVeService {
 
     public Res reviewerResponse(long id, Body in) {
         var t = rules.memberTopic(id, 4, 5, "Không ở giai đoạn phản biện.");
-        String content = in.str("noi_dung"), url = in.str("tep_url");
+        String content = in.str("noi_dung"), url = in.tep("tep_url", Body.TAI_LIEU);
         if (t.dt().pbYeuCauSua == null) throw ApiException.xungDot("Giảng viên phản biện chưa yêu cầu chỉnh sửa.");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng trả lời góp ý và tải lên bản đã sửa.");
         t.dt().pbPhanHoi = content;
         t.dt().pbTepSuaUrl = url;
+        LichSuTaiLieu h = new LichSuTaiLieu(); // giữ lại từng lần để so bản sau với bản trước
+        h.maDeTai = id;
+        h.loaiTaiLieu = "SUA_PHAN_BIEN";
+        h.phienBan = history.findByMaDeTaiAndLoaiTaiLieu(id, h.loaiTaiLieu).stream().mapToInt(x -> x.phienBan).max().orElse(0) + 1;
+        h.tepUrl = url;
+        h.gopY = t.dt().pbYeuCauSua;
+        h.traLoi = content;
+        history.save(h);
         audit.log("SV_NOP_BAN_SUA_PHAN_BIEN", "de_tai", id, null, Map.of("url", url));
         return Res.ok("Đã gửi bản sửa cho giảng viên phản biện.");
     }
@@ -132,7 +144,7 @@ public class XetBaoVeService {
     public Res submitBm09(long id, Body in) {
         var t = rules.memberTopic(id, 4, 4, "Chưa thể nộp hồ sơ bảo vệ ở giai đoạn hiện tại.");
         if (t.dt().dkBaoVeQt10 != 2) throw ApiException.xungDot("Cần được giảng viên hướng dẫn cho phép đăng ký bảo vệ trước khi nộp hồ sơ.");
-        LocalDate han = rules.currentCohort().hanNopHoSoBv;
+        LocalDate han = rules.cohortOf(t.nhom()).hanNopHoSoBv;
         if (han != null && LocalDate.now().isAfter(han)) throw ApiException.xungDot("Đã quá hạn nộp hồ sơ bảo vệ.");
         // Đủ các bản mềm trong checklist BM-09 (FR-05.3).
         List<String> missing = new java.util.ArrayList<>();
@@ -144,11 +156,11 @@ public class XetBaoVeService {
         if (!missing.isEmpty()) throw ApiException.sai("Hồ sơ còn thiếu: " + String.join(", ", missing) + ".");
         HoSoBaoVe h = dossiers.findByMaDeTai(id).orElseGet(HoSoBaoVe::new);
         h.maDeTai = id;
-        h.bm02Url = in.str("bm02_url");
-        h.baoCaoUrl = in.str("bao_cao_url");
-        h.tomTatUrl = in.str("tom_tat_url");
-        h.slideUrl = in.str("slide_url");
-        h.sourceCodeUrl = in.str("source_code_url");
+        h.bm02Url = in.tep("bm02_url", Body.TAI_LIEU);
+        h.baoCaoUrl = in.tep("bao_cao_url", Body.TAI_LIEU);
+        h.tomTatUrl = in.tep("tom_tat_url", Body.TAI_LIEU);
+        h.slideUrl = in.tep("slide_url", Body.SLIDE);
+        h.sourceCodeUrl = in.tep("source_code_url", "zip");
         h.duDieuKienHoSo = false;
         dossiers.save(h);
         audit.log("NOP_BM09_QT13", "ho_so_bao_ve_bm09", id, null, Map.of("bao_cao", h.baoCaoUrl));

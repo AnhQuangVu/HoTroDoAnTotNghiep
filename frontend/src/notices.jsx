@@ -12,11 +12,13 @@ export default function Notices({ state }) {
 
   // state đổi sau mỗi lần tải lại; thêm nhịp một phút để thấy việc người khác vừa làm
   useEffect(() => {
-    const load = () => api('/notifications').then((r) => setList(r.data)).catch(() => {})
+    // trang đang bị che thì không hỏi máy chủ; mở lại thì tải ngay
+    const load = () => { if (!document.hidden) api('/notifications').then((r) => setList(r.data)).catch(() => {}) }
     setSeen(Number(localStorage.getItem(key) || 0))
     load()
     const timer = setInterval(load, 60000)
-    return () => clearInterval(timer)
+    document.addEventListener('visibilitychange', load)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', load) }
   }, [state, key])
 
   useEffect(() => {

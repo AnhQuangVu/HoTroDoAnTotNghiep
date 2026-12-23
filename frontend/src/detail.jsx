@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { badge, date } from './labels.js'
 import { FileLink } from './files.jsx'
 import Comments from './comments.jsx'
+import { documentKind, reviewRounds } from './modules/chung.js'
 
 const STEPS = ['Lập nhóm', 'Đề cương', 'BC1', 'BC2', 'Phản biện', 'Bảo vệ', 'Lưu chiểu']
 const AT = {
@@ -106,7 +107,7 @@ export default function TopicDetail({ topic, state }) {
               )}
               <Block title="Yêu cầu theo mốc" rows={of('yeu_cau_moc').map((y) => <li key={y.moc}>{MOC[y.moc] || y.moc}: {y.noi_dung}</li>)} />
               <Block title="Tài liệu đã nộp" list="files" rows={[
-                ...of('lich_su_tai_lieu').map((x) => file('ls' + x.ma_ls, `${{ DE_CUONG_BM03: 'Đề cương', BAO_CAO_BM11: 'Báo cáo sau chỉnh sửa' }[x.loai_tai_lieu] || x.loai_tai_lieu} (bản ${x.phien_ban})`, x.tep_url)),
+                ...of('lich_su_tai_lieu').filter((x) => x.loai_tai_lieu !== 'SUA_PHAN_BIEN').map((x) => file('ls' + x.ma_ls, `${documentKind(x)} (bản ${x.phien_ban})`, x.tep_url)),
                 ...of('nop_san_pham_dot').flatMap((n) => [
                   file('n' + n.ma_nop, weekly(n), n.tep_bao_cao_url),
                   file('s' + n.ma_nop, 'Mã nguồn, ' + weekly(n), n.tep_source_url),
@@ -114,6 +115,11 @@ export default function TopicDetail({ topic, state }) {
                 ...(dossier ? [['bm02', 'Phiếu thông tin đề tài', dossier.bm02_url], ['bc', 'Báo cáo', dossier.bao_cao_url], ['tt', 'Bản tóm tắt', dossier.tom_tat_url],
                   ['sl', 'Slide', dossier.slide_url], ['mn', 'Mã nguồn', dossier.source_code_url]].map(([k, l, u]) => file(k, l + ' (hồ sơ bảo vệ)', u)) : []),
               ].filter(Boolean)} />
+              {reviewRounds(state, id).length > 0 && <Block title="Góp ý phản biện" rows={reviewRounds(state, id).map((x) => (
+                <li key={x.phien_ban}><b>Lần {x.phien_ban}</b>{x.ngay_tao ? `, nộp ngày ${date(x.ngay_tao.slice(0, 10))}` : ''}<br />Cần sửa: {x.gop_y}<br />Trả lời: {x.tra_loi}
+                  {x.tep_url && <> <span className="buttons"><FileLink url={x.tep_url} /></span></>}
+                </li>
+              ))} />}
               <Block title="Nhận xét" rows={of('nhan_xet_bm07_bm08').map((n) => (
                 <li key={n.ma_nx}><b>{badge(n.loai_phieu)?.[0] || n.loai_phieu}, {person(n.ma_gv)}:</b> {n.noi_dung_nhan_xet}
                   {n.cau_hoi_phan_bien?.length > 0 && <><br />Câu hỏi phản biện:<ol>{n.cau_hoi_phan_bien.map((q, i) => <li key={i}>{q}</li>)}</ol></>}

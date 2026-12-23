@@ -43,11 +43,11 @@ public class DiemService {
         var t = rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
         if (t.dt().trangThaiDeTai.equals("CHO_BAO_VE_LAI")) throw ApiException.xungDot("Đề tài chưa bảo vệ đạt, đang chờ bảo vệ lần 2.");
         XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
-        var deadline = rules.currentCohort().hanChinhSuaBm11;
+        var deadline = rules.cohortOf(t.nhom()).hanChinhSuaBm11;
         // bị yêu cầu sửa tiếp thì vẫn được nộp lại sau hạn, nếu không cả hai bên cùng bị chặn
         // hạn của đợt tính cho lần 1, nên nhóm bảo vệ lần 2 hoặc được hoãn sang buổi khác không bị khóa theo hạn này
         if (x.yeuCauSuaTiep == null && defense.defenses(id).size() < 2 && !logs.existsByHanhDongAndMaBanGhiEndingWith("HOAN_BAO_VE", ":" + id) && deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa BM-11.");
-        String content = in.str("noi_dung_da_sua"), url = in.str("tep_bao_cao_luu_chieu_url");
+        String content = in.str("noi_dung_da_sua"), url = in.tep("tep_bao_cao_luu_chieu_url", "pdf");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.");
         x.maDeTai = id;
         x.noiDungDaSua = content;
@@ -119,12 +119,13 @@ public class DiemService {
     /** Đề tài đã có kết quả cuối: bảo vệ xong, bảo vệ không đạt, hoặc không được bảo vệ. */
     private static final List<String> CO_KET_QUA = List.of("DA_BAO_VE_CHO_SUA", "CHO_BAO_VE_LAI", "KHONG_DAT", "KHONG_DU_DK");
 
-    /** Ban Chủ nhiệm Khoa ký duyệt bảng điểm tổng hợp của đợt hiện tại (chức năng 6.9). */
+    /** Ban Chủ nhiệm Khoa ký duyệt bảng điểm tổng hợp của đợt hiện tại và đề tài đợt trước chưa xong (chức năng 6.9). */
     public Res signGradeTable() {
         me.require("BCN");
         String maDot = rules.currentCohort().maDot;
         Set<Long> groupIds = new HashSet<>();
         groups.findByMaDotOrderByMaNhomDesc(maDot).forEach(g -> groupIds.add(g.maNhom));
+        rules.carriedOver().forEach(t -> groupIds.add(t.maNhom));
         int count = 0;
         for (DeTai dt : topics.findAll()) {
             if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai) || defense.waitingRetake(dt.maDeTai)

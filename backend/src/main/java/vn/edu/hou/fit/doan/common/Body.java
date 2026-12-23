@@ -31,6 +31,18 @@ public class Body {
 
     public String orNull(String k) { return strOr(k, null); }
 
+    /** Định dạng nhận trước khi bảo vệ; bản chỉnh sửa sau bảo vệ (BM-11) chỉ nhận PDF, mã nguồn là .zip. */
+    public static final String[] TAI_LIEU = {"pdf", "doc", "docx"}, SLIDE = {"pdf", "ppt", "pptx"};
+
+    /** Địa chỉ tệp nộp, đúng một trong các định dạng cho phép. Bỏ trống thì trả về chuỗi rỗng. */
+    public String tep(String k, String... exts) {
+        String s = str(k);
+        if (!s.isEmpty() && !List.of(exts).contains(s.substring(s.lastIndexOf('.') + 1).toLowerCase())) {
+            throw ApiException.sai("Tệp nộp không đúng định dạng. Mục này chỉ nhận ." + String.join(", .", exts) + ".");
+        }
+        return s;
+    }
+
     /** Cờ đồng ý/từ chối: thiếu hoặc sai kiểu thì null, không tự suy ra "đồng ý". */
     public Boolean bool(String k) {
         return switch (text(m.get(k)).toLowerCase()) {

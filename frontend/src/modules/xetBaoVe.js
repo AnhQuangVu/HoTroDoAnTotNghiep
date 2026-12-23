@@ -1,4 +1,4 @@
-import { person, topic, students, label, lecturers, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, perStudent, topicTable, candidateTable } from './chung.js'
+import { person, topic, students, label, lecturers, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, perStudent, topicTable, candidateTable, reviewRounds } from './chung.js'
 
 const withRole = (role) => (s) => (s.nguoi_dung || []).filter((u) => u.roles.includes(role)).map(label)
 const yesNo = { yes: 'Đạt yêu cầu', no: 'Không đạt yêu cầu' }
@@ -25,7 +25,7 @@ export const xetBaoVe = {
     { ...topicTable, roles: ['TBM', 'BCN'], cols: [['Tên đề tài', 'ten_de_tai'], ['Trạng thái', 'trang_thai_de_tai'], ['Nhóm', 'ten_nhom'], ['GVHD', (r) => r.gvhd], ['Phản biện đã duyệt', 'ma_gvpb'], ['Phản biện đề xuất', 'ma_gvpb_de_xuat']] },
     { ...candidateTable, title: 'Điều kiện bảo vệ của sinh viên', roles: ['GVU'] },
     { title: 'Hồ sơ đăng ký bảo vệ', rows: (s) => s.ho_so_bao_ve_bm09, cols: [['Đề tài', 'ma_de_tai'], ['Báo cáo', 'bao_cao_url'], ['Mã nguồn', 'source_code_url'], ['Đủ điều kiện', 'du_dieu_kien_ho_so']] },
-    { title: 'Góp ý của giảng viên phản biện', rows: (s) => s.de_tai?.filter((t) => t.pb_yeu_cau_sua), cols: [['Đề tài', 'ten_de_tai'], ['Cần sửa', 'pb_yeu_cau_sua'], ['Sinh viên trả lời', 'pb_phan_hoi'], ['Bản sửa', 'pb_tep_sua_url']] },
+    { title: 'Góp ý của giảng viên phản biện', rows: (s) => reviewRounds(s), cols: [['Đề tài', 'ma_de_tai'], ['Lần', 'phien_ban'], ['Cần sửa', 'gop_y'], ['Sinh viên trả lời', 'tra_loi'], ['Bản sửa', 'tep_url']] },
     { title: 'Phiếu nhận xét hướng dẫn & phản biện', rows: (s) => s.nhan_xet_bm07_bm08, cols: [['Đề tài', 'ma_de_tai'], ['Loại phiếu', 'loai_phieu'], ['Nội dung', 'noi_dung_nhan_xet'], ['Cho bảo vệ', 'ket_luan_cho_bao_ve']] },
   ],
   actions: [

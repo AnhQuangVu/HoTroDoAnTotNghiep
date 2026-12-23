@@ -148,6 +148,7 @@ public class ChamDiemService {
         Map<String, Object> absent = in.map("vang_bao_ve");
         Map<String, Object> failed = in.map("khong_dat");
         boolean defense = h.loaiHd.equals("BAO_VE");
+        Map<String, Object> w = rules.cohortOf(t.nhom()).cauHinhTrongSoJson; // trọng số của đợt mà đề tài thuộc về
         int passed = 0;
 
         for (String sv : team) {
@@ -182,10 +183,10 @@ public class ChamDiemService {
             d.diemTbcHd = avg;
             d.a22_55 = a22;
             d.vangBaoVe = vang;
-            d.diemTongKet = vang || !ok ? BigDecimal.ZERO : TopicRules.round1(part(d.a11_5, w(), "a11", "0.05")
-                    .add(part(d.a12_10, w(), "a12", "0.10")).add(part(d.a13_15, w(), "a13", "0.15"))
-                    .add(part(d.a14_15, w(), "a14", "0.15")).add(part(a22, w(), "a22", "0.55")));
-            BigDecimal passScore = new BigDecimal(Body.text(w().getOrDefault("pass_score", "4.0")));
+            d.diemTongKet = vang || !ok ? BigDecimal.ZERO : TopicRules.round1(part(d.a11_5, w, "a11", "0.05")
+                    .add(part(d.a12_10, w, "a12", "0.10")).add(part(d.a13_15, w, "a13", "0.15"))
+                    .add(part(d.a14_15, w, "a14", "0.15")).add(part(a22, w, "a22", "0.55")));
+            BigDecimal passScore = new BigDecimal(Body.text(w.getOrDefault("pass_score", "4.0")));
             d.ketQuaBaoVe = vang || !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) || d.diemTongKet.compareTo(passScore) < 0 ? "KHONG_DAT" : "DAT";
             if (d.ketQuaBaoVe.equals("DAT")) passed++;
             KetQuaBuoi k = sessions.findByMaHdAndMaDeTaiAndMaSv(maHd, maDeTai, sv).orElseGet(KetQuaBuoi::new);
@@ -234,8 +235,6 @@ public class ChamDiemService {
         audit.log("NHAP_DIEM_HOI_DONG", "phieu_cham_hoi_dong", maHd + "-" + maDeTai, null, Map.of("so_sv", team.size(), "loai_hd", h.loaiHd));
         return Res.ok("Đã lưu điểm và biên bản, chờ Chủ tịch ký chốt.");
     }
-
-    private Map<String, Object> w() { return rules.currentCohort().cauHinhTrongSoJson; }
 
     private static BigDecimal part(BigDecimal score, Map<String, Object> weights, String key, String def) {
         Object w = weights == null ? null : weights.get(key);
