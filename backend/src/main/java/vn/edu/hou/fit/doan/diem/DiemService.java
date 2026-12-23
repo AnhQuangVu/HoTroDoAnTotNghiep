@@ -21,10 +21,12 @@ public class DiemService {
     private final AuditService audit;
     private final Me me;
     private final HoiDongService defense;
+    private final NhatKyRepo logs;
 
     public DiemService(XacNhanChinhSuaRepo corrections, LichSuTaiLieuRepo history, DiemHocPhanRepo scores,
                        ThanhVienHoiDongRepo seats, TopicRules rules, AuditService audit, Me me,
-                       DeTaiRepo topics, NhomSvRepo groups, HoiDongService defense) {
+                       DeTaiRepo topics, NhomSvRepo groups, HoiDongService defense, NhatKyRepo logs) {
+        this.logs = logs;
         this.defense = defense;
         this.topics = topics;
         this.groups = groups;
@@ -43,8 +45,8 @@ public class DiemService {
         XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
         var deadline = rules.currentCohort().hanChinhSuaBm11;
         // bị yêu cầu sửa tiếp thì vẫn được nộp lại sau hạn, nếu không cả hai bên cùng bị chặn
-        // hạn của đợt tính cho lần 1, nên nhóm bảo vệ lần 2 không bị khóa theo hạn này
-        if (x.yeuCauSuaTiep == null && defense.defenses(id).size() < 2 && deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa BM-11.");
+        // hạn của đợt tính cho lần 1, nên nhóm bảo vệ lần 2 hoặc được hoãn sang buổi khác không bị khóa theo hạn này
+        if (x.yeuCauSuaTiep == null && defense.defenses(id).size() < 2 && !logs.existsByHanhDongAndMaBanGhiEndingWith("HOAN_BAO_VE", ":" + id) && deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa BM-11.");
         String content = in.str("noi_dung_da_sua"), url = in.str("tep_bao_cao_luu_chieu_url");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.");
         x.maDeTai = id;
@@ -128,6 +130,8 @@ public class DiemService {
             if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai) || defense.waitingRetake(dt.maDeTai)
                     || defense.chuaKyChot(dt.maDeTai)) continue;
             var list = scores.findByMaDeTai(dt.maDeTai);
+            // Sinh viên được hoãn chưa có điểm; các bạn cùng nhóm không phải chờ.
+            list = list.stream().filter(d -> !defense.choSauHoan(dt.maDeTai, d.maSv)).toList();
             if (list.stream().anyMatch(d -> d.diemTongKet == null)) continue;
             for (var d : list) {
                 if (d.bcnKyDuyet || d.daKhoaSoHocPhan) continue;
@@ -148,9 +152,12 @@ public class DiemService {
             throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên chờ bảo vệ lần 2 (trong 45 ngày kể từ lần 1).");
         }
         if (defense.chuaKyChot(id)) throw ApiException.xungDot("Chưa thể khóa sổ: Chủ tịch hội đồng chưa ký chốt biên bản bảo vệ.");
+        // Chỉ khóa điểm của người đã có kết quả; còn người được hoãn thì đề tài vẫn mở để xếp buổi bảo vệ sau.
+        var all = scores.findByMaDeTai(id);
+        var list = all.stream().filter(d -> !defense.choSauHoan(id, d.maSv)).toList();
+        boolean open = list.size() < all.size();
         // Quá 45 ngày mà không bảo vệ lại: không đạt, đơn vị đào tạo giao đề tài khác (Phụ lục 20.1, 6e).
-        if (dt.trangThaiDeTai.equals("CHO_BAO_VE_LAI")) dt.trangThaiDeTai = "KHONG_DAT";
-        var list = scores.findByMaDeTai(id);
+        if (!open && dt.trangThaiDeTai.equals("CHO_BAO_VE_LAI")) dt.trangThaiDeTai = "KHONG_DAT";
         if (list.stream().allMatch(d -> d.daKhoaSoHocPhan)) throw ApiException.xungDot("Đề tài đã được khóa sổ.");
         boolean passed = dt.trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA");
         if (passed) {
@@ -165,8 +172,8 @@ public class DiemService {
         }
         if (list.stream().anyMatch(d -> !d.bcnKyDuyet)) throw ApiException.xungDot("Chưa thể khóa sổ: Ban Chủ nhiệm Khoa chưa ký duyệt bảng điểm.");
         list.forEach(d -> d.daKhoaSoHocPhan = true);
-        if (passed) dt.trangThaiDeTai = "HOAN_THANH_LUU_CHIEU";
+        if (passed && !open) dt.trangThaiDeTai = "HOAN_THANH_LUU_CHIEU";
         audit.log("KHOA_SO_HOC_PHAN_UC19", "diem_hoc_phan_sv", id, Map.of("da_khoa_so_hoc_phan", false), Map.of("da_khoa_so_hoc_phan", true));
-        return Res.ok(passed ? "Đã khóa sổ học phần và lưu chiểu đề tài." : "Đã khóa sổ học phần.");
+        return Res.ok(open ? "Đã khóa sổ cho sinh viên đã có kết quả. Đề tài còn sinh viên được hoãn bảo vệ." : passed ? "Đã khóa sổ học phần và lưu chiểu đề tài." : "Đã khóa sổ học phần.");
     }
 }

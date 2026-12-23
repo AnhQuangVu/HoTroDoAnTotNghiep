@@ -22,7 +22,7 @@ export const xetBaoVe = {
   name: 'Xét bảo vệ',
   tables: [
     { ...topicTable, roles: ['SV', 'GV', 'GVU'] },
-    { ...topicTable, roles: ['TBM', 'BCN'], cols: [['Tên đề tài', 'ten_de_tai'], ['Nhóm', 'ten_nhom'], ['GVHD', (r) => r.gvhd], ['Phản biện đã duyệt', 'ma_gvpb'], ['Phản biện đề xuất', 'ma_gvpb_de_xuat'], ['Trạng thái', 'trang_thai_de_tai']] },
+    { ...topicTable, roles: ['TBM', 'BCN'], cols: [['Tên đề tài', 'ten_de_tai'], ['Trạng thái', 'trang_thai_de_tai'], ['Nhóm', 'ten_nhom'], ['GVHD', (r) => r.gvhd], ['Phản biện đã duyệt', 'ma_gvpb'], ['Phản biện đề xuất', 'ma_gvpb_de_xuat']] },
     { ...candidateTable, title: 'Điều kiện bảo vệ của sinh viên', roles: ['GVU'] },
     { title: 'Hồ sơ đăng ký bảo vệ', rows: (s) => s.ho_so_bao_ve_bm09, cols: [['Đề tài', 'ma_de_tai'], ['Báo cáo', 'bao_cao_url'], ['Mã nguồn', 'source_code_url'], ['Đủ điều kiện', 'du_dieu_kien_ho_so']] },
     { title: 'Góp ý của giảng viên phản biện', rows: (s) => s.de_tai?.filter((t) => t.pb_yeu_cau_sua), cols: [['Đề tài', 'ten_de_tai'], ['Cần sửa', 'pb_yeu_cau_sua'], ['Sinh viên trả lời', 'pb_phan_hoi'], ['Bản sửa', 'pb_tep_sua_url']] },
@@ -31,12 +31,12 @@ export const xetBaoVe = {
   actions: [
     { title: 'Ghi nhận sức khỏe, kỷ luật, học phí', roles: ['GVU'], path: (v) => `/students/${v.id}/conditions`, fields: [Sel('id', 'Sinh viên', withRole('SV')), F('hoc_phi_ok', 'Học phí', { type: 'bool', ...yesNo }), F('ky_luat_ok', 'Kỷ luật', { type: 'bool', ...yesNo }), F('suc_khoe_ok', 'Sức khỏe', { type: 'bool', ...yesNo }), Opt('mon_bat_buoc_ok', 'Môn bắt buộc (để trống: giữ nguyên)', { type: 'select', options: fixed([['true', 'Đã học xong'], ['false', 'Còn thiếu']]) }), Opt('so_tc_tich_luy', 'Số tín chỉ tích lũy (để trống: giữ nguyên)', { type: 'number' })], body: (v) => Object.fromEntries(Object.entries(v).filter(([k, x]) => k !== 'id' && x !== '')) },
     { title: 'Đăng ký bảo vệ', roles: ['SV'], path: (v) => `/topics/${v.id}/register-defense`, fields: [pickTopic], body: empty },
-    { title: 'Giảng viên cho phép bảo vệ', roles: ['GV'], path: (v) => `/topics/${v.id}/defense-permit`, fields: (_s, v) => [pickTopic, approve(), ...(v.approve === '0' ? [F('ly_do', 'Cần hoàn thiện những gì', { type: 'textarea' })] : [])], body: without('id') },
+    { title: 'Duyệt đơn đăng ký bảo vệ', roles: ['GV'], path: (v) => `/topics/${v.id}/defense-permit`, fields: (_s, v) => [pickTopic, approve(), ...(v.approve === '0' ? [F('ly_do', 'Cần hoàn thiện những gì', { type: 'textarea' })] : [])], body: without('id') },
     { title: 'Nộp hồ sơ đăng ký bảo vệ', roles: ['SV'], path: (v) => `/topics/${v.id}/bm09`, fields: [pickTopic, F('bm02_url', 'Phiếu thông tin đề tài'), F('bao_cao_url', 'Báo cáo'), F('tom_tat_url', 'Bản tóm tắt'), F('slide_url', 'Slide'), F('source_code_url', 'Mã nguồn')], body: without('id') },
-    { title: 'Giáo vụ xác nhận hồ sơ', roles: ['GVU'], path: (v) => `/topics/${v.id}/bm09/verify`, fields: [pickTopic], body: empty },
+    { title: 'Kiểm tra hồ sơ bảo vệ', roles: ['GVU'], path: (v) => `/topics/${v.id}/bm09/verify`, fields: [pickTopic], body: empty },
     { title: 'Phân công phản biện', roles: ['TBM'], path: (v) => `/topics/${v.id}/gvpb`, fields: [pickTopic, Sel('ma_gv', 'Giảng viên phản biện', lecturers)], body: without('id') },
     { title: 'Duyệt phân công phản biện', roles: ['BCN'], path: (v) => `/topics/${v.id}/gvpb`, warn: (s, v) => { const gv = topic(s, v.id)?.ma_gvpb_de_xuat; return gv ? `Bộ môn đề xuất: ${person(s, gv)}.` : '' }, fields: (s, v) => [pickTopic, approve('Quyết định', { yes: 'Duyệt', no: 'Trả lại' }), ...(v.approve === '0' ? [F('ly_do', 'Lý do trả lại', { type: 'textarea' })] : [])], body: without('id') },
-    { title: 'Góp ý yêu cầu chỉnh sửa', roles: ['GV'], path: (v) => `/topics/${v.id}/pb-feedback`, fields: [pickTopic, F('noi_dung', 'Nội dung cần sửa', { type: 'textarea' })], body: without('id') },
+    { title: 'Yêu cầu chỉnh sửa trước bảo vệ', roles: ['GV'], path: (v) => `/topics/${v.id}/pb-feedback`, fields: [pickTopic, F('noi_dung', 'Nội dung cần sửa', { type: 'textarea' })], body: without('id') },
     { title: 'Nộp bản sửa theo góp ý phản biện', roles: ['SV'], path: (v) => `/topics/${v.id}/pb-response`, fields: [pickTopic, F('noi_dung', 'Trả lời góp ý', { type: 'textarea' }), F('tep_url', 'Bản đã sửa')], body: without('id') },
     {
       title: 'Lập phiếu nhận xét và chấm điểm',

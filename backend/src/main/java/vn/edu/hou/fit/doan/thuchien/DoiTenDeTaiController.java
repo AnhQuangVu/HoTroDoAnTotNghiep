@@ -16,7 +16,7 @@ public class DoiTenDeTaiController {
 
     public DoiTenDeTaiController(DoiTenDeTaiService s) { this.s = s; }
 
-    @Operation(summary = "Xin đổi tên đề tài")
+    @Operation(summary = "Đề nghị đổi tên đề tài")
     @PostMapping("/topics/{id}/rename")
     public Res rename(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.requestRename(id, new Body(in)); }
 

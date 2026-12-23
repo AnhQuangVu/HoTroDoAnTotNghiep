@@ -2,7 +2,7 @@
 
 Dự án: Hệ thống hỗ trợ thực hiện và bảo vệ đồ án tốt nghiệp (Spring Boot, ReactJS, PostgreSQL).
 
-> Trạng thái hiện tại: đã cài đặt nhóm `/api/auth` và 3 API đợt đồ án. Các API nghiệp vụ trả **501** "Chức năng chưa được cài đặt". Đó là kết quả đúng ở giai đoạn khung.
+> Trạng thái hiện tại: đã cài đặt đủ các API nghiệp vụ của 7 phân hệ.
 
 ## 1. Chạy hệ thống
 
@@ -197,19 +197,22 @@ Tên nhóm trùng với tên nhóm trên Swagger UI. `POST /api/admin/cohort` d�
 
 | Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
 |---|---|---|---|
-| POST | `/api/councils` | TBM | Vui lòng chọn ngày giờ họp.; Danh sách đề tài không hợp lệ.; Vui lòng nhập tên hội đồng và chọn ít nhất 1 đề tài.; Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.; Loại hội đồng không hợp lệ.; Một giảng viên không thể giữ hai vị trí trong cùng hội đồng.; Thành viên hội đồng phải là giảng viên.; Vị trí trong hội đồng không hợp lệ.; Hội đồng cần đúng 01 Chủ tịch và 01 Thư ký.; chưa ở giai đoạn phù hợp để xếp vào hội đồng này.; có giảng viên hướng dẫn trong hội đồng. Hãy bỏ giảng viên đó khỏi hội đồng hoặc bỏ đề tài ra.; đã thuộc một hội đồng khác. |
+| POST | `/api/councils` | TBM | Vui lòng chọn ngày giờ họp.; Danh sách đề tài không hợp lệ.; Vui lòng nhập tên hội đồng và chọn ít nhất 1 đề tài.; Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.; Loại hội đồng không hợp lệ.; Một giảng viên không thể giữ hai vị trí trong cùng hội đồng.; Thành viên hội đồng phải là giảng viên.; Vị trí trong hội đồng không hợp lệ.; Hội đồng cần đúng 01 Chủ tịch và 01 Thư ký.; chưa ở giai đoạn phù hợp để xếp vào hội đồng này.; có giảng viên hướng dẫn trong hội đồng. Hãy bỏ giảng viên đó khỏi hội đồng hoặc bỏ đề tài ra.; đã thuộc một hội đồng khác. Ngày họp đã qua, vui lòng chọn lại. |
 | POST | `/api/councils/{id}/decide` | BCN | Hội đồng này không ở trạng thái chờ phê duyệt.; Yêu cầu sửa (`approve` = false) thì bắt buộc `ly_do`, Trưởng bộ môn thấy lý do trong thông báo. |
 | POST | `/api/councils/{id}/room` | GVU | Vui lòng nhập phòng học.; Phòng đã được sử dụng trong ca họp này.; Hội đồng đang ở trạng thái không xếp phòng được.; Thành công: Đã xếp phòng, chờ Ban Chủ nhiệm Khoa phê duyệt. |
 | POST | `/api/councils/{id}/publish` | GVU | Chỉ công bố được hội đồng đã được phê duyệt và chưa công bố.; Thành công: Đã công bố lịch hội đồng. |
+| POST | `/api/councils/{id}/topics/{topic}/postpone-request` | SV | Sinh viên xin hoãn cho riêng mình (`ly_do`), khi lịch đã công bố và chưa có biên bản.; Vui lòng ghi rõ lý do xin hoãn bảo vệ.; Bạn đã nộp đơn, đang chờ Ban Chủ nhiệm Khoa duyệt.; Mỗi sinh viên chỉ được hoãn bảo vệ một lần, bạn đã được hoãn rồi.; Bạn không phải bảo vệ ở buổi này. Hội đồng đã chấm bạn ở buổi này, không xin hoãn được nữa. |
+| POST | `/api/councils/postpone-requests/{id}/decide` | BCN | `approve` = true: sinh viên không bị điểm 0, chờ xếp buổi sau; không còn ai bảo vệ thì đề tài được rút khỏi hội đồng. `approve` = false thì bắt buộc `ly_do`.; Hội đồng đã chấm sinh viên này, không thể hoãn. |
 | POST | `/api/councils/{id}/topics/{topic}/postpone` | BCN | Vui lòng ghi rõ lý do hoãn bảo vệ.; Đề tài không thuộc hội đồng này.; Hội đồng đã nhập điểm/biên bản cho đề tài này, không thể hoãn.; Thành công: Đã rút đề tài khỏi hội đồng. Đề tài quay lại danh sách chờ xếp hội đồng. |
 
 ### 6. Quản lý điểm
 
 | Phương thức | Đường dẫn | Vai trò | Quy tắc / thông báo |
 |---|---|---|---|
-| POST | `/api/councils/{id}/topics/{topic}/scores` | GV | Không tìm thấy hội đồng bảo vệ.; Hội đồng chưa công bố lịch hoặc biên bản đã được đối chiếu nên không nhập/sửa điểm được.; Chỉ Thư ký hội đồng mới được nhập điểm và lập biên bản.; Đề tài này không thuộc hội đồng đang chọn.; Vui lòng nhập đủ điểm của từng thành viên hội đồng cho mọi sinh viên có mặt (thang 0–10).; Thành công: Đã lưu phiếu chấm hội đồng, biên bản và cập nhật điểm A22. Sinh viên vắng bảo vệ: A22 và tổng kết bằng 0, không đạt. |
+| POST | `/api/councils/{id}/topics/{topic}/my-score` | GV | Chủ tịch, Ủy viên tự ghi điểm (`scores`: mã sinh viên → điểm).; Thư ký đã lập biên bản. Cần sửa điểm thì báo Thư ký sửa trước khi Chủ tịch ký chốt.; Đơn xin hoãn bảo vệ của … đang chờ Ban Chủ nhiệm Khoa duyệt. |
+| POST | `/api/councils/{id}/topics/{topic}/scores` | GV | Không tìm thấy hội đồng bảo vệ.; Hội đồng chưa công bố lịch hoặc biên bản đã được đối chiếu nên không nhập/sửa điểm được.; Chỉ Thư ký hội đồng mới được nhập điểm và lập biên bản.; Đề tài này không thuộc hội đồng đang chọn.; Vui lòng nhập đủ điểm của từng thành viên hội đồng cho mọi sinh viên có mặt (thang 0–10).; Thành công: Đã lưu phiếu chấm hội đồng, biên bản và cập nhật điểm A22. Sinh viên vắng bảo vệ: A22 và tổng kết bằng 0, không đạt. Người được đồng ý hoãn không có trong danh sách chấm; còn đơn chờ duyệt thì chưa nhập điểm được. Điểm chỉ được lẻ đến một chữ số thập phân. Mỗi lần gửi thay toàn bộ biên bản (người vắng, không đạt, hai ô nội dung); chỉ điểm bỏ trống là giữ điểm đã ghi. |
 | POST | `/api/councils/{id}/topics/{topic}/verify-hardcopy` | GVU | Thư ký hội đồng chưa lập biên bản cho đề tài này.; Thành công: Đã đối chiếu biên bản bản cứng. |
-| POST | `/api/topics/{id}/bm11` | — | Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.; Thành công: Đã nộp bản chỉnh sửa sau bảo vệ BM-11. |
+| POST | `/api/topics/{id}/bm11` | — | Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.; Thành công: Đã nộp bản chỉnh sửa sau bảo vệ BM-11. Có sinh viên đạt ở buổi bảo vệ sau thì các xác nhận cũ bị xóa. Đề tài bảo vệ lần 2 hoặc được hoãn sang buổi khác không bị khóa theo hạn của đợt. |
 | POST | `/api/bm11/{id}/sign` | GV, GVU | `who` là `gvhd` hoặc `tk` (Thư ký hội đồng bảo vệ): `approve` = true để ký, false kèm `ly_do` để yêu cầu sửa tiếp. `who` là `gvu`: Giáo vụ nhận lưu chiểu, chỉ khi đủ hai chữ ký. Sinh viên nộp bản mới thì mọi xác nhận cũ bị xóa. |
 | POST | `/api/topics/{id}/lock-grades` | GVU | Chưa thể khóa sổ: cần đủ 3 xác nhận — giảng viên hướng dẫn, Thư ký hội đồng và Giáo vụ đã nhận 2 quyển lưu chiểu.; Đề tài chưa ở trạng thái chờ khóa sổ hoặc đã được khóa sổ.; Chưa thể khóa sổ: còn sinh viên thiếu điểm thành phần (A11, A12, A13, A14 hoặc A22).; Thành công: Đã khóa sổ học phần và lưu chiểu đề tài. Chủ tịch hội đồng phải ký chốt biên bản bảo vệ trước. |
 

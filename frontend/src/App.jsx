@@ -10,7 +10,7 @@ import { Action, Table } from './ui.jsx'
 import Assistant from './assistant.jsx'
 import Forms from './forms.jsx'
 import { MODULES } from './modules/index.js'
-import { about, closedOn, ownTopic, ROW_ACTIONS } from './rows.js'
+import { about, closedOn, labelOf, ownTopic, ROW_ACTIONS } from './rows.js'
 import { ROLE_NAMES } from './labels.js'
 import { tasks } from './tasks.js'
 import { api, download } from './api.js'
@@ -148,9 +148,9 @@ function Workspace({ user, onLogout }) {
     if (!list.length && !['topic', 'bm01', 'council'].includes(kind)) return undefined
     return (row) => {
       const buttons = list.filter((a) => ROW_ACTIONS[a.title].when(row, state))
-        .map((a) => closedOn(state, a.title) ? <span key={role + a.title} className="muted">{ROW_ACTIONS[a.title].label}: đã hết hạn {closedOn(state, a.title)}</span>
+        .map((a) => closedOn(state, a.title) ? <span key={role + a.title} className="muted">{labelOf(a.title, row)}: đã hết hạn {closedOn(state, a.title)}</span>
           : <Action key={role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} about={about(kind, row, state)}
-          primary={focus?.action === a.title && focusOn(kind)?.match(row)} preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || ROW_ACTIONS[a.title].label} />)
+          primary={focus?.action === a.title && focusOn(kind)?.match(row)} preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || labelOf(a.title, row)} />)
       if (kind === 'slot' && role === 'GV' && !buttons.length && ownTopic(state, row.ma_de_tai)) return <span className="muted">Bạn hướng dẫn đề tài này nên không chấm</span>
       if (reviewing(row)) buttons.push(<Assistant key="assistant" topic={row} notify={setToast}
         reportUrl={state.ho_so_bao_ve_bm09?.find((h) => h.ma_de_tai === row.ma_de_tai)?.bao_cao_url} />)
@@ -177,7 +177,7 @@ function Workspace({ user, onLogout }) {
       : title === 'Đề tài' ? (hasGroup ? !hasGvhd ? ['Nhóm bạn chưa có giảng viên hướng dẫn. Khoa phân công xong thì bạn đăng ký đề tài ở đây.'] : (closedOn(state, 'Đăng ký đề tài và nộp đề cương')
         ? [`Đã hết hạn nộp đề cương từ ${closedOn(state, 'Đăng ký đề tài và nộp đề cương')}. Hãy liên hệ Giáo vụ Khoa.`]
         : ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương']) : ['Bạn cần có nhóm trước khi đăng ký đề tài.'])
-        : title === 'Hồ sơ đăng ký bảo vệ' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên đã cho phép bảo vệ.'] : []
+        : title === 'Hồ sơ đăng ký bảo vệ' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên hướng dẫn đã duyệt đơn đăng ký bảo vệ.'] : []
     if (!text) return undefined
     const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === name && allowed(a))
     return <>{text}{action && <Action key={title} action={action} state={state} reload={reload} notify={setToast} />}</>
@@ -223,7 +223,7 @@ function Workspace({ user, onLogout }) {
           {error && <p role="alert" className="alert">{error}</p>}
           {state.mustChangePassword && <p className="warning">Bạn đang dùng mật khẩu được cấp. Hãy bấm “Đổi mật khẩu” ở góc trên.</p>}
           {current === HOME && !state.mustChangePassword && <Overview state={state} todo={todo} open={setCurrent} editDeadlines={MODULES.flatMap((m) => m.actions)
-            .filter((a) => a.title === 'Đặt mốc hạn của đợt hiện tại' && allowed(a))
+            .filter((a) => a.title === 'Thiết lập mốc hạn' && allowed(a))
             .map((a) => <Action key={role} action={a} label="Sửa mốc hạn" state={state} reload={reload} notify={setToast} />)} />}
           {current === HOME && ['BCN', 'TBM', 'GVU'].includes(role) && !state.mustChangePassword && state.de_tai && <Insights state={state} />}
           {!state.mustChangePassword && current === 'Quản trị hệ thống' && (() => {

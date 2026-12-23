@@ -15,7 +15,7 @@ public class ThucHienController {
 
     public ThucHienController(ThucHienService s) { this.s = s; }
 
-    @Operation(summary = "Nộp tiến độ (BM-04, BC1, BC2)")
+    @Operation(summary = "Nộp nhật ký tiến độ (BM-04) và báo cáo BC1, BC2")
     @PostMapping("/progress")
     public Res progress(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.submitProgress(id, new Body(in)); }
 
@@ -23,7 +23,7 @@ public class ThucHienController {
     @PostMapping("/gate")
     public Res gate(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.review(id, new Body(in)); }
 
-    @Operation(summary = "Giáo vụ xác nhận hồ sơ báo cáo")
+    @Operation(summary = "Tiếp nhận đăng ký báo cáo")
     @PostMapping("/gvu-bc")
     public Res sign(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.gvuSignBc(id, new Body(in)); }
 

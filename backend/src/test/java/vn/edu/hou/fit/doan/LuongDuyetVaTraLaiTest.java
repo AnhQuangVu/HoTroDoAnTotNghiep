@@ -263,11 +263,11 @@ class LuongDuyetVaTraLaiTest {
         send(hd, 200, "/topics/910/defense-permit", Map.of("approve", false, "ly_do", "Bổ sung kiểm thử"));
         assertTrue(notices(sv).contains("Lý do: Bổ sung kiểm thử"), notices(sv));
         String tin = notices(sv);
-        assertTrue(tin.contains("chưa cho phép bảo vệ"), tin);
-        assertFalse(tin.contains("đã cho phép bảo vệ"), tin);
+        assertTrue(tin.contains("chưa duyệt đơn đăng ký bảo vệ"), tin);
+        assertFalse(tin.contains("đã duyệt đơn đăng ký bảo vệ"), tin);
         send(sv, 200, "/topics/910/register-defense", Map.of());
         send(hd, 200, "/topics/910/defense-permit", Map.of("approve", true));
-        assertTrue(notices(sv).contains("đã cho phép bảo vệ"));
+        assertTrue(notices(sv).contains("đã duyệt đơn đăng ký bảo vệ"));
     }
 
     @Test
@@ -314,6 +314,7 @@ class LuongDuyetVaTraLaiTest {
         db.update("INSERT INTO diem_hoc_phan_sv (ma_de_tai, ma_sv, a22_55, diem_tong_ket, ket_qua_bao_ve) VALUES (910,'2021600102',0,0,'KHONG_DAT')");
         db.update("INSERT INTO hoi_dong (ma_hd, ma_dot, ma_bo_mon, ten_hd, loai_hd, ca_hop, trang_thai) VALUES (911,'DOT-2026-1','CNPM','HD BV','BAO_VE',CURRENT_DATE - 45,'DA_DOI_CHIEU_BAN_CUNG')");
         db.update("INSERT INTO phan_bo_de_tai_hoi_dong (ma_hd, ma_de_tai, thu_tu_bao_cao) VALUES (911,910,1)");
+        db.update("INSERT INTO bien_ban_hoi_dong (ma_hd, ma_de_tai, noi_dung_hoi_dap, ky_thu_ky, ky_chu_tich) VALUES (911,910,'Hoi dap',true,true)");
         assertTrue(get("/state", bcn).contains("\"cho_bao_ve_lan_2\":true"), "ngày thứ 45 vẫn còn chờ");
         db.update("UPDATE hoi_dong SET ca_hop = CURRENT_DATE - 46 WHERE ma_hd = 911");
         assertFalse(get("/state", bcn).contains("\"cho_bao_ve_lan_2\":true"));

@@ -18,7 +18,7 @@
 | | Giáo vụ lập nhóm theo mã nhóm trên form, ghép sinh viên chưa có nhóm | ✅ |
 | | Đơn BM-01, lập nhóm, phân công GVHD, đề cương, Khoa phê duyệt đề tài | ✅ |
 | 3. Quản lý thực hiện đề tài | Đổi tên đề tài | ✅ |
-| | Nộp tiến độ (BM-04), sổ theo dõi, GVHD cho dự BC1/BC2, hội đồng chấm A13/A14 | ✅ |
+| | Nộp nhật ký tiến độ (BM-04), sổ theo dõi, GVHD xét điều kiện dự BC1/BC2, hội đồng chấm A13/A14 | ✅ |
 | 4. Quản lý xét bảo vệ | Đăng ký bảo vệ, hồ sơ BM-09, điều kiện sức khỏe/kỷ luật/học phí, phân phản biện, vòng góp ý sửa, BM-07, BM-08 | ✅ |
 | 5. Quản lý hội đồng | Lập, duyệt, hoãn, phân bổ đề tài | ✅ |
 | 6. Quản lý điểm | Phiếu chấm cá nhân, biên bản, Chủ tịch ký chốt, điều kiện họp hợp lệ | ✅ |
@@ -45,7 +45,7 @@ Gói Java nằm trong `backend/src/main/java/vn/edu/hou/fit/doan/`, tệp giao d
 | 2. Quản lý đăng ký đề tài | `dangky` | `dangKy.js` | Đợt đồ án và mốc hạn, nhập danh sách đăng ký, BM-01, nhóm, phân công GVHD, đề cương, phê duyệt đề tài |
 | 3. Quản lý thực hiện đề tài | `thuchien` | `thucHien.js` | Tiến độ, BC1, BC2, yêu cầu theo mốc, trao đổi, đổi tên đề tài |
 | 4. Quản lý xét bảo vệ | `xetbaove` | `xetBaoVe.js` | Đăng ký bảo vệ, hồ sơ BM-09, điều kiện sức khỏe/kỷ luật/học phí, phản biện, BM-07, BM-08 |
-| 5. Quản lý hội đồng | `hoidong` | `hoiDong.js` | Lập, duyệt, xếp phòng, công bố lịch, đổi thành viên, hoãn bảo vệ |
+| 5. Quản lý hội đồng | `hoidong` | `hoiDong.js` | Lập, duyệt, xếp phòng, công bố lịch, đổi thành viên, hoãn bảo vệ, đơn xin hoãn của từng sinh viên |
 | 6. Quản lý điểm | `diem` | `diem.js` | Phiếu chấm, biên bản, ký chốt, đối chiếu, BM-11, ký bảng điểm, khóa sổ |
 | 7. Hỗ trợ tra cứu | `tracuu` | `traCuu.js` | Tra cứu, kho đề tài, kiểm tra trùng tên, trợ lý AI, nhắc hạn |
 
@@ -61,8 +61,9 @@ Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài li�
 - Sinh viên khai form đăng ký ngoài hệ thống. Giáo vụ Khoa nhập danh sách và lập nhóm 3–5 sinh viên; sinh viên không tự lập nhóm.
 - Mỗi giảng viên hướng dẫn 2–3 nhóm trong một đợt và không quá 10 nhóm trong một năm học.
 - BC1 và BC2 chỉ cho điểm A13, A14, không có đạt hay không đạt. Điểm do hội đồng chấm (trung bình các thành viên).
-- GVHD hoặc GVPB không đồng ý cho bảo vệ thì sinh viên nhận điểm 0. Sinh viên vắng bảo vệ cũng nhận tổng kết 0 điểm, không đạt. Điểm làm tròn một chữ số thập phân.
+- GVHD hoặc GVPB không đồng ý cho bảo vệ thì sinh viên nhận điểm 0. Sinh viên vắng bảo vệ cũng nhận tổng kết 0 điểm, không đạt, trừ khi đã nộp đơn xin hoãn và được Ban Chủ nhiệm Khoa đồng ý: khi đó chưa có điểm và bảo vệ vào buổi sau, các bạn cùng nhóm không phải chờ; mỗi sinh viên chỉ được hoãn một lần (Phụ lục 20.1, mục 6c). Điểm nhập lẻ tối đa một chữ số thập phân, điểm tổng hợp làm tròn một chữ số (mục 6a, 6b).
 - Bảo vệ lần 1 chưa đạt thì được bảo vệ lần 2 trong 45 ngày; không có lần 3 (Phụ lục 20.1, mục 6d, 6e).
+- Kết quả từng buổi bảo vệ được lưu riêng, nên biên bản buổi trước không đổi khi có buổi sau. Có sinh viên đạt ở buổi sau thì BM-11 phải được xác nhận lại.
 - Không được giảng viên hướng dẫn cho dự BC1/BC2 và không được bổ sung thì điểm mốc đó bằng 0.
 - Mọi bước phải có biểu mẫu tương ứng (BM-01 đến BM-11).
 

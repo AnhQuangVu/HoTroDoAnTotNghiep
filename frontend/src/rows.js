@@ -13,7 +13,7 @@ export const rank = (t) => RANK[t?.trang_thai_de_tai] || 0
 
 // Việc bị máy chủ khóa khi quá hạn của đợt.
 const CLOSES = {
-  'Đăng ký đề tài và nộp đề cương': 'han_nop_de_cuong', 'Xin đổi tên đề tài': 'han_doi_de_tai',
+  'Đăng ký đề tài và nộp đề cương': 'han_nop_de_cuong', 'Đề nghị đổi tên đề tài': 'han_doi_de_tai',
   'Nộp hồ sơ đăng ký bảo vệ': 'han_nop_ho_so_bv', 'Nộp bản chỉnh sửa sau bảo vệ': 'han_chinh_sua_bm11',
   BC1: 'han_nop_bc1', BC2: 'han_nop_bc2',
 }
@@ -21,7 +21,8 @@ const CLOSES = {
 export const closedOn = (s, what) => {
   // giảng viên yêu cầu sửa tiếp thì vẫn được nộp lại sau hạn
   if (what === 'Nộp bản chỉnh sửa sau bảo vệ' && s.xac_nhan_chinh_sua_bm11?.some((x) => x.yeu_cau_sua_tiep)) return ''
-  // hạn của đợt tính cho lần 1, nhóm bảo vệ lần 2 không bị khóa
+  // hạn của đợt tính cho lần 1, nhóm bảo vệ lần 2 hoặc được hoãn sang buổi khác không bị khóa
+  if (what === 'Nộp bản chỉnh sửa sau bảo vệ' && s.hoan_bao_ve?.length) return ''
   if (what === 'Nộp bản chỉnh sửa sau bảo vệ' && s.de_tai?.some((t) => defensesOf(s, t.ma_de_tai).length > 1)) return ''
   const due = s.dot_do_an?.[CLOSES[what]]
   return due && daysUntil(due) < 0 ? date(due) : ''
@@ -68,13 +69,13 @@ export const waitingFor = (s, t) => {
     case 'DU_DK_BC2': return sent(s, t, 'BC2') ? 'hội đồng chấm BC2' : ''
     case 'DA_CHAM_BC2':
       if (!t.dk_bao_ve_qt10) return ''
-      if (t.dk_bao_ve_qt10 === 1) return 'giảng viên hướng dẫn cho phép bảo vệ'
+      if (t.dk_bao_ve_qt10 === 1) return 'giảng viên hướng dẫn duyệt đơn đăng ký bảo vệ'
       if (!h) return ''
-      if (!h.du_dieu_kien_ho_so) return 'Giáo vụ Khoa xác nhận hồ sơ bảo vệ'
+      if (!h.du_dieu_kien_ho_so) return 'Giáo vụ Khoa kiểm tra hồ sơ bảo vệ'
       if (t.pb_yeu_cau_sua && !t.pb_phan_hoi) return ''
       return t.ma_gvpb ? 'phiếu nhận xét của giảng viên hướng dẫn và phản biện' : 'Khoa phân công giảng viên phản biện'
     case 'DU_DK_BAO_VE': return 'lịch bảo vệ'
-    case 'CHO_BAO_VE_LAI': return t.cho_bao_ve_lan_2 ? 'lịch bảo vệ lần 2' : 'Khoa ký bảng điểm (đã hết 45 ngày bảo vệ lại)'
+    case 'CHO_BAO_VE_LAI': return t.cho_bao_ve_lan_2 ? 'lịch bảo vệ lần 2' : t.sv_hoan_bao_ve?.length ? 'lịch bảo vệ của sinh viên được hoãn' : 'Khoa ký bảng điểm (đã hết 45 ngày bảo vệ lại)'
     case 'DA_BAO_VE_CHO_SUA': {
       const x = bm11Of(s, t)
       if (!x || x.yeu_cau_sua_tiep) return ''
@@ -100,11 +101,15 @@ export const missingFor = (s, t, kind) => {
 export const defensesOf = (s, id) => (s.phan_bo_de_tai_hoi_dong || []).filter((p) => String(p.ma_de_tai) === String(id)).map((p) => council(s, p.ma_hd))
   .filter((h) => h?.loai_hd === 'BAO_VE' && h.trang_thai !== 'YEU_CAU_SUA').sort((a, b) => a.ca_hop.localeCompare(b.ca_hop))
 
+/** Đã có buổi bảo vệ được xếp mà chưa lập biên bản. */
+export const waitingDefense = (s, t) => defensesOf(s, t.ma_de_tai).some((h) => !minutes(s, { ma_hd: h.ma_hd, ma_de_tai: t.ma_de_tai }))
+// sinh viên được hoãn chưa có điểm, các bạn cùng nhóm không phải chờ
+const gradesOf = (s, t) => (s.diem_hoc_phan_sv || []).filter((d) => d.ma_de_tai === t.ma_de_tai && !t.sv_hoan_bao_ve?.includes(d.ma_sv))
 /** Còn biên bản bảo vệ chưa được Chủ tịch ký chốt. */
-const unsigned = (s, t) => defensesOf(s, t.ma_de_tai).some((h) => minutes(s, { ma_hd: h.ma_hd, ma_de_tai: t.ma_de_tai })?.ky_chu_tich === false)
+export const unsigned = (s, t) => defensesOf(s, t.ma_de_tai).some((h) => minutes(s, { ma_hd: h.ma_hd, ma_de_tai: t.ma_de_tai })?.ky_chu_tich === false)
 /** Đề tài đã đủ điểm, đang chờ Khoa ký bảng điểm. */
 export const signable = (s) => (s.de_tai || []).filter((t) => {
-  const list = (s.diem_hoc_phan_sv || []).filter((d) => d.ma_de_tai === t.ma_de_tai)
+  const list = gradesOf(s, t)
   return FINAL.includes(t.trang_thai_de_tai) && !t.cho_bao_ve_lan_2 && !unsigned(s, t) && list.every((d) => d.diem_tong_ket != null)
     && list.some((d) => !d.bcn_ky_duyet && !d.da_khoa_so_hoc_phan)
 })
@@ -126,15 +131,17 @@ const ABOUT = {
   progress: (n, s) => `Tuần ${n.tuan_thu} · ${topicLine(s, n.ma_de_tai)}`,
   council: (h) => h.ten_hd,
   slot: (p, s) => `${topicLine(s, p.ma_de_tai)} · ${council(s, p.ma_hd)?.ten_hd || ''}`,
+  hoan: (x, s) => `${nameOf(s, x.ma_sv)} (${x.ma_sv}) · ${topicLine(s, x.ma_de_tai)} · ${x.ly_do}`,
   bm11: (x, s) => topicLine(s, x.ma_de_tai),
 }
 export const about = (kind, row, s) => ABOUT[kind]?.(row, s) || ''
 
-// Khóa là tiêu đề thao tác trong modules/
+// Khóa là tiêu đề thao tác trong modules/; nhãn nút có thể tùy theo dòng
+export const labelOf = (title, row) => { const { label } = ROW_ACTIONS[title]; return typeof label === 'function' ? label(row) : label }
 export const ROW_ACTIONS = {
   'Cập nhật hồ sơ': user('Sửa'),
-  'Phân vai trò': user('Vai trò'),
-  'Khóa hoặc mở khóa tài khoản': user('Khóa/Mở'),
+  'Phân quyền người dùng': user('Phân quyền'),
+  'Khóa hoặc mở khóa tài khoản': user((u) => (u.trang_thai_khoa ? 'Mở khóa' : 'Khóa')),
   'Đặt lại mật khẩu': user('Mật khẩu'),
 
   'Rà soát điều kiện tham gia': byId('candidate', 'ma_nd', 'Rà soát', (u) => ['CHO_RA_SOAT', 'DU_DK', 'KHONG_DU_DK'].includes(u.dk_trang_thai)),
@@ -142,7 +149,7 @@ export const ROW_ACTIONS = {
   'Ghi nhận sức khỏe, kỷ luật, học phí': byId('candidate', 'ma_nd', 'Điều kiện bảo vệ', () => true),
   'Phê duyệt đề tài': topic('Phê duyệt', (t) => t.trang_thai_de_tai === 'CHO_KHOA_DUYET'),
 
-  'Duyệt đơn xin điều chỉnh đăng ký': byId('bm01', 'ma_bm01', 'Duyệt', (d, s) => (s.activeRole === 'GV'
+  'Phê duyệt đơn xét riêng (BM-01)': byId('bm01', 'ma_bm01', 'Duyệt', (d, s) => (s.activeRole === 'GV'
     ? d.trang_thai === 'CHO_GV' && d.ma_gvhd_du_kien === s.currentUserId
     : ['CHO_GV', 'CHO_DUYET'].includes(d.trang_thai))),
   'Rời nhóm hoặc gỡ thành viên': byId('group', 'ma_nhom', 'Gỡ thành viên', (g, s) => rank(s.de_tai?.find((t) => t.ma_nhom === g.ma_nhom)) <= 1
@@ -154,41 +161,45 @@ export const ROW_ACTIONS = {
   'Duyệt phân công GVHD': byId('group', 'ma_nhom', 'Duyệt GVHD', (g) => !!g.ma_gvhd_de_xuat),
   'Duyệt đề cương': topic('Duyệt đề cương', (t, s) => t.trang_thai_de_tai === 'MOI_DANG_KY' && supervises(s, t)),
   'Nộp lại đề cương': topic('Nộp lại đề cương', (t) => t.trang_thai_de_tai === 'CHO_SUA_DE_CUONG'),
-  'Xin đổi tên đề tài': topic('Đổi tên', (t, s) => rank(t) >= 2 && rank(t) <= 3
+  'Đề nghị đổi tên đề tài': topic('Đề nghị đổi tên', (t, s) => rank(t) >= 2 && rank(t) <= 3
     && !s.yeu_cau_doi_de_tai?.some((y) => y.ma_de_tai === t.ma_de_tai && ['CHO_GVHD', 'CHO_KHOA'].includes(y.trang_thai))),
   'Duyệt đổi tên đề tài': byId('rename', 'ma_yc', 'Duyệt', (y, s) => y.trang_thai === (s.activeRole === 'GV' ? 'CHO_GVHD' : 'CHO_KHOA')),
 
-  'Nộp tiến độ, BC1, BC2': topic('Nộp bài', (t) => rank(t) >= 2 && rank(t) <= 3),
-  'Đánh giá bài tiến độ mới nộp': { on: 'progress', label: 'Đánh giá', preset: (r) => ({ id: String(r.ma_de_tai), ma_nop: r.ma_nop }), when: (r, s) => {
+  'Nộp nhật ký tiến độ và báo cáo BC1, BC2': topic('Nộp bài', (t) => rank(t) >= 2 && rank(t) <= 3),
+  'Xác nhận nhật ký tiến độ': { on: 'progress', label: 'Xác nhận', preset: (r) => ({ id: String(r.ma_de_tai), ma_nop: r.ma_nop }), when: (r, s) => {
     const t = s.de_tai?.find((x) => x.ma_de_tai === r.ma_de_tai)
     return s.activeRole === 'GV' && r.moc_tien_do === 'TUAN_BM04' && supervises(s, t || {}) && rank(t) >= 2 && rank(t) <= 3
   } },
-  'Xác nhận tiến độ, xét dự BC1 và BC2': topic('Xác nhận / xét', (t, s) => supervises(s, t) && rank(t) >= 2 && rank(t) <= 3),
+  'Xét điều kiện dự báo cáo BC1, BC2': topic('Xét dự báo cáo', (t, s) => supervises(s, t) && ['DANG_THUC_HIEN', 'DA_CHAM_BC1'].includes(t.trang_thai_de_tai)),
   'Ghi sổ theo dõi đề tài': topic('Ghi sổ', (t) => rank(t) >= 2 && rank(t) <= 5),
-  'Giáo vụ ký nhận hồ sơ báo cáo': topic('Ký nhận', (t, s) => s.nop_san_pham_dot?.some((n) => n.ma_de_tai === t.ma_de_tai
+  'Tiếp nhận đăng ký báo cáo': topic('Tiếp nhận báo cáo', (t, s) => s.nop_san_pham_dot?.some((n) => n.ma_de_tai === t.ma_de_tai
     && ((n.moc_tien_do === 'BC1' && !t.ky_nhan_bc1) || (n.moc_tien_do === 'BC2' && !t.ky_nhan_bc2)))),
 
   'Đăng ký bảo vệ': topic('Đăng ký bảo vệ', (t) => rank(t) === 4 && !t.dk_bao_ve_qt10),
-  'Giảng viên cho phép bảo vệ': topic('Cho phép bảo vệ', (t, s) => supervises(s, t) && t.dk_bao_ve_qt10 === 1),
+  'Duyệt đơn đăng ký bảo vệ': topic('Duyệt đơn bảo vệ', (t, s) => supervises(s, t) && t.dk_bao_ve_qt10 === 1),
   'Nộp hồ sơ đăng ký bảo vệ': topic('Nộp hồ sơ', (t, s) => rank(t) === 4 && t.dk_bao_ve_qt10 === 2 && !dossier(s, t)?.du_dieu_kien_ho_so),
-  'Giáo vụ xác nhận hồ sơ': topic('Xác nhận hồ sơ', (t, s) => rank(t) === 4 && !!dossier(s, t) && !dossier(s, t).du_dieu_kien_ho_so),
+  'Kiểm tra hồ sơ bảo vệ': topic('Kiểm tra hồ sơ', (t, s) => rank(t) === 4 && !!dossier(s, t) && !dossier(s, t).du_dieu_kien_ho_so),
   'Phân công phản biện': topic('Phân công phản biện', (t, s) => !!dossier(s, t)?.du_dieu_kien_ho_so && !signed(s, t, 'BM08_GVPB') && rank(t) >= 4 && rank(t) <= 5),
   'Duyệt phân công phản biện': topic('Duyệt phản biện', (t) => !!t.ma_gvpb_de_xuat && t.ma_gvpb_de_xuat !== t.ma_gvpb && rank(t) >= 4 && rank(t) <= 5),
-  'Góp ý yêu cầu chỉnh sửa': topic('Góp ý sửa', (t, s) => t.ma_gvpb === s.currentUserId && rank(t) >= 4 && rank(t) <= 5
+  'Yêu cầu chỉnh sửa trước bảo vệ': topic('Yêu cầu chỉnh sửa', (t, s) => t.ma_gvpb === s.currentUserId && rank(t) >= 4 && rank(t) <= 5
     && !s.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai === t.ma_de_tai && n.loai_phieu === 'BM08_GVPB')),
   'Nộp bản sửa theo góp ý phản biện': topic('Nộp bản sửa', (t) => !!t.pb_yeu_cau_sua && rank(t) >= 4 && rank(t) <= 5),
   'Lập phiếu nhận xét và chấm điểm': topic('Nhận xét', (t, s) => !!dossier(s, t)?.du_dieu_kien_ho_so && rank(t) >= 4 && rank(t) <= 5
     && (supervises(s, t) || t.ma_gvpb === s.currentUserId)),
 
   'Thay đổi thành viên hội đồng': byId('council', 'ma_hd', 'Đổi thành viên', (h, s) => !s.bien_ban_hoi_dong?.some((b) => b.ma_hd === h.ma_hd) && !s.phieu_cham_hoi_dong?.some((p) => p.ma_hd === h.ma_hd)),
+  'Lập lại hội đồng': byId('council', 'ma_hd', 'Lập lại', (h, s) => h.trang_thai === 'YEU_CAU_SUA' && !!s.phan_bo_de_tai_hoi_dong?.some((p) => p.ma_hd === h.ma_hd)),
   'Phê duyệt hội đồng': byId('council', 'ma_hd', 'Phê duyệt', (h) => h.trang_thai === 'CHO_PHE_DUYET'),
-  'Xếp phòng': byId('council', 'ma_hd', 'Xếp phòng', (h) => ['CHO_XEP_PHONG', 'CHO_PHE_DUYET', 'DA_DUYET_CHO_CONG_BO', 'DA_CONG_BO'].includes(h.trang_thai)),
+  'Xếp phòng hội đồng': byId('council', 'ma_hd', 'Xếp phòng', (h) => ['CHO_XEP_PHONG', 'CHO_PHE_DUYET', 'DA_DUYET_CHO_CONG_BO', 'DA_CONG_BO'].includes(h.trang_thai)),
   'Công bố lịch hội đồng': byId('council', 'ma_hd', 'Công bố', (h) => h.trang_thai === 'DA_DUYET_CHO_CONG_BO'),
-  'Phiếu chấm của tôi': slot('Chấm điểm', (p, s) => ['CHU_TICH', 'UY_VIEN'].includes(seatOf(s, p)) && openSlot(s, p)
+  'Chấm điểm hội đồng': slot('Chấm điểm', (p, s) => ['CHU_TICH', 'UY_VIEN'].includes(seatOf(s, p)) && openSlot(s, p) && !minutes(s, p)
     && !supervises(s, s.de_tai.find((t) => t.ma_de_tai === p.ma_de_tai))),
-  'Thư ký nhập điểm và biên bản': slot('Nhập điểm', (p, s) => seatOf(s, p) === 'THU_KY' && openSlot(s, p)),
+  'Nhập điểm và lập biên bản hội đồng': slot('Nhập điểm', (p, s) => seatOf(s, p) === 'THU_KY' && openSlot(s, p)),
   'Ký xác nhận biên bản hội đồng': slot('Ký xác nhận', (p, s) => seatOf(s, p) === 'CHU_TICH' && !!minutes(s, p) && !minutes(s, p).ky_chu_tich),
-  'Giáo vụ đối chiếu biên bản': slot('Đối chiếu', (p, s) => !!minutes(s, p)?.ky_chu_tich && !minutes(s, p).giao_vu_doi_chieu_ban_cung),
+  'Đối chiếu biên bản giấy': slot('Đối chiếu', (p, s) => !!minutes(s, p)?.ky_chu_tich && !minutes(s, p).giao_vu_doi_chieu_ban_cung),
+  'Nộp đơn xin hoãn bảo vệ': slot('Xin hoãn', (p, s) => council(s, p.ma_hd)?.loai_hd === 'BAO_VE' && !minutes(s, p) && !!p.sv_du_cham?.includes(s.currentUserId)
+    && !s.don_hoan_bao_ve?.some((x) => x.ma_de_tai === p.ma_de_tai && x.trang_thai !== 'TU_CHOI')),
+  'Duyệt đơn xin hoãn bảo vệ': byId('hoan', 'ma_don', 'Duyệt', (x) => x.trang_thai === 'CHO_DUYET'),
   'Hoãn bảo vệ': slot('Hoãn', (p, s) => council(s, p.ma_hd)?.loai_hd === 'BAO_VE' && !minutes(s, p)
     && !s.phieu_cham_hoi_dong?.some((x) => x.ma_hd === p.ma_hd && x.ma_de_tai === p.ma_de_tai)),
 
@@ -200,7 +211,7 @@ export const ROW_ACTIONS = {
     return (!x.xac_nhan_gvhd && !!t && supervises(s, t)) || (!x.xac_nhan_thu_ky_hd && secretaryOf(s, x.ma_de_tai))
   }),
   'Khóa sổ học phần': topic('Khóa sổ', (t, s) => {
-    const list = s.diem_hoc_phan_sv?.filter((d) => d.ma_de_tai === t.ma_de_tai) || []
+    const list = gradesOf(s, t)
     if (!FINAL.includes(t.trang_thai_de_tai) || !list.some((d) => !d.da_khoa_so_hoc_phan) || !list.every((d) => d.bcn_ky_duyet)) return false
     const x = bm11Of(s, t)
     return t.trang_thai_de_tai !== 'DA_BAO_VE_CHO_SUA' || !!(x?.xac_nhan_gvhd && x.xac_nhan_thu_ky_hd && x.giao_vu_nhan_luu_chieu)

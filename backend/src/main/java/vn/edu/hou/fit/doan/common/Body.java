@@ -85,6 +85,8 @@ public class Body {
         if (!isNumber(v)) throw ApiException.sai("Điểm phải là số trong khoảng từ 0 đến 10.");
         BigDecimal d = new BigDecimal(text(v));
         if (d.signum() < 0 || d.compareTo(BigDecimal.TEN) > 0) throw ApiException.sai("Điểm phải là số trong khoảng từ 0 đến 10.");
+        // Phụ lục 20.1, mục 6a: điểm có thể lẻ đến một chữ số thập phân.
+        if (d.stripTrailingZeros().scale() > 1) throw ApiException.sai("Điểm chỉ được lẻ đến một chữ số thập phân, ví dụ 7,5.");
         return d.setScale(2, RoundingMode.HALF_UP);
     }
 }

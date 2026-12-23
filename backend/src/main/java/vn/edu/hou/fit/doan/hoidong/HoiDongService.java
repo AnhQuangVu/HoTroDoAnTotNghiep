@@ -20,12 +20,14 @@ public class HoiDongService {
     private final PhieuChamHoiDongRepo sheets;
     private final BienBanHoiDongRepo minutes;
     private final NguoiDungRepo users;
+    private final DonHoanBaoVeRepo hoan;
+    private final DiemHocPhanRepo scores;
     private final TopicRules rules;
     private final AuditService audit;
     private final Me me;
 
     public HoiDongService(HoiDongRepo councils, ThanhVienHoiDongRepo seats, PhanBoDeTaiRepo slots, PhieuChamHoiDongRepo sheets,
-                          BienBanHoiDongRepo minutes, NguoiDungRepo users,
+                          BienBanHoiDongRepo minutes, NguoiDungRepo users, DonHoanBaoVeRepo hoan, DiemHocPhanRepo scores,
                           TopicRules rules, AuditService audit, Me me) {
         this.councils = councils;
         this.seats = seats;
@@ -33,6 +35,8 @@ public class HoiDongService {
         this.sheets = sheets;
         this.minutes = minutes;
         this.users = users;
+        this.hoan = hoan;
+        this.scores = scores;
         this.rules = rules;
         this.audit = audit;
         this.me = me;
@@ -54,9 +58,63 @@ public class HoiDongService {
         return defenses(maDeTai).stream().anyMatch(h -> minutes.findByMaHdAndMaDeTai(h.maHd, maDeTai).map(b -> !b.kyChuTich).orElse(false));
     }
 
+    private List<String> team(long maDeTai) { return rules.memberIds(rules.topic(maDeTai).dt().maNhom); }
+
+    /** Kết quả bảo vệ mới nhất: DAT, KHONG_DAT, hoặc null khi chưa bảo vệ lần nào. */
+    private String ketQua(long maDeTai, String sv) {
+        return scores.findByMaDeTaiAndMaSv(maDeTai, sv).map(d -> d.ketQuaBaoVe).orElse(null);
+    }
+
     private boolean anyFailed(long maDeTai) {
-        return rules.memberIds(rules.topic(maDeTai).dt().maNhom).stream()
-                .anyMatch(sv -> "KHONG_DAT".equals(rules.score(maDeTai, sv).ketQuaBaoVe));
+        return team(maDeTai).stream().anyMatch(sv -> "KHONG_DAT".equals(ketQua(maDeTai, sv)));
+    }
+
+    private boolean minuted(HoiDong h, long maDeTai) { return minutes.findByMaHdAndMaDeTai(h.maHd, maDeTai).isPresent(); }
+
+    /** Sinh viên được Khoa đồng ý hoãn ở buổi bảo vệ này (Phụ lục 20.1, mục 6c). */
+    public boolean duocHoan(long maHd, long maDeTai, String sv) {
+        return hoan.findByMaHdAndMaDeTai(maHd, maDeTai).stream().anyMatch(x -> x.maSv.equals(sv) && x.trangThai.equals("DA_DUYET"));
+    }
+
+    /** Được hoãn và đến nay chưa bảo vệ lần nào, nên chưa có điểm. */
+    public boolean choSauHoan(long maDeTai, String sv) {
+        return scores.findByMaDeTaiAndMaSv(maDeTai, sv).map(d -> d.ketQuaBaoVe == null && d.diemTongKet == null).orElse(true)
+                && hoan.findByMaDeTai(maDeTai).stream().anyMatch(x -> x.maSv.equals(sv) && x.trangThai.equals("DA_DUYET"));
+    }
+
+    /** Các buổi đã có biên bản mà sinh viên phải bảo vệ; buổi được hoãn không tính là một lần. */
+    private List<HoiDong> attempts(long maDeTai, String sv) {
+        return defenses(maDeTai).stream().filter(h -> minuted(h, maDeTai) && !duocHoan(h.maHd, maDeTai, sv)).toList();
+    }
+
+    /** Đã qua đúng một lần không đạt và ngày này còn trong 45 ngày kể từ lần đó, hoặc chưa bảo vệ lần nào. */
+    private static boolean allowed(String ketQua, List<HoiDong> before, LocalDate day) {
+        return before.isEmpty() || "KHONG_DAT".equals(ketQua) && before.size() == 1
+                && !day.isAfter(before.get(0).caHop.toLocalDate().plusDays(RETAKE_DAYS));
+    }
+
+    /** Sinh viên còn được bảo vệ vào ngày này: chưa đạt lần 1, hoặc được hoãn nên chưa bảo vệ. */
+    public List<String> conCho(long maDeTai, LocalDate day) {
+        return team(maDeTai).stream().filter(sv -> !"DAT".equals(ketQua(maDeTai, sv))
+                && allowed(ketQua(maDeTai, sv), attempts(maDeTai, sv), day)).toList();
+    }
+
+    /** Còn sinh viên chưa dùng hết hai lần bảo vệ. */
+    public boolean conLanBaoVe(long maDeTai) {
+        return team(maDeTai).stream().anyMatch(sv -> !"DAT".equals(ketQua(maDeTai, sv)) && attempts(maDeTai, sv).size() < 2);
+    }
+
+    /** Sinh viên được chấm ở hội đồng này: bỏ người được hoãn, người đã đạt và người hết lượt bảo vệ. */
+    public List<String> examinees(HoiDong h, long maDeTai) {
+        List<String> team = team(maDeTai);
+        if (!h.loaiHd.equals("BAO_VE")) return team;
+        List<String> graded = seats.findByMaHd(h.maHd).stream().map(m -> m.maGv).toList();
+        return team.stream().filter(sv -> {
+            if (duocHoan(h.maHd, maDeTai, sv)) return false;
+            if (graded.stream().anyMatch(gv -> sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(h.maHd, gv, maDeTai, sv).isPresent())) return true;
+            List<HoiDong> before = attempts(maDeTai, sv).stream().filter(x -> x.caHop.isBefore(h.caHop)).toList();
+            return allowed(ketQua(maDeTai, sv), before, h.caHop.toLocalDate());
+        }).toList();
     }
 
     /**
@@ -64,10 +122,12 @@ public class HoiDongService {
      * chưa chấm xong hoặc chưa lập nhưng còn trong 45 ngày. Không có lần thứ ba.
      */
     public boolean waitingRetake(long maDeTai) {
-        List<HoiDong> all = defenses(maDeTai);
-        if (all.isEmpty() || !anyFailed(maDeTai)) return false;
-        if (all.size() > 1) return minutes.findByMaHdAndMaDeTai(all.get(1).maHd, maDeTai).isEmpty();
-        return !LocalDate.now().isAfter(all.get(0).caHop.toLocalDate().plusDays(RETAKE_DAYS));
+        List<HoiDong> planned = defenses(maDeTai).stream().filter(h -> !minuted(h, maDeTai)).toList();
+        return team(maDeTai).stream().filter(sv -> "KHONG_DAT".equals(ketQua(maDeTai, sv))).anyMatch(sv -> {
+            List<HoiDong> done = attempts(maDeTai, sv);
+            return done.size() == 1 && (allowed("KHONG_DAT", done, LocalDate.now())
+                    || planned.stream().anyMatch(h -> examinees(h, maDeTai).contains(sv)));
+        });
     }
 
     /** Đúng một Chủ tịch, một Thư ký, không trùng người, đều là giảng viên. */
@@ -139,6 +199,7 @@ public class HoiDongService {
         } catch (DateTimeParseException e) {
             throw ApiException.sai("Vui lòng chọn ngày giờ họp.");
         }
+        if (time.toLocalDate().isBefore(LocalDate.now())) throw ApiException.sai("Ngày họp đã qua, vui lòng chọn lại.");
         Set<Long> topicIds = new LinkedHashSet<>();
         for (Object v : in.list("de_tai_ids")) {
             if (!Body.isNumber(v)) throw ApiException.sai("Danh sách đề tài không hợp lệ.");
@@ -166,17 +227,16 @@ public class HoiDongService {
             var t = rules.topic(id);
             String title = "Đề tài \"" + t.dt().tenDeTai + "\"";
             if (!boMon.equals(t.nhom().maBoMon)) throw ApiException.cam(title + " không thuộc bộ môn của bạn.");
-            // Bảo vệ lần 2: cả nhóm chưa đạt, hoặc chỉ một số sinh viên chưa đạt ở lần 1.
-            boolean retake = kind.equals("BAO_VE")
-                    && List.of("CHO_BAO_VE_LAI", "DA_BAO_VE_CHO_SUA").contains(t.dt().trangThaiDeTai) && anyFailed(id);
+            // Bảo vệ tiếp: còn sinh viên chưa đạt ở lần 1, hoặc được hoãn nên chưa bảo vệ.
+            boolean retake = kind.equals("BAO_VE") && List.of("CHO_BAO_VE_LAI", "DA_BAO_VE_CHO_SUA").contains(t.dt().trangThaiDeTai)
+                    && (anyFailed(id) || team(id).stream().anyMatch(sv -> choSauHoan(id, sv)));
             if (retake) {
                 List<HoiDong> before = defenses(id);
-                if (before.size() != 1) throw ApiException.xungDot(title + " đã được xếp bảo vệ lần 2; không tổ chức bảo vệ lần thứ ba.");
-                HoiDong first = before.get(0);
-                if (!minutes.findByMaHdAndMaDeTai(first.maHd, id).map(x -> x.kyChuTich).orElse(false)) {
-                    throw ApiException.xungDot(title + " chưa được Chủ tịch ký chốt biên bản bảo vệ lần 1.");
-                }
-                if (!time.isAfter(first.caHop) || time.toLocalDate().isAfter(first.caHop.toLocalDate().plusDays(RETAKE_DAYS))) {
+                if (before.stream().anyMatch(x -> !minuted(x, id))) throw ApiException.xungDot(title + " đã được xếp vào buổi bảo vệ tiếp theo.");
+                if (chuaKyChot(id)) throw ApiException.xungDot(title + " chưa được Chủ tịch ký chốt biên bản bảo vệ lần trước.");
+                if (!conLanBaoVe(id)) throw ApiException.xungDot(title + " đã bảo vệ lần 2; không tổ chức bảo vệ lần thứ ba.");
+                if (before.stream().anyMatch(x -> !time.isAfter(x.caHop))) throw ApiException.xungDot(title + ": buổi bảo vệ mới phải sau buổi trước.");
+                if (conCho(id, time.toLocalDate()).isEmpty()) {
                     throw ApiException.xungDot(title + ": bảo vệ lần 2 phải diễn ra trong 45 ngày kể từ lần 1.");
                 }
             }
@@ -265,8 +325,63 @@ public class HoiDongService {
         return Res.ok("Đã công bố lịch hội đồng.");
     }
 
-    public boolean isRetake(HoiDong h, long maDeTai) {
-        return h.loaiHd.equals("BAO_VE") && defenses(maDeTai).stream().anyMatch(x -> x.caHop.isBefore(h.caHop));
+    private boolean graded(long maHd, long maDeTai, String sv) {
+        return seats.findByMaHd(maHd).stream().anyMatch(m -> sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(maHd, m.maGv, maDeTai, sv).isPresent());
+    }
+
+    /** Sinh viên nộp đơn xin hoãn bảo vệ cho riêng mình (Phụ lục 20.1, mục 6c). */
+    public Res requestPostpone(long maHd, long maDeTai, Body in) {
+        me.require("SV");
+        HoiDong h = council(maHd);
+        if (!h.loaiHd.equals("BAO_VE") || !List.of("DA_CONG_BO", "DA_NHAP_BIEN_BAN").contains(h.trangThai)
+                || slots.findByMaHdAndMaDeTai(maHd, maDeTai).isEmpty()) {
+            throw ApiException.xungDot("Chỉ xin hoãn được buổi bảo vệ đã công bố lịch.");
+        }
+        if (!team(maDeTai).contains(me.id())) throw ApiException.cam("Bạn không phải thành viên của nhóm thực hiện đề tài này.");
+        if (minuted(h, maDeTai)) throw ApiException.xungDot("Hội đồng đã lập biên bản cho đề tài này, không xin hoãn được nữa.");
+        var mine = hoan.findByMaDeTai(maDeTai).stream().filter(x -> x.maSv.equals(me.id())).toList();
+        if (mine.stream().anyMatch(x -> x.trangThai.equals("CHO_DUYET"))) throw ApiException.xungDot("Bạn đã nộp đơn, đang chờ Ban Chủ nhiệm Khoa duyệt.");
+        if (mine.stream().anyMatch(x -> x.trangThai.equals("DA_DUYET"))) throw ApiException.xungDot("Mỗi sinh viên chỉ được hoãn bảo vệ một lần, bạn đã được hoãn rồi.");
+        if (!examinees(h, maDeTai).contains(me.id())) throw ApiException.xungDot("Bạn không phải bảo vệ ở buổi này.");
+        if (graded(maHd, maDeTai, me.id())) throw ApiException.xungDot("Hội đồng đã chấm bạn ở buổi này, không xin hoãn được nữa.");
+        String reason = in.str("ly_do");
+        if (reason.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ lý do xin hoãn bảo vệ.");
+        if (reason.length() > 1000) throw ApiException.sai("Lý do tối đa 1000 ký tự.");
+        DonHoanBaoVe x = new DonHoanBaoVe();
+        x.maHd = maHd;
+        x.maDeTai = maDeTai;
+        x.maSv = me.id();
+        x.lyDo = reason;
+        hoan.save(x);
+        audit.log("NOP_DON_HOAN_BAO_VE", "don_hoan_bao_ve", maHd + "-" + maDeTai, null, Map.of("ma_don", x.maDon));
+        return Res.ok("Đã nộp đơn xin hoãn bảo vệ, chờ Ban Chủ nhiệm Khoa duyệt.");
+    }
+
+    /** Ban Chủ nhiệm Khoa duyệt đơn: đồng ý thì sinh viên không bị điểm 0 và chờ xếp buổi bảo vệ sau. */
+    public Res decidePostpone(long maDon, Body in) {
+        me.require("BCN");
+        boolean ok = in.requireBool("approve", "Thiếu quyết định đồng ý hoặc từ chối.");
+        DonHoanBaoVe x = hoan.findById(maDon).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đơn xin hoãn bảo vệ."));
+        if (!x.trangThai.equals("CHO_DUYET")) throw ApiException.xungDot("Đơn này đã được xử lý.");
+        HoiDong h = council(x.maHd);
+        String key = x.maHd + "-" + x.maDeTai;
+        if (!ok) {
+            String reason = in.lyDoTraLai("sinh viên biết");
+            if (reason.length() > 1000) throw ApiException.sai("Lý do tối đa 1000 ký tự.");
+            x.lyDoTuChoi = reason;
+            x.trangThai = "TU_CHOI";
+            audit.log("TU_CHOI_DON_HOAN_BAO_VE", "don_hoan_bao_ve", key, null, Map.of("ma_don", maDon));
+            return Res.ok("Đã từ chối đơn xin hoãn bảo vệ.");
+        }
+        if (graded(x.maHd, x.maDeTai, x.maSv) || minuted(h, x.maDeTai)) throw ApiException.xungDot("Hội đồng đã chấm sinh viên này, không thể hoãn.");
+        x.trangThai = "DA_DUYET";
+        hoan.saveAndFlush(x);
+        audit.log("DUYET_DON_HOAN_BAO_VE", "don_hoan_bao_ve", key, null, Map.of("ma_don", maDon));
+        if (!examinees(h, x.maDeTai).isEmpty()) return Res.ok("Đã đồng ý cho sinh viên hoãn bảo vệ.");
+        // Không còn ai bảo vệ ở buổi này: rút đề tài khỏi hội đồng để xếp buổi khác.
+        slots.findByMaHdAndMaDeTai(x.maHd, x.maDeTai).ifPresent(slots::delete);
+        audit.log("HOAN_BAO_VE", "phan_bo_de_tai_hoi_dong", x.maHd + ":" + x.maDeTai, null, Map.of("ly_do", "Mọi sinh viên phải bảo vệ ở buổi này đều được hoãn"));
+        return Res.ok("Đã đồng ý hoãn. Không còn sinh viên nào bảo vệ ở buổi này nên đề tài được rút khỏi hội đồng.");
     }
 
     /** Hoãn bảo vệ: rút đề tài khỏi hội đồng khi chưa có điểm, biên bản. */
@@ -280,6 +395,7 @@ public class HoiDongService {
             throw ApiException.xungDot("Hội đồng đã nhập điểm/biên bản cho đề tài này, không thể hoãn.");
         }
         slots.delete(slot);
+        hoan.findByMaHdAndMaDeTai(maHd, maDeTai).stream().filter(x -> x.trangThai.equals("CHO_DUYET")).forEach(x -> x.trangThai = "DA_DUYET");
         audit.log("HOAN_BAO_VE", "phan_bo_de_tai_hoi_dong", maHd + ":" + maDeTai, null, Map.of("ly_do", reason));
         return Res.ok("Đã rút đề tài khỏi hội đồng. Đề tài quay lại danh sách chờ xếp hội đồng.");
     }

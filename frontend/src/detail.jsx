@@ -125,6 +125,7 @@ export default function TopicDetail({ topic, state }) {
               {progress.length > 0 && <Block title="Hội đồng báo cáo tiến độ" rows={progress.map((p) => attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd))} />}
               {defenses.length === 0 && <Block title="Bảo vệ" rows={[]} />}
               {defenses.map((p, i) => <Block key={p.ma_hd} title={`Bảo vệ lần ${i + 1}`} rows={[attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd)]} />)}
+              {topic.sv_hoan_bao_ve?.length > 0 && <Block title="Được hoãn, chờ bảo vệ buổi sau" rows={topic.sv_hoan_bao_ve.map((sv) => <li key={sv}>{person(sv)}</li>)} />}
               {of('hoan_bao_ve').length > 0 && <Block title="Hoãn bảo vệ" rows={of('hoan_bao_ve').map((h, i) => (
                 <li key={i}>{h.ten_hd}, hoãn ngày {date(h.thoi_gian.slice(0, 10))}: {h.ly_do}</li>
               ))} />}

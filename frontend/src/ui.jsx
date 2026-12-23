@@ -216,8 +216,8 @@ function NumberInput({ f, value, set }) {
   const input = useRef(null)
   const x = String(value ?? '')
   useEffect(() => {
-    const ok = x === '' || (/^\d+(\.\d+)?$/.test(x) && Number(x) >= (f.min ?? 0) && Number(x) <= (f.max ?? Infinity))
-    input.current.setCustomValidity(ok ? '' : `“${f.label}” phải là số${f.max != null ? ` từ ${f.min ?? 0} đến ${f.max}` : ' không âm'}.`)
+    const ok = x === '' || (/^\d+(\.\d+)?$/.test(x) && Number(x) >= (f.min ?? 0) && Number(x) <= (f.max ?? Infinity) && !(f.decimals && (x.split('.')[1] || '').length > f.decimals))
+    input.current.setCustomValidity(ok ? '' : `“${f.label}” phải là số${f.max != null ? ` từ ${f.min ?? 0} đến ${f.max}` : ' không âm'}${f.decimals ? `, lẻ tối đa ${f.decimals} chữ số thập phân` : ''}.`)
   })
   return <input ref={input} type="text" inputMode="decimal" autoComplete="off" value={x} required={f.required}
     onInvalid={(e) => { if (e.target.validity.valueMissing) e.target.setCustomValidity(`Vui lòng nhập “${f.label}”.`) }}

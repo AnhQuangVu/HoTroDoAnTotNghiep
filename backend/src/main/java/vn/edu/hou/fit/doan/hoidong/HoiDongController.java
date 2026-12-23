@@ -35,6 +35,16 @@ public class HoiDongController {
     @PostMapping("/{id}/publish")
     public Res publish(@PathVariable long id) { return s.publish(id); }
 
+    @Operation(summary = "Sinh viên nộp đơn xin hoãn bảo vệ")
+    @PostMapping("/{id}/topics/{topic}/postpone-request")
+    public Res requestPostpone(@PathVariable long id, @PathVariable long topic, @RequestBody Map<String, Object> in) {
+        return s.requestPostpone(id, topic, new Body(in));
+    }
+
+    @Operation(summary = "Duyệt đơn xin hoãn bảo vệ")
+    @PostMapping("/postpone-requests/{id}/decide")
+    public Res decidePostpone(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.decidePostpone(id, new Body(in)); }
+
     @Operation(summary = "Hoãn bảo vệ đề tài")
     @PostMapping("/{id}/topics/{topic}/postpone")
     public Res postpone(@PathVariable long id, @PathVariable long topic, @RequestBody Map<String, Object> in) {

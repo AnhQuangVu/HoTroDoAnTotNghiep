@@ -19,7 +19,7 @@ public class XetBaoVeController {
     @PostMapping("/register-defense")
     public Res register(@PathVariable long id) { return s.register(id); }
 
-    @Operation(summary = "Xét cho phép bảo vệ")
+    @Operation(summary = "Duyệt đơn đăng ký bảo vệ")
     @PostMapping("/defense-permit")
     public Res permit(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.permit(id, new Body(in)); }
 

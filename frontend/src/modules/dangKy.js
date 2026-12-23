@@ -15,7 +15,7 @@ const lecturersWithLoad = (s) => {
 const groups = (s) => (s.nhom_sv || []).map((g) => [String(g.ma_nhom), g.ten_nhom])
 const num = (name, text) => F(name, text, { type: 'number' })
 
-// sinh viên được làm đồ án (Khoa đã duyệt danh sách hoặc duyệt đơn điều chỉnh) mà chưa có nhóm
+// sinh viên được làm đồ án (Khoa đã duyệt danh sách hoặc duyệt đơn xét riêng) mà chưa có nhóm
 const ungrouped = (s) => {
   const grouped = new Set((s.nhom_sv || []).flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
   const petition = new Set((s.don_bm01 || []).filter((d) => d.trang_thai === 'DA_DUYET').map((d) => d.ma_sv))
@@ -49,7 +49,7 @@ const quotaText = (s, code) => {
   if (!b) return ''
   return `Đang áp dụng: ${b.dinh_muc_duyet} nhóm mỗi giảng viên. ` + (b.dinh_muc_de_xuat === b.dinh_muc_duyet ? 'Không có đề xuất chờ duyệt.' : `Bộ môn đề xuất: ${b.dinh_muc_de_xuat} nhóm, chờ Khoa duyệt.`)
 }
-const DEADLINES = [['han_nop_don_bm01', 'Nộp đơn xin điều chỉnh'], ['han_dang_ky_nhom', 'Đăng ký nhóm'], ['han_nop_de_cuong', 'Nộp đề cương'], ['han_nop_bc1', 'Nộp BC1'], ['han_doi_de_tai', 'Đổi đề tài'], ['han_nop_bc2', 'Nộp BC2'], ['han_nop_ho_so_bv', 'Nộp hồ sơ bảo vệ'], ['han_bao_ve', 'Bảo vệ'], ['han_chinh_sua_bm11', 'Chỉnh sửa sau bảo vệ']]
+const DEADLINES = [['han_nop_don_bm01', 'Nộp đơn xét riêng'], ['han_dang_ky_nhom', 'Đăng ký nhóm'], ['han_nop_de_cuong', 'Nộp đề cương'], ['han_nop_bc1', 'Nộp BC1'], ['han_doi_de_tai', 'Đổi đề tài'], ['han_nop_bc2', 'Nộp BC2'], ['han_nop_ho_so_bv', 'Nộp hồ sơ bảo vệ'], ['han_bao_ve', 'Bảo vệ'], ['han_chinh_sua_bm11', 'Chỉnh sửa sau bảo vệ']]
 
 const addDays = (iso, days) => {
   const [y, m, d] = iso.split('-').map(Number)
@@ -64,7 +64,7 @@ const gvhdChange = (s, v) => {
   return `${g.ma_gvhd ? `Đổi từ ${person(s, g.ma_gvhd)} sang ` : 'Bộ môn đề xuất: '}${person(s, g.ma_gvhd_de_xuat)}.${g.ly_do_doi_gvhd ? ` Lý do: ${g.ly_do_doi_gvhd}` : ''}`
 }
 
-// khoảng cách gợi ý (ngày) tính từ mốc nộp đơn điều chỉnh
+// khoảng cách gợi ý (ngày) tính từ mốc nộp đơn xét riêng
 const SUGGEST = { han_dang_ky_nhom: 7, han_nop_de_cuong: 21, han_nop_bc1: 42, han_doi_de_tai: 49, han_nop_bc2: 63, han_nop_ho_so_bv: 91, han_bao_ve: 98, han_chinh_sua_bm11: 112 }
 
 export const dangKy = {
@@ -72,9 +72,9 @@ export const dangKy = {
   tables: [
     cohortTable,
     candidateTable,
-    { title: 'Đơn xin điều chỉnh đăng ký', kind: 'bm01', rows: (s) => s.don_bm01, cols: [['Sinh viên', 'ma_sv'], ['GVHD dự kiến', 'ma_gvhd_du_kien'], ['Lý do', 'ly_do'], ['Trạng thái', 'trang_thai'], ['Lý do từ chối', 'ly_do_tu_choi']] },
+    { title: 'Đơn xét riêng (BM-01)', kind: 'bm01', rows: (s) => s.don_bm01, cols: [['Sinh viên', 'ma_sv'], ['GVHD dự kiến', 'ma_gvhd_du_kien'], ['Lý do', 'ly_do'], ['Trạng thái', 'trang_thai'], ['Lý do từ chối', 'ly_do_tu_choi']] },
     { title: 'Nhóm sinh viên', kind: 'group', rows: (s) => s.nhom_sv, cols: [['Tên nhóm', 'ten_nhom'], ['Thành viên', (r) => r.members_text || r.thanh_vien.map((m) => m.ma_sv).join(', ')], ['Nguyện vọng', (r) => r.wishes_text || r.nguyen_vong.map((n) => n.ma_gv).join(', ')], ['GVHD', 'ma_gvhd'], ['GVHD chờ duyệt', 'ma_gvhd_de_xuat'], ['Trạng thái', 'trang_thai_nhom']] },
-    { title: 'Đề tài', kind: 'topic', rows: (s) => s.de_tai, cols: [['Tên đề tài', 'ten_de_tai'], ['Loại', 'loai_hoc_phan'], ['Mục tiêu, phạm vi, công nghệ', (r) => [r.muc_tieu, r.pham_vi, r.cong_nghe].filter(Boolean).join(' · ') || '—'], ['Trùng (%)', 'ty_le_trung_ai'], ['Trạng thái', 'trang_thai_de_tai']] },
+    { title: 'Đề tài', kind: 'topic', rows: (s) => s.de_tai, cols: [['Tên đề tài', 'ten_de_tai'], ['Trạng thái', 'trang_thai_de_tai'], ['Loại', 'loai_hoc_phan'], ['Mục tiêu, phạm vi, công nghệ', (r) => [r.muc_tieu, r.pham_vi, r.cong_nghe].filter(Boolean).join(' · ') || '—'], ['Trùng (%)', 'ty_le_trung_ai']] },
   ],
   actions: [
     {
@@ -87,7 +87,7 @@ export const dangKy = {
       fields: [F('nam_hoc', 'Năm học (ví dụ 2026-2027)'), F('ngay_bat_dau', 'Ngày bắt đầu', { type: 'date' }), F('ngay_ket_thuc', 'Ngày kết thúc', { type: 'date' })],
     },
     {
-      title: 'Đặt mốc hạn của đợt hiện tại',
+      title: 'Thiết lập mốc hạn',
       roles: ['GVU'],
       path: () => '/admin/cohort',
       initial: (s) => s.dot_do_an,
@@ -113,7 +113,7 @@ export const dangKy = {
         const cleared = DEADLINES.find(([k]) => v[k] === '' && s.dot_do_an?.[k])
         if (cleared) return `Mốc “${cleared[1]}” đã đặt thì không bỏ trống được. Hãy chọn ngày khác hoặc giữ ngày cũ.`
         const pairs = [
-          ['han_nop_don_bm01', 'Nộp đơn xin điều chỉnh', 'han_dang_ky_nhom', 'Đăng ký nhóm'],
+          ['han_nop_don_bm01', 'Nộp đơn xét riêng', 'han_dang_ky_nhom', 'Đăng ký nhóm'],
           ['han_dang_ky_nhom', 'Đăng ký nhóm', 'han_nop_de_cuong', 'Nộp đề cương'],
           ['han_nop_de_cuong', 'Nộp đề cương', 'han_nop_bc1', 'Nộp BC1'],
           ['han_nop_bc1', 'Nộp BC1', 'han_nop_bc2', 'Nộp BC2'],
@@ -179,8 +179,8 @@ export const dangKy = {
       body: without('id'),
     },
     { title: 'Đăng ký đề tài và nộp đề cương', roles: ['SV'], when: (s) => !!s.nhom_sv?.[0]?.ma_gvhd && !s.de_tai?.length && !closedOn(s, 'Đăng ký đề tài và nộp đề cương'), initial: fromForm, path: () => '/topics', body: (v, s) => ({ ...fromForm(s), ...v }), fields: (s) => [F('ten_de_tai', 'Tên đề tài'), ...(fromForm(s).loai_hoc_phan ? [] : [Sel('loai_hoc_phan', 'Loại', fixed([['DATN', 'Đồ án'], ['KLTN', 'Khóa luận']]))]), F('muc_tieu', 'Mục tiêu', { type: 'textarea' }), F('pham_vi', 'Phạm vi', { type: 'textarea' }), F('cong_nghe', 'Công nghệ sử dụng'), F('de_cuong_bm03_url', 'Tệp đề cương')] },
-    { title: 'Nộp đơn xin điều chỉnh đăng ký', roles: ['SV'], when: (s) => !s.don_bm01?.length, path: () => '/bm01', fields: [F('ly_do', 'Lý do', { type: 'textarea' }), Opt('ma_gvhd_du_kien', 'Giảng viên dự kiến', { type: 'select', options: lecturers })] },
-    { title: 'Duyệt đơn xin điều chỉnh đăng ký', roles: ['GV', 'BCN'], path: (v) => `/bm01/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Đơn', (s) => (s.don_bm01 || []).map((d) => [String(d.ma_bm01), `${person(s, d.ma_sv)} (${d.trang_thai})`])), approve(), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
+    { title: 'Nộp đơn xét riêng (BM-01)', roles: ['SV'], when: (s) => !s.don_bm01?.length, path: () => '/bm01', fields: [F('ly_do', 'Lý do', { type: 'textarea' }), Opt('ma_gvhd_du_kien', 'Giảng viên dự kiến', { type: 'select', options: lecturers })] },
+    { title: 'Phê duyệt đơn xét riêng (BM-01)', roles: ['GV', 'BCN'], path: (v) => `/bm01/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Đơn', (s) => (s.don_bm01 || []).map((d) => [String(d.ma_bm01), `${person(s, d.ma_sv)} (${d.trang_thai})`])), approve(), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
     { title: 'Rời nhóm hoặc gỡ thành viên', roles: ['SV', 'GVU', 'BCN'], submitLabel: (s) => (s.activeRole === 'SV' ? 'Rời nhóm' : 'Gỡ thành viên'), warn: (s, v) => (s.activeRole === 'SV' ? `Chính bạn sẽ rời khỏi “${s.nhom_sv?.find((g) => String(g.ma_nhom) === v.id)?.ten_nhom || 'nhóm'}”. Muốn vào lại, bạn phải nhờ Giáo vụ Khoa thêm.` : ''), path: (v) => `/groups/${v.id}/remove-member`, fields: (s) => [Sel('id', 'Nhóm', groups), ...(s.activeRole === 'SV' ? [] : [Sel('ma_sv', 'Sinh viên', groupMembers)])], body: without('id') },
     {
       title: 'Đề xuất định mức hướng dẫn',

@@ -64,10 +64,11 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 .date-field input[type="text"] { flex: 1; }
 .date-field .date-btn { padding: 8px 10px; display: inline-flex; align-items: center; justify-content: center; }
 .date-field .date-pick { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
-.row-actions { white-space: nowrap; position: sticky; right: 0; background: #fff; box-shadow: -4px 0 8px rgba(15, 23, 42, .05); }
+table.data td.row-actions { min-width: 170px; }
+.row-actions { white-space: normal; position: sticky; right: 0; background: #fff; box-shadow: -4px 0 8px rgba(15, 23, 42, .05); }
 tbody tr:hover .row-actions { background: #f8fafc; }
 tr.focus, tr.focus:hover, tr.focus .row-actions, tr.focus:hover .row-actions { background: #fff6e0; }
-.row-actions .btn { margin-right: 6px; }
+.row-actions .btn { margin: 2px 6px 2px 0; white-space: nowrap; }
 .row-actions dialog { white-space: normal; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .card { container-type: inline-size; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); margin-bottom: 16px; overflow: hidden; }

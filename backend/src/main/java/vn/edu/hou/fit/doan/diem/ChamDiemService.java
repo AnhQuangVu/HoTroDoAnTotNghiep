@@ -17,6 +17,9 @@ public class ChamDiemService {
     private final PhanBoDeTaiRepo slots;
     private final PhieuChamHoiDongRepo sheets;
     private final BienBanHoiDongRepo minutes;
+    private final DonHoanBaoVeRepo hoan;
+    private final KetQuaBuoiRepo sessions;
+    private final XacNhanChinhSuaRepo corrections;
     private final NhanXetRepo reviews;
     private final DiemPhanBienRepo reviewScores;
     private final NguoiDungRepo users;
@@ -25,13 +28,17 @@ public class ChamDiemService {
     private final Me me;
     private final HoiDongService hoiDong;
 
-    public ChamDiemService(ThanhVienHoiDongRepo seats, PhanBoDeTaiRepo slots, PhieuChamHoiDongRepo sheets, BienBanHoiDongRepo minutes,
+    public ChamDiemService(ThanhVienHoiDongRepo seats, PhanBoDeTaiRepo slots, PhieuChamHoiDongRepo sheets, BienBanHoiDongRepo minutes, DonHoanBaoVeRepo hoan,
+                           KetQuaBuoiRepo sessions, XacNhanChinhSuaRepo corrections,
                            NhanXetRepo reviews, DiemPhanBienRepo reviewScores, NguoiDungRepo users, TopicRules rules,
                            AuditService audit, Me me, HoiDongService hoiDong) {
         this.seats = seats;
         this.slots = slots;
         this.sheets = sheets;
         this.minutes = minutes;
+        this.hoan = hoan;
+        this.sessions = sessions;
+        this.corrections = corrections;
         this.reviews = reviews;
         this.reviewScores = reviewScores;
         this.users = users;
@@ -76,12 +83,11 @@ public class ChamDiemService {
         sheets.save(p);
     }
 
-    /** Sinh viên được chấm ở hội đồng này: lần 2 chỉ gồm người chưa đạt ở lần 1 (hoặc đã có phiếu ở lần 2). */
-    private List<String> examinees(HoiDong h, long maDeTai, List<String> team) {
-        if (!hoiDong.isRetake(h, maDeTai)) return team;
-        List<String> graded = seats.findByMaHd(h.maHd).stream().map(m -> m.maGv).toList();
-        return team.stream().filter(sv -> "KHONG_DAT".equals(rules.score(maDeTai, sv).ketQuaBaoVe)
-                || graded.stream().anyMatch(gv -> sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(h.maHd, gv, maDeTai, sv).isPresent())).toList();
+    /** Khoa chưa trả lời đơn xin hoãn thì chưa biết sinh viên bị điểm 0 hay được hoãn (Phụ lục 20.1, 6c). */
+    private void chanKhiChoDuyetHoan(long maHd, long maDeTai) {
+        hoan.findByMaHdAndMaDeTai(maHd, maDeTai).stream().filter(x -> x.trangThai.equals("CHO_DUYET")).findFirst().ifPresent(x -> {
+            throw ApiException.xungDot("Đơn xin hoãn bảo vệ của " + users.findById(x.maSv).orElseThrow().hoTen + " đang chờ Ban Chủ nhiệm Khoa duyệt.");
+        });
     }
 
     /** Chủ tịch, Ủy viên tự ghi điểm của mình: {scores:{ma_sv:điểm}} (chức năng 6.1). */
@@ -94,9 +100,14 @@ public class ChamDiemService {
         }
         var t = rules.topic(maDeTai);
         if (me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Giảng viên hướng dẫn không chấm sinh viên của mình.");
+        // Biên bản và bảng điểm đã tính theo phiếu; sửa riêng phiếu thì hai nơi lệch nhau.
+        if (minutes.findByMaHdAndMaDeTai(maHd, maDeTai).isPresent()) {
+            throw ApiException.xungDot("Thư ký đã lập biên bản. Cần sửa điểm thì báo Thư ký sửa trước khi Chủ tịch ký chốt.");
+        }
+        chanKhiChoDuyetHoan(maHd, maDeTai);
         Map<String, Object> scores = in.map("scores");
         int saved = 0;
-        for (String sv : examinees(h, maDeTai, rules.memberIds(t.dt().maNhom))) {
+        for (String sv : hoiDong.examinees(h, maDeTai)) {
             if (!Body.isNumber(scores.get(sv))) continue;
             putSheet(maHd, me.id(), maDeTai, sv, Body.score(scores.get(sv)));
             saved++;
@@ -119,8 +130,9 @@ public class ChamDiemService {
         }
         PhanBoDeTai slot = openSlot(h, maDeTai);
         var t = rules.topic(maDeTai);
-        boolean retake = hoiDong.isRetake(h, maDeTai);
-        List<String> team = examinees(h, maDeTai, rules.memberIds(t.dt().maNhom));
+        chanKhiChoDuyetHoan(maHd, maDeTai);
+        List<String> team = hoiDong.examinees(h, maDeTai);
+        if (team.isEmpty()) throw ApiException.xungDot("Không có sinh viên nào phải chấm ở hội đồng này.");
 
         // Không họp khi vắng từ 1/3 số thành viên, hoặc vắng Chủ tịch hay Thư ký (Phụ lục 20.1, 3a).
         Set<String> away = new HashSet<>(in.list("vang_thanh_vien").stream().map(Body::text).toList());
@@ -143,6 +155,10 @@ public class ChamDiemService {
             boolean ok = !defense || TopicRules.eligible(users.findById(sv).orElseThrow());
             DiemHocPhan d = rules.editableScore(maDeTai, sv);
             BigDecimal avg = BigDecimal.ZERO;
+            // Người vắng (sinh viên hoặc thành viên) và người không đủ điều kiện không có phiếu chấm: bỏ phiếu đã ghi trước đó.
+            for (var m : board) {
+                if (vang || !ok || !scorers.contains(m.maGv)) sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(maHd, m.maGv, maDeTai, sv).ifPresent(sheets::delete);
+            }
             if (!vang && ok) {
                 BigDecimal sum = BigDecimal.ZERO;
                 for (String gv : scorers) {
@@ -172,12 +188,22 @@ public class ChamDiemService {
             BigDecimal passScore = new BigDecimal(Body.text(w().getOrDefault("pass_score", "4.0")));
             d.ketQuaBaoVe = vang || !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) || d.diemTongKet.compareTo(passScore) < 0 ? "KHONG_DAT" : "DAT";
             if (d.ketQuaBaoVe.equals("DAT")) passed++;
+            KetQuaBuoi k = sessions.findByMaHdAndMaDeTaiAndMaSv(maHd, maDeTai, sv).orElseGet(KetQuaBuoi::new);
+            k.maHd = maHd;
+            k.maDeTai = maDeTai;
+            k.maSv = sv;
+            k.diemA22 = a22;
+            k.vang = vang;
+            k.danhKhongDat = !vang && Boolean.parseBoolean(Body.text(failed.get(sv)));
+            k.ketQua = d.ketQuaBaoVe;
+            sessions.save(k);
         }
 
         BienBanHoiDong b = minutes.findByMaHdAndMaDeTai(maHd, maDeTai).orElseGet(BienBanHoiDong::new);
         b.maHd = maHd;
         b.maDeTai = maDeTai;
         b.noiDungHoiDap = in.str("noi_dung_hoi_dap");
+        String truoc = b.yeuCauChinhSua == null ? "" : b.yeuCauChinhSua;
         b.yeuCauChinhSua = in.str("yeu_cau_chinh_sua");
         if (defense && passed < team.size() && b.noiDungHoiDap.isEmpty()) {
             throw ApiException.sai("Có sinh viên bảo vệ không đạt: vui lòng ghi lý do vào nội dung biên bản.");
@@ -186,12 +212,22 @@ public class ChamDiemService {
         b.kyChuTich = false;
         minutes.save(b);
         h.trangThai = "DA_NHAP_BIEN_BAN";
+        if (defense && passed > 0) {
+            // Giấy xác nhận chỉnh sửa nộp trước buổi này chưa gồm yêu cầu của buổi này nên phải xác nhận lại.
+            String yeuCau = b.yeuCauChinhSua;
+            corrections.findByMaDeTai(maDeTai).ifPresent(x -> {
+                x.xacNhanGvhd = false;
+                x.xacNhanThuKyHd = false;
+                x.giaoVuNhanLuuChieu = false;
+                if (!yeuCau.isEmpty() && !yeuCau.equals(truoc)) x.yeuCauSuaTiep = yeuCau;
+            });
+        }
         if (defense) {
             slot.ketLuanHd = passed > 0 ? "DAT_CHO_SUA" : "KHONG_DAT";
-            // Cả nhóm chưa đạt: lần 1 thì chờ bảo vệ lại, lần 2 thì kết thúc (Phụ lục 20.1, 6d, 6e).
+            // Chưa ai đạt: còn người chưa dùng hết hai lần thì chờ bảo vệ tiếp, không thì kết thúc (Phụ lục 20.1, 6c, 6d, 6e).
             boolean anyPassed = rules.memberIds(t.dt().maNhom).stream()
                     .anyMatch(sv -> "DAT".equals(rules.score(maDeTai, sv).ketQuaBaoVe));
-            t.dt().trangThaiDeTai = anyPassed ? "DA_BAO_VE_CHO_SUA" : retake ? "KHONG_DAT" : "CHO_BAO_VE_LAI";
+            t.dt().trangThaiDeTai = anyPassed ? "DA_BAO_VE_CHO_SUA" : hoiDong.conLanBaoVe(maDeTai) ? "CHO_BAO_VE_LAI" : "KHONG_DAT";
         } else {
             t.dt().trangThaiDeTai = "DA_CHAM_" + h.loaiHd;
         }

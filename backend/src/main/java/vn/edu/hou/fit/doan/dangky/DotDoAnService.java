@@ -77,7 +77,7 @@ public class DotDoAnService {
                 { d.hanDoiDeTai, d.hanNopBc2 }
         };
         String[][] names = {
-                { "Nộp đơn xin điều chỉnh", "Đăng ký nhóm" },
+                { "Nộp đơn xét riêng", "Đăng ký nhóm" },
                 { "Đăng ký nhóm", "Nộp đề cương" },
                 { "Nộp đề cương", "Nộp BC1" },
                 { "Nộp BC1", "Nộp BC2" },

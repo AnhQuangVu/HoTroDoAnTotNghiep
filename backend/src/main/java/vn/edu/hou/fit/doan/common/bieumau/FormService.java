@@ -43,6 +43,8 @@ public class FormService {
     private final PhanBoDeTaiRepo slots;
     private final PhieuChamHoiDongRepo sheets;
     private final BienBanHoiDongRepo minutes;
+    private final DonHoanBaoVeRepo hoan;
+    private final KetQuaBuoiRepo sessions;
     private final XacNhanChinhSuaRepo corrections;
     private final NopSanPhamDotRepo submissions;
     private final DonBm01Repo petitions;
@@ -51,7 +53,7 @@ public class FormService {
 
     public FormService(NguoiDungRepo users, ThanhVienNhomRepo members, DiemHocPhanRepo scores, NhanXetRepo reviews,
                        DiemPhanBienRepo reviewScores, HoSoBaoVeRepo dossiers, HoiDongRepo councils, ThanhVienHoiDongRepo seats,
-                       PhanBoDeTaiRepo slots, PhieuChamHoiDongRepo sheets, BienBanHoiDongRepo minutes,
+                       PhanBoDeTaiRepo slots, PhieuChamHoiDongRepo sheets, BienBanHoiDongRepo minutes, DonHoanBaoVeRepo hoan, KetQuaBuoiRepo sessions,
                        XacNhanChinhSuaRepo corrections, NopSanPhamDotRepo submissions, DonBm01Repo petitions, TopicRules rules, Me me) {
         this.users = users;
         this.members = members;
@@ -64,6 +66,8 @@ public class FormService {
         this.slots = slots;
         this.sheets = sheets;
         this.minutes = minutes;
+        this.hoan = hoan;
+        this.sessions = sessions;
         this.corrections = corrections;
         this.submissions = submissions;
         this.petitions = petitions;
@@ -220,16 +224,22 @@ public class FormService {
     private record KetQua(NguoiDung sv, BigDecimal a22, String ketQua) {}
 
     /**
-     * Người dự và kết quả của đúng một buổi bảo vệ. Bảng điểm chỉ giữ lần cuối, nên lần 1 của người đã bảo vệ lại
-     * được tính lại từ phiếu chấm; lần 2 chỉ gồm người chưa đạt lần 1.
+     * Người dự và kết quả của đúng một buổi bảo vệ, lấy từ kết quả đã lưu của buổi đó. Dữ liệu cũ chưa lưu theo buổi
+     * thì tính lại từ phiếu chấm, vì bảng điểm chỉ giữ lần cuối.
      */
     private List<KetQua> results(TopicRules.Topic t, Board x) {
         long id = t.dt().maDeTai;
+        List<KetQuaBuoi> saved = sessions.findByMaHdAndMaDeTai(x.h().maHd, id);
+        if (!saved.isEmpty()) {
+            return team(t).stream().flatMap(sv -> saved.stream().filter(k -> k.maSv.equals(sv.maNd))
+                    .map(k -> new KetQua(sv, k.diemA22, k.ketQua.equals("DAT") ? "Đạt" : "Không đạt"))).toList();
+        }
         List<Board> all = boards(id, "BAO_VE");
         boolean retake = all.stream().anyMatch(o -> o.h().caHop.isBefore(x.h().caHop));
         List<Board> later = all.stream().filter(o -> o.h().caHop.isAfter(x.h().caHop)).toList();
         List<KetQua> out = new ArrayList<>();
         for (NguoiDung sv : team(t)) {
+            if (hoan.findByMaHdAndMaDeTai(x.h().maHd, id).stream().anyMatch(z -> z.maSv.equals(sv.maNd) && z.trangThai.equals("DA_DUYET"))) continue; // được hoãn nên không dự buổi này
             var s = score(t, sv);
             boolean absentLast = s.map(z -> z.vangBaoVe).orElse(false);
             List<BigDecimal> here = marks(x.h().maHd, id, sv.maNd);

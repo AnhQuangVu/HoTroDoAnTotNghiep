@@ -23,7 +23,7 @@ public class QuanTriController {
     @PostMapping("/users-import")
     public Res importUsers(@RequestBody Map<String, Object> in) { return s.importUsers(new Body(in)); }
 
-    @Operation(summary = "Phân vai trò")
+    @Operation(summary = "Phân quyền người dùng")
     @PostMapping("/users/{id}/roles")
     public Res roles(@PathVariable String id, @RequestBody Map<String, Object> in) { return s.updateRoles(id, new Body(in)); }
 

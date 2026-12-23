@@ -9,6 +9,8 @@ const pickMyTopic = Sel('id', 'Đề tài', myTopics)
 const REPORTS = [['BC1', 'Báo cáo giữa kỳ (BC1)'], ['BC2', 'Báo cáo chuyên môn (BC2)']]
 // báo cáo nhóm đã được giảng viên cho dự; openReport chỉ trả về khi còn hạn nộp
 const dueReport = (s, id) => ({ DU_DK_BC1: 'BC1', DU_DK_BC2: 'BC2' })[topic(s, id)?.trang_thai_de_tai]
+// mốc báo cáo tiếp theo giảng viên hướng dẫn cần xét
+const nextReport = (s, id) => (topic(s, id)?.trang_thai_de_tai === 'DA_CHAM_BC1' ? 'BC2' : 'BC1')
 const openReport = (s, id) => { const moc = dueReport(s, id); return moc && !closedOn(s, moc) ? moc : undefined }
 
 export const thucHien = {
@@ -22,7 +24,7 @@ export const thucHien = {
   ],
   actions: [
     {
-      title: 'Nộp tiến độ, BC1, BC2',
+      title: 'Nộp nhật ký tiến độ và báo cáo BC1, BC2',
       roles: ['SV'],
       path: (v) => `/topics/${v.id}/progress`,
       initial: (s, v) => ({ moc_tien_do: openReport(s, v.id) || 'TUAN_BM04' }),
@@ -33,17 +35,25 @@ export const thucHien = {
       },
       fields: (s, v) => {
         const moc = openReport(s, v.id)
-        return [pickTopic, Sel('moc_tien_do', 'Mốc', fixed([['TUAN_BM04', 'Tiến độ tuần'], ...REPORTS.filter(([k]) => k === moc)])),
+        return [pickTopic, Sel('moc_tien_do', 'Mốc', fixed([['TUAN_BM04', 'Nhật ký tiến độ tuần'], ...REPORTS.filter(([k]) => k === moc)])),
           F('tuan_thu', 'Tuần thứ (1–15)', { type: 'number', min: 1, max: 15 }), F('tep_bao_cao_url', 'Báo cáo'), Opt('tep_source_url', 'Mã nguồn')]
       },
       body: ({ id, ...v }, s) => ({ moc_tien_do: openReport(s, id) || 'TUAN_BM04', ...v }), // mốc chọn sẵn thì chưa có trong v
     },
     { title: 'Ghi yêu cầu theo mốc', roles: ['GV'], path: (v) => `/topics/${v.id}/requirements`, fields: [pickMyTopic, Sel('moc', 'Mốc', fixed([['DE_CUONG', 'Đề cương'], ['TIEN_DO_1', 'Tiến độ 1'], ['TIEN_DO_2', 'Tiến độ 2'], ['BAO_CAO', 'Báo cáo hoàn chỉnh']])), F('noi_dung', 'Yêu cầu', { type: 'textarea' })], body: without('id') },
-    { title: 'Đánh giá bài tiến độ mới nộp', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: [pickMyTopic, Sel('danh_gia', 'Đánh giá', fixed([['DAT', 'Đạt'], ['SUA_LAI', 'Sửa lại'], ['KHONG_DAT', 'Không đạt']])), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
-    { title: 'Xác nhận tiến độ, xét dự BC1 và BC2', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: [pickMyTopic, Sel('moc', 'Mốc', fixed([['TUAN_BM04', 'Tiến độ tuần'], ['BC1', 'Cho dự BC1'], ['BC2', 'Cho dự BC2']])), approve('Quyết định', { yes: 'Đúng tiến độ / Đồng ý', no: 'Chưa đúng tiến độ / Không đồng ý' }), Opt('khong_cho_du', 'Khi không đồng ý cho dự BC1/BC2 (để trống: còn được bổ sung)', { type: 'select', options: fixed([['true', 'Không cho dự, không bổ sung (điểm 0)']]) }), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
+    { title: 'Xác nhận nhật ký tiến độ', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: [pickMyTopic, Sel('danh_gia', 'Đánh giá', fixed([['DAT', 'Đạt'], ['SUA_LAI', 'Sửa lại'], ['KHONG_DAT', 'Không đạt']])), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
+    {
+      title: 'Xét điều kiện dự báo cáo BC1, BC2',
+      roles: ['GV'],
+      path: (v) => `/topics/${v.id}/gate`,
+      fields: (s, v) => [pickMyTopic, approve(`Cho nhóm dự ${nextReport(s, v.id)}`, { yes: 'Đồng ý', no: 'Không đồng ý' }),
+        ...(v.approve === '0' ? [Sel('khong_cho_du', 'Nhóm có được bổ sung rồi xét lại không', fixed([['false', 'Được bổ sung, xét lại sau'], ['true', `Không, điểm ${nextReport(s, v.id)} là 0`]]))] : []),
+        Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })],
+      body: ({ id, khong_cho_du, ...v }, s) => ({ ...v, moc: nextReport(s, id), ...(v.approve === false && khong_cho_du === 'true' ? { khong_cho_du } : {}) }),
+    },
     { title: 'Ghi sổ theo dõi đề tài', roles: ['GVU'], path: (v) => `/topics/${v.id}/logbook`, fields: [pickTopic, Opt('so_ngay_cap', 'Ngày cấp Sổ theo dõi BM-04', { type: 'date' }), Opt('giay_moi_ngay', 'Ngày gửi giấy mời giảng viên', { type: 'date' }), Opt('tien_do_bo_sung', 'Tiến độ bổ sung (tuần 9)', { type: 'textarea' }), Opt('ket_qua_bo_mon', 'Kết quả bộ môn kiểm tra', { type: 'textarea' })], body: without('id') },
-    { title: 'Giáo vụ ký nhận hồ sơ báo cáo', roles: ['GVU'], path: (v) => `/topics/${v.id}/gvu-bc`, fields: [pickTopic, Sel('bc', 'Đợt báo cáo', fixed([['1', 'BC1'], ['2', 'BC2']]))], body: without('id') },
-    { title: 'Xin đổi tên đề tài', roles: ['SV'], path: (v) => `/topics/${v.id}/rename`, fields: [pickTopic, F('ten_moi', 'Tên mới'), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
+    { title: 'Tiếp nhận đăng ký báo cáo', roles: ['GVU'], path: (v) => `/topics/${v.id}/gvu-bc`, fields: [pickTopic, Sel('bc', 'Đợt báo cáo', fixed([['1', 'BC1'], ['2', 'BC2']]))], body: without('id') },
+    { title: 'Đề nghị đổi tên đề tài', roles: ['SV'], path: (v) => `/topics/${v.id}/rename`, fields: [pickTopic, F('ten_moi', 'Tên mới'), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
     { title: 'Duyệt đổi tên đề tài', roles: ['GV', 'BCN'], path: (v) => `/renames/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Yêu cầu', (s) => (s.yeu_cau_doi_de_tai || []).map((y) => [String(y.ma_yc), `${y.ten_moi} (${y.trang_thai})`])), approve(), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
   ],
 }
