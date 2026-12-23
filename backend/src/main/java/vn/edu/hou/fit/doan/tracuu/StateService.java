@@ -9,7 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
 
-/** Dữ liệu cho giao diện, thu hẹp theo vai trò, và tra cứu các đợt cũ. */
+/**
+ * Phân hệ 7 Hỗ trợ tra cứu, chức năng 7.3 và 7.5: tra cứu.
+ * Dữ liệu cho giao diện, thu hẹp theo vai trò, và tra cứu các đợt cũ.
+ */
 @Service
 @Transactional(readOnly = true)
 public class StateService {
@@ -198,6 +201,8 @@ public class StateService {
         for (NhomSv g : nhom) {
             Map<String, Object> m = asMap(g);
             if (!manager) m.remove("ma_gvhd_de_xuat");
+            else if (g.maGvhdDeXuat != null) m.put("ly_do_doi_gvhd", logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("TBM_PHAN_CONG_GVHD", String.valueOf(g.maNhom))
+                    .map(l -> l.duLieuMoiJson.get("ly_do")).orElse(null));
             m.put("thanh_vien", tvMap.getOrDefault(g.maNhom, List.of()));
             m.put("nguyen_vong", nvMap.getOrDefault(g.maNhom, List.of()));
             groupRows.add(m);

@@ -10,7 +10,7 @@ import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
 
 /** Danh mục yêu cầu theo mốc (FR-04.1); sinh viên xem trên màn hình Thực hiện đề tài. */
-@Tag(name = "4. Thực hiện đề tài")
+@Tag(name = "3. Quản lý thực hiện đề tài")
 @RestController
 @RequestMapping("/api/topics/{id}/requirements")
 public class YeuCauMocController {

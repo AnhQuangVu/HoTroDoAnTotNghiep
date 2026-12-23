@@ -1,0 +1,49 @@
+import { closedOn } from '../rows.js'
+import { topic, F, Opt, Sel, fixed, pickTopic, approve, without, topicTable } from './chung.js'
+
+const myTopics = (s) => (s.de_tai || [])
+  .filter((t) => s.activeRole !== 'GV' || s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)?.ma_gvhd === s.currentUserId)
+  .map((t) => [String(t.ma_de_tai), t.ten_de_tai])
+const pickMyTopic = Sel('id', 'Đề tài', myTopics)
+
+const REPORTS = [['BC1', 'Báo cáo giữa kỳ (BC1)'], ['BC2', 'Báo cáo chuyên môn (BC2)']]
+// báo cáo nhóm đã được giảng viên cho dự; openReport chỉ trả về khi còn hạn nộp
+const dueReport = (s, id) => ({ DU_DK_BC1: 'BC1', DU_DK_BC2: 'BC2' })[topic(s, id)?.trang_thai_de_tai]
+const openReport = (s, id) => { const moc = dueReport(s, id); return moc && !closedOn(s, moc) ? moc : undefined }
+
+export const thucHien = {
+  name: 'Thực hiện đề tài',
+  tables: [
+    topicTable,
+    { title: 'Sổ theo dõi đề tài', roles: ['GVU', 'BCN', 'TBM', 'GV', 'SV'], rows: (s) => s.de_tai?.filter((t) => t.so_ngay_cap || t.giay_moi_ngay || t.tien_do_bo_sung || t.ket_qua_bo_mon), cols: [['Đề tài', 'ten_de_tai'], ['Ngày cấp sổ', 'so_ngay_cap'], ['Ngày gửi giấy mời', 'giay_moi_ngay'], ['Tiến độ bổ sung', 'tien_do_bo_sung'], ['Bộ môn kiểm tra', 'ket_qua_bo_mon']] },
+    { title: 'Yêu cầu theo mốc', rows: (s) => s.yeu_cau_moc, cols: [['Đề tài', 'ma_de_tai'], ['Mốc', (r) => ({ DE_CUONG: 'Đề cương', TIEN_DO_1: 'Tiến độ 1', TIEN_DO_2: 'Tiến độ 2', BAO_CAO: 'Báo cáo hoàn chỉnh' })[r.moc]], ['Yêu cầu', 'noi_dung']] },
+    { title: 'Sản phẩm đã nộp', kind: 'progress', rows: (s) => s.nop_san_pham_dot, cols: [['Đề tài', 'ma_de_tai'], ['Mốc', 'moc_tien_do'], ['Tuần', 'tuan_thu'], ['Báo cáo', 'tep_bao_cao_url'], ['Nhận xét', 'nhan_xet_gvhd'], ['Đánh giá', (r) => ({ DAT: 'Đạt', SUA_LAI: 'Sửa lại', KHONG_DAT: 'Không đạt' })[r.danh_gia] || '—'], ['Xác nhận', 'gvhd_xac_nhan_gate']] },
+    { title: 'Yêu cầu đổi tên đề tài', kind: 'rename', rows: (s) => s.yeu_cau_doi_de_tai, cols: [['Tên cũ', 'ten_cu'], ['Tên mới', 'ten_moi'], ['Lý do', 'ly_do'], ['Trạng thái', 'trang_thai']] },
+  ],
+  actions: [
+    {
+      title: 'Nộp tiến độ, BC1, BC2',
+      roles: ['SV'],
+      path: (v) => `/topics/${v.id}/progress`,
+      initial: (s, v) => ({ moc_tien_do: openReport(s, v.id) || 'TUAN_BM04' }),
+      warn: (s, v) => {
+        const moc = dueReport(s, v.id)
+        const closed = moc && closedOn(s, moc)
+        return closed ? `Đã hết hạn nộp ${moc} từ ${closed}. Muốn nộp ${moc}, hãy liên hệ Giáo vụ Khoa; ở đây chỉ còn nộp được tiến độ tuần.` : ''
+      },
+      fields: (s, v) => {
+        const moc = openReport(s, v.id)
+        return [pickTopic, Sel('moc_tien_do', 'Mốc', fixed([['TUAN_BM04', 'Tiến độ tuần'], ...REPORTS.filter(([k]) => k === moc)])),
+          F('tuan_thu', 'Tuần thứ (1–15)', { type: 'number', min: 1, max: 15 }), F('tep_bao_cao_url', 'Báo cáo'), Opt('tep_source_url', 'Mã nguồn')]
+      },
+      body: ({ id, ...v }, s) => ({ moc_tien_do: openReport(s, id) || 'TUAN_BM04', ...v }), // mốc chọn sẵn thì chưa có trong v
+    },
+    { title: 'Ghi yêu cầu theo mốc', roles: ['GV'], path: (v) => `/topics/${v.id}/requirements`, fields: [pickMyTopic, Sel('moc', 'Mốc', fixed([['DE_CUONG', 'Đề cương'], ['TIEN_DO_1', 'Tiến độ 1'], ['TIEN_DO_2', 'Tiến độ 2'], ['BAO_CAO', 'Báo cáo hoàn chỉnh']])), F('noi_dung', 'Yêu cầu', { type: 'textarea' })], body: without('id') },
+    { title: 'Đánh giá bài tiến độ mới nộp', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: [pickMyTopic, Sel('danh_gia', 'Đánh giá', fixed([['DAT', 'Đạt'], ['SUA_LAI', 'Sửa lại'], ['KHONG_DAT', 'Không đạt']])), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
+    { title: 'Xác nhận tiến độ, xét dự BC1 và BC2', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: [pickMyTopic, Sel('moc', 'Mốc', fixed([['TUAN_BM04', 'Tiến độ tuần'], ['BC1', 'Cho dự BC1'], ['BC2', 'Cho dự BC2']])), approve('Quyết định', { yes: 'Đúng tiến độ / Đồng ý', no: 'Chưa đúng tiến độ / Không đồng ý' }), Opt('khong_cho_du', 'Khi không đồng ý cho dự BC1/BC2 (để trống: còn được bổ sung)', { type: 'select', options: fixed([['true', 'Không cho dự, không bổ sung (điểm 0)']]) }), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
+    { title: 'Ghi sổ theo dõi đề tài', roles: ['GVU'], path: (v) => `/topics/${v.id}/logbook`, fields: [pickTopic, Opt('so_ngay_cap', 'Ngày cấp Sổ theo dõi BM-04', { type: 'date' }), Opt('giay_moi_ngay', 'Ngày gửi giấy mời giảng viên', { type: 'date' }), Opt('tien_do_bo_sung', 'Tiến độ bổ sung (tuần 9)', { type: 'textarea' }), Opt('ket_qua_bo_mon', 'Kết quả bộ môn kiểm tra', { type: 'textarea' })], body: without('id') },
+    { title: 'Giáo vụ ký nhận hồ sơ báo cáo', roles: ['GVU'], path: (v) => `/topics/${v.id}/gvu-bc`, fields: [pickTopic, Sel('bc', 'Đợt báo cáo', fixed([['1', 'BC1'], ['2', 'BC2']]))], body: without('id') },
+    { title: 'Xin đổi tên đề tài', roles: ['SV'], path: (v) => `/topics/${v.id}/rename`, fields: [pickTopic, F('ten_moi', 'Tên mới'), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
+    { title: 'Duyệt đổi tên đề tài', roles: ['GV', 'BCN'], path: (v) => `/renames/${v.id}/decide`, fields: [Sel('id', 'Yêu cầu', (s) => (s.yeu_cau_doi_de_tai || []).map((y) => [String(y.ma_yc), `${y.ten_moi} (${y.trang_thai})`])), approve()], body: without('id') },
+  ],
+}

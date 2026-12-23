@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.hou.fit.doan.common.Body;
 import vn.edu.hou.fit.doan.common.Res;
 
-@Tag(name = "6. Hội đồng (QT-07, QT-14)")
+@Tag(name = "5. Quản lý hội đồng")
 @RestController
 @RequestMapping("/api/councils")
 public class HoiDongController {
@@ -34,26 +34,6 @@ public class HoiDongController {
     @Operation(summary = "Công bố lịch hội đồng")
     @PostMapping("/{id}/publish")
     public Res publish(@PathVariable long id) { return s.publish(id); }
-
-    @Operation(summary = "Nhập phiếu chấm hội đồng")
-    @PostMapping("/{id}/topics/{topic}/scores")
-    public Res scores(@PathVariable long id, @PathVariable long topic, @RequestBody Map<String, Object> in) {
-        return s.submitScores(id, topic, new Body(in));
-    }
-
-    @Operation(summary = "Chủ tịch, Ủy viên ghi phiếu chấm cá nhân")
-    @PostMapping("/{id}/topics/{topic}/my-score")
-    public Res myScore(@PathVariable long id, @PathVariable long topic, @RequestBody Map<String, Object> in) {
-        return s.myScores(id, topic, new Body(in));
-    }
-
-    @Operation(summary = "Chủ tịch ký chốt biên bản")
-    @PostMapping("/{id}/topics/{topic}/chair-sign")
-    public Res chairSign(@PathVariable long id, @PathVariable long topic) { return s.chairSign(id, topic); }
-
-    @Operation(summary = "Đối chiếu bản cứng")
-    @PostMapping("/{id}/topics/{topic}/verify-hardcopy")
-    public Res verify(@PathVariable long id, @PathVariable long topic) { return s.verifyMinutes(id, topic); }
 
     @Operation(summary = "Hoãn bảo vệ đề tài")
     @PostMapping("/{id}/topics/{topic}/postpone")

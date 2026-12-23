@@ -7,14 +7,13 @@ import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
 import vn.edu.hou.fit.doan.hoidong.HoiDongService;
 
-/** QT-15 và QT-16: xác nhận chỉnh sửa BM-11, lưu chiểu và khóa sổ điểm. */
+/** Phân hệ 6 Quản lý điểm, chức năng 6.7–6.11: xác nhận chỉnh sửa BM-11, lưu chiểu, ký bảng điểm và khóa sổ điểm. */
 @Service
 @Transactional
 public class DiemService {
     private final XacNhanChinhSuaRepo corrections;
     private final LichSuTaiLieuRepo history;
     private final DiemHocPhanRepo scores;
-    private final PhanBoDeTaiRepo slots;
     private final ThanhVienHoiDongRepo seats;
     private final TopicRules rules;
     private final DeTaiRepo topics;
@@ -23,7 +22,7 @@ public class DiemService {
     private final Me me;
     private final HoiDongService defense;
 
-    public DiemService(XacNhanChinhSuaRepo corrections, LichSuTaiLieuRepo history, DiemHocPhanRepo scores, PhanBoDeTaiRepo slots,
+    public DiemService(XacNhanChinhSuaRepo corrections, LichSuTaiLieuRepo history, DiemHocPhanRepo scores,
                        ThanhVienHoiDongRepo seats, TopicRules rules, AuditService audit, Me me,
                        DeTaiRepo topics, NhomSvRepo groups, HoiDongService defense) {
         this.defense = defense;
@@ -32,7 +31,6 @@ public class DiemService {
         this.corrections = corrections;
         this.history = history;
         this.scores = scores;
-        this.slots = slots;
         this.seats = seats;
         this.rules = rules;
         this.audit = audit;
@@ -50,6 +48,8 @@ public class DiemService {
         x.maDeTai = id;
         x.noiDungDaSua = content;
         x.tepBaoCaoLuuChieuUrl = url;
+        clearSignatures(x); // bản mới thì phải xác nhận lại từ đầu
+        x.yeuCauSuaTiep = null;
         corrections.save(x);
         LichSuTaiLieu h = new LichSuTaiLieu();
         h.maDeTai = id;
@@ -61,27 +61,51 @@ public class DiemService {
         return Res.ok("Đã nộp bản chỉnh sửa sau bảo vệ BM-11.");
     }
 
+    private static void clearSignatures(XacNhanChinhSua x) {
+        x.xacNhanGvhd = false;
+        x.xacNhanThuKyHd = false;
+        x.giaoVuNhanLuuChieu = false;
+    }
+
+    /**
+     * {who: gvhd|tk, approve, ly_do}: ký xác nhận, hoặc approve = false để trả sinh viên sửa tiếp (6.8).
+     * {who: gvu}: Giáo vụ nhận quyển lưu chiểu khi đã đủ hai chữ ký (6.10).
+     */
     public Res sign(long id, Body in) {
         me.require("GV", "GVU");
         XacNhanChinhSua x = corrections.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy hồ sơ BM-11."));
         var t = rules.topic(x.maDeTai);
         String who = in.str("who");
-        if (who.equals("gvhd") && me.is("GV")) {
-            if (!me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn của đề tài mới được ký xác nhận này.");
-            x.xacNhanGvhd = true;
-            audit.log("KY_BM11_GVHD", "xac_nhan_chinh_sua_bm11", id, null, null);
-        } else if (who.equals("tk") && me.is("GV")) {
-            boolean secretary = slots.findByMaDeTai(x.maDeTai).stream().anyMatch(p -> seats.findByMaHd(p.maHd).stream()
-                    .anyMatch(m -> m.vaiTroHd.equals("THU_KY") && m.maGv.equals(me.id())));
-            if (!secretary) throw ApiException.cam("Chỉ Thư ký của hội đồng chấm đề tài này mới được ký xác nhận.");
-            x.xacNhanThuKyHd = true;
-            audit.log("KY_BM11_TK", "xac_nhan_chinh_sua_bm11", id, null, null);
-        } else if (who.equals("gvu") && me.is("GVU")) {
+        boolean advisor = who.equals("gvhd") && me.is("GV"), secretary = who.equals("tk") && me.is("GV");
+        if (advisor && !me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn của đề tài mới được ký xác nhận này.");
+        if (secretary && defense.defenses(x.maDeTai).stream().noneMatch(h -> seats.findByMaHd(h.maHd).stream()
+                .anyMatch(m -> m.vaiTroHd.equals("THU_KY") && m.maGv.equals(me.id())))) {
+            throw ApiException.cam("Chỉ Thư ký của hội đồng bảo vệ đề tài này mới được ký xác nhận.");
+        }
+        if (!advisor && !secretary && !(who.equals("gvu") && me.is("GVU"))) throw ApiException.cam("Không đúng vai trò xác nhận.");
+        if (!t.dt().trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA")) throw ApiException.xungDot("Đề tài không còn ở bước chỉnh sửa sau bảo vệ.");
+        if (x.yeuCauSuaTiep != null) throw ApiException.xungDot("Bản chỉnh sửa đang được yêu cầu sửa tiếp, chờ sinh viên nộp lại.");
+
+        if (who.equals("gvu")) {
+            if (!x.xacNhanGvhd || !x.xacNhanThuKyHd) {
+                throw ApiException.xungDot("Chưa nhận được lưu chiểu: BM-11 cần đủ chữ ký của giảng viên hướng dẫn và Thư ký hội đồng.");
+            }
             x.giaoVuNhanLuuChieu = true;
             audit.log("NHAN_LUU_CHIEU", "xac_nhan_chinh_sua_bm11", id, null, null);
-        } else {
-            throw ApiException.cam("Không đúng vai trò xác nhận.");
+            return Res.ok("Đã ghi nhận quyển lưu chiểu.");
         }
+        if (Boolean.FALSE.equals(in.bool("approve"))) {
+            if (x.giaoVuNhanLuuChieu) throw ApiException.xungDot("Giáo vụ đã nhận quyển lưu chiểu, không yêu cầu sửa tiếp được nữa.");
+            String reason = in.str("ly_do");
+            if (reason.isEmpty()) throw ApiException.sai("Vui lòng ghi nội dung cần sửa tiếp.");
+            clearSignatures(x);
+            x.yeuCauSuaTiep = reason;
+            audit.log("YEU_CAU_SUA_TIEP_BM11", "xac_nhan_chinh_sua_bm11", x.maDeTai, null, Map.of("ly_do", reason));
+            return Res.ok("Đã yêu cầu sinh viên sửa tiếp và nộp lại.");
+        }
+        if (advisor) x.xacNhanGvhd = true;
+        else x.xacNhanThuKyHd = true;
+        audit.log(advisor ? "KY_BM11_GVHD" : "KY_BM11_TK", "xac_nhan_chinh_sua_bm11", id, null, null);
         return Res.ok("Đã ghi nhận xác nhận BM-11.");
     }
 

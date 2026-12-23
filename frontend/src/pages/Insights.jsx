@@ -11,22 +11,25 @@ export default function Insights({ state }) {
   const people = state.nguoi_dung || []
   const groups = (state.nhom_sv || []).filter((g) => g.ma_dot === dot)
   const topics = (state.de_tai || []).filter((t) => groups.some((g) => g.ma_nhom === t.ma_nhom && mine(g.ma_bo_mon)))
-  const students = people.filter((u) => u.dk_ma_dot === dot && mine(u.ma_bo_mon))
+  // sinh viên thường chưa ghi bộ môn: đã có nhóm thì tính theo bộ môn của nhóm
+  const deptOf = (u) => groups.find((g) => g.thanh_vien.some((m) => m.ma_sv === u.ma_nd))?.ma_bo_mon || u.ma_bo_mon
+  const students = people.filter((u) => u.dk_ma_dot === dot && mine(deptOf(u)))
   const inGroup = new Set(groups.flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
   const withTopic = new Set(groups.filter((g) => topics.some((t) => t.ma_nhom === g.ma_nhom)).flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
   const noGroup = students.filter((u) => !inGroup.has(u.ma_nd)).length
   const noTopic = students.filter((u) => !withTopic.has(u.ma_nd)).length
+  const groupOf = (t) => groups.find((g) => g.ma_nhom === t.ma_nhom)
   const late = topics.filter((t) => nextDays(state, t.trang_thai_de_tai) < 0)
 
   const departments = (state.bo_mon || []).filter((b) => mine(b.ma_bo_mon))
-  const gvList = people.filter((u) => u.roles.includes('GV') && mine(u.ma_bo_mon))
+  const gvList = people.filter((u) => u.roles.includes('GV') && (mine(u.ma_bo_mon) || groups.some((g) => g.ma_gvhd === u.ma_nd && mine(g.ma_bo_mon))))
   const dupNames = new Set(gvList.filter((u, i) => gvList.some((x, j) => i !== j && x.ho_ten === u.ho_ten)).map((u) => u.ho_ten))
   const load = gvList.map((u) => {
-    const b = departments.find((x) => x.ma_bo_mon === u.ma_bo_mon)
+    const b = state.bo_mon?.find((x) => x.ma_bo_mon === u.ma_bo_mon)
     const taken = groups.filter((g) => g.ma_gvhd === u.ma_nd).length
     const display = dupNames.has(u.ho_ten) ? `${u.ho_ten} (${u.ma_nd})` : u.ho_ten
-    return { ho_ten: display, bo_mon: b?.ten_bo_mon || '—', tai: b ? `${taken}/${b.dinh_muc_duyet}` : String(taken) }
-  })
+    return { ho_ten: display, bo_mon: b?.ten_bo_mon || '—', tai: b ? `${taken}/${b.dinh_muc_duyet}${taken > b.dinh_muc_duyet ? ` (vượt ${taken - b.dinh_muc_duyet})` : ''}` : String(taken), vuot: b ? taken - b.dinh_muc_duyet : 0 }
+  }).sort((a, b) => b.vuot - a.vuot)
   const grades = departments.map((b) => {
     const scores = (state.diem_hoc_phan_sv || []).filter((d) => d.diem_tong_ket != null
       && topics.some((t) => t.ma_de_tai === d.ma_de_tai && groups.find((g) => g.ma_nhom === t.ma_nhom)?.ma_bo_mon === b.ma_bo_mon))
@@ -46,7 +49,7 @@ export default function Insights({ state }) {
           <div className="stat" key={label}><b>{n}</b><span>{label} ({note})</span></div>
         ))}
       </div>
-      <Table title="Đề tài đang trễ hạn" state={state} cols={[['Đề tài', 'ten_de_tai'], ['Trạng thái', 'trang_thai_de_tai'], ['Trễ (ngày)', (t) => -nextDays(state, t.trang_thai_de_tai)]]} rows={late} />
+      <Table title="Đề tài đang trễ hạn" state={state} cols={[['Đề tài', 'ten_de_tai'], ['Nhóm', (t) => groupOf(t)?.ten_nhom], ['Giảng viên hướng dẫn', (t) => people.find((u) => u.ma_nd === groupOf(t)?.ma_gvhd)?.ho_ten], ['Trạng thái', 'trang_thai_de_tai'], ['Trễ (ngày)', (t) => -nextDays(state, t.trang_thai_de_tai)]]} rows={late} />
       <Table title="Tải hướng dẫn của giảng viên" state={state} cols={[['Giảng viên', 'ho_ten'], ['Bộ môn', 'bo_mon'], ['Số nhóm / định mức', 'tai']]} rows={load} />
       <Table title="Phổ điểm theo bộ môn" state={state} cols={[['Bộ môn', 'bo_mon'], ['Đã có điểm', 'tong'], ['Dưới 4', 'kem'], ['4 đến dưới 6,5', 'trung_binh'], ['6,5 đến dưới 8', 'kha'], ['Từ 8', 'gioi'], ['Tỷ lệ đạt', 'dat']]} rows={grades} />
     </>

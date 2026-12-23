@@ -5,6 +5,6 @@ import java.util.*;
 import org.springframework.data.jpa.repository.*;
 
 public interface NopSanPhamDotRepo extends JpaRepository<NopSanPhamDot, Long> {
-    Optional<NopSanPhamDot> findFirstByMaDeTaiOrderByMaNopDesc(Long maDeTai);
+    Optional<NopSanPhamDot> findFirstByMaDeTaiAndMocTienDoOrderByMaNopDesc(Long maDeTai, String mocTienDo);
     boolean existsByMaDeTaiAndMocTienDo(Long maDeTai, String mocTienDo);
 }

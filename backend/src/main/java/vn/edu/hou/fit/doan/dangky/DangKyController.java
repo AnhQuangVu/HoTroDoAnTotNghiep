@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.hou.fit.doan.common.Body;
 import vn.edu.hou.fit.doan.common.Res;
 
-@Tag(name = "3. Đăng ký đề tài (QT-01 đến QT-05)")
+@Tag(name = "2. Quản lý đăng ký đề tài")
 @RestController
 @RequestMapping("/api")
 public class DangKyController {
@@ -26,6 +26,10 @@ public class DangKyController {
     @Operation(summary = "Giáo vụ gửi tài khoản cho sinh viên qua email")
     @PostMapping("/course-registration/send-accounts")
     public Res sendAccounts(@RequestBody(required = false) Map<String, Object> in) { return nhap.sendAccounts(new Body(in)); }
+
+    @Operation(summary = "Giáo vụ gửi email nhắc sinh viên chưa nộp form hoặc chưa đủ điều kiện")
+    @PostMapping("/course-registration/remind")
+    public Res remind(@RequestBody Map<String, Object> in) { return nhap.remindStudents(new Body(in)); }
 
     @Operation(summary = "Nộp đơn đặc cách BM-01")
     @PostMapping("/bm01")
@@ -67,10 +71,6 @@ public class DangKyController {
     @PostMapping("/groups/{id}/add-member")
     public Res addMember(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.addMember(id, new Body(in)); }
 
-    @Operation(summary = "Kiểm tra trùng đề tài")
-    @PostMapping("/topics/check-similarity")
-    public Res similarity(@RequestBody Map<String, Object> in) { return s.checkSimilarity(new Body(in)); }
-
     @Operation(summary = "Đăng ký đề tài")
     @PostMapping("/topics")
     public Res register(@RequestBody Map<String, Object> in) { return s.registerTopic(new Body(in)); }
@@ -93,21 +93,9 @@ public class DangKyController {
         return in == null || in.isEmpty() ? s.approveEligibleList() : s.approveEligibleOne(new Body(in));
     }
 
-    @Operation(summary = "Giáo vụ ghi nhận sức khỏe, kỷ luật, học phí")
-    @PostMapping("/students/{sv}/conditions")
-    public Res conditions(@PathVariable String sv, @RequestBody Map<String, Object> in) { return s.updateConditions(sv, new Body(in)); }
-
     @Operation(summary = "Nộp lại đề cương")
     @PostMapping("/topics/{id}/resubmit-outline")
     public Res resubmit(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.resubmitOutline(id, new Body(in)); }
-
-    @Operation(summary = "Xin đổi tên đề tài")
-    @PostMapping("/topics/{id}/rename")
-    public Res rename(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.requestRename(id, new Body(in)); }
-
-    @Operation(summary = "Duyệt đổi tên đề tài")
-    @PostMapping("/renames/{id}/decide")
-    public Res decideRename(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.decideRename(id, new Body(in)); }
 
     @PostMapping("/course-registration/auto-check")
     public Res autoCheck(@RequestBody Map<String, Object> in) { return s.autoCheck(new Body(in)); }

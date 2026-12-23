@@ -8,29 +8,48 @@
 
 | Phân hệ | Chức năng | Trạng thái |
 |---|---|---|
-| Quản trị hệ thống | Đăng nhập, chuyển vai trò, phân quyền | ✅ |
+| 1. Quản trị hệ thống | Đăng nhập, chuyển vai trò, phân quyền | ✅ |
 | | Tạo, nhập danh sách, sửa, khóa tài khoản; đặt lại mật khẩu | ✅ |
-| | Đợt đồ án, mốc hạn, trọng số điểm, định mức hướng dẫn | ✅ |
+| | Trọng số điểm | ✅ |
 | | Tự đổi mật khẩu | ✅ |
 | | Tự gia hạn phiên đăng nhập | ✅ |
-| Tiếp nhận | Giáo vụ nhập Excel từ form đăng ký, tạo và gửi tài khoản sinh viên, rà soát điều kiện, Khoa duyệt danh sách (FR-02.1) | ✅ gửi thư mới thử với máy chủ thư giả |
+| 2. Quản lý đăng ký đề tài | Đợt đồ án, mốc hạn, định mức hướng dẫn (Trưởng bộ môn đề xuất, Khoa duyệt) | ✅ |
+| | Giáo vụ nhập Excel từ form đăng ký, tạo và gửi tài khoản sinh viên, gửi email nhắc sinh viên chưa nộp form hoặc chưa đủ điều kiện, rà soát điều kiện, Khoa duyệt danh sách (FR-02.1) | ✅ gửi thư mới thử với máy chủ thư giả |
 | | Giáo vụ lập nhóm theo mã nhóm trên form, ghép sinh viên chưa có nhóm | ✅ |
-| Đăng ký đề tài | Đơn BM-01, lập nhóm, phân công GVHD, đề cương, Khoa phê duyệt đề tài, đổi tên đề tài | ✅ |
-| | Kiểm tra trùng tên đề tài: so từ khóa, thêm so ngữ nghĩa bằng pgvector khi có cấu hình AI (FR-09.1) | ✅ mới thử với dịch vụ AI giả |
-| Thực hiện đề tài | Nộp tiến độ (BM-04), sổ theo dõi, GVHD cho dự BC1/BC2, hội đồng chấm A13/A14 | ✅ |
-| Xét bảo vệ | Đăng ký bảo vệ, hồ sơ BM-09, điều kiện sức khỏe/kỷ luật/học phí, phân phản biện, vòng góp ý sửa, BM-07, BM-08 | ✅ |
+| | Đơn BM-01, lập nhóm, phân công GVHD, đề cương, Khoa phê duyệt đề tài | ✅ |
+| 3. Quản lý thực hiện đề tài | Đổi tên đề tài | ✅ |
+| | Nộp tiến độ (BM-04), sổ theo dõi, GVHD cho dự BC1/BC2, hội đồng chấm A13/A14 | ✅ |
+| 4. Quản lý xét bảo vệ | Đăng ký bảo vệ, hồ sơ BM-09, điều kiện sức khỏe/kỷ luật/học phí, phân phản biện, vòng góp ý sửa, BM-07, BM-08 | ✅ |
+| 5. Quản lý hội đồng | Lập, duyệt, hoãn, phân bổ đề tài | ✅ |
+| 6. Quản lý điểm | Phiếu chấm cá nhân, biên bản, Chủ tịch ký chốt, điều kiện họp hợp lệ | ✅ |
+| | Đối chiếu biên bản, BM-11 (ký hoặc yêu cầu sửa tiếp), Khoa ký bảng điểm, khóa sổ, xuất bảng điểm CSV | ✅ |
+| 7. Hỗ trợ tra cứu | Kiểm tra trùng tên đề tài: so từ khóa, thêm so ngữ nghĩa bằng pgvector khi có cấu hình AI (FR-09.1) | ✅ mới thử với dịch vụ AI giả |
 | | Trợ lý phản biện (FR-09.2): ẩn thông tin cá nhân, rà bố cục, tóm tắt và gợi ý câu hỏi | ✅ phần AI mới thử với dịch vụ giả |
-| Hội đồng | Lập, duyệt, hoãn, phân bổ đề tài, phiếu chấm cá nhân, biên bản, Chủ tịch ký chốt, điều kiện họp hợp lệ | ✅ |
-| Điểm | Đối chiếu biên bản, BM-11, Khoa ký bảng điểm, khóa sổ, xuất bảng điểm CSV | ✅ |
-| | Xuất biểu mẫu BM-01 đến BM-11 ra Word (BM-03 là đề cương do sinh viên tự soạn) | ✅ |
-| | Xuất biểu mẫu ra PDF (cần phông tiếng Việt trên máy chủ, xem `PDF_FONT`) | ✅ |
-| Hỗ trợ tra cứu | Danh sách người dùng, kho đề tài đã hoàn thành, nhật ký (quản trị) | ✅ |
+| | Danh sách người dùng, kho đề tài đã hoàn thành, nhật ký (quản trị) | ✅ |
 | | Thông báo nhắc hạn (FR-09.4): màn hình Tổng quan và email (tự gửi 7 giờ sáng khi còn 3 và 1 ngày, hoặc bấm gửi) | ✅ mới thử với máy chủ thư giả |
-| Tệp | Tải tệp lên và mở tệp | ✅ |
+| Dùng chung | Xuất biểu mẫu BM-01 đến BM-11 ra Word (BM-03 là đề cương do sinh viên tự soạn) | ✅ |
+| | Xuất biểu mẫu ra PDF (cần phông tiếng Việt trên máy chủ, xem `PDF_FONT`) | ✅ |
+| | Tải tệp lên và mở tệp | ✅ |
 | | Đọc nội dung báo cáo Word/PDF (cho trợ lý phản biện) | ✅ mới thử tệp Word |
 | | Lưu tệp bằng MinIO | ⬜ đang lưu trên đĩa |
-| Chung | Danh sách "việc cần làm" ở Tổng quan | ✅ |
+| | Danh sách "việc cần làm" ở Tổng quan | ✅ |
 | | Giao diện trên điện thoại | 🟡 mới thử bằng giả lập 375 px, chưa thử máy thật |
+
+## Cấu trúc mã nguồn theo 7 phân hệ
+
+Gói Java nằm trong `backend/src/main/java/vn/edu/hou/fit/doan/`, tệp giao diện nằm trong `frontend/src/modules/`.
+
+| Phân hệ | Gói Java | Tệp giao diện | Chức năng |
+|---|---|---|---|
+| 1. Quản trị hệ thống | `quantri` | `quanTri.js` | Đăng nhập, tài khoản, vai trò, trọng số điểm |
+| 2. Quản lý đăng ký đề tài | `dangky` | `dangKy.js` | Đợt đồ án và mốc hạn, nhập danh sách đăng ký, BM-01, nhóm, phân công GVHD, đề cương, phê duyệt đề tài |
+| 3. Quản lý thực hiện đề tài | `thuchien` | `thucHien.js` | Tiến độ, BC1, BC2, yêu cầu theo mốc, trao đổi, đổi tên đề tài |
+| 4. Quản lý xét bảo vệ | `xetbaove` | `xetBaoVe.js` | Đăng ký bảo vệ, hồ sơ BM-09, điều kiện sức khỏe/kỷ luật/học phí, phản biện, BM-07, BM-08 |
+| 5. Quản lý hội đồng | `hoidong` | `hoiDong.js` | Lập, duyệt, xếp phòng, công bố lịch, đổi thành viên, hoãn bảo vệ |
+| 6. Quản lý điểm | `diem` | `diem.js` | Phiếu chấm, biên bản, ký chốt, đối chiếu, BM-11, ký bảng điểm, khóa sổ |
+| 7. Hỗ trợ tra cứu | `tracuu` | `traCuu.js` | Tra cứu, kho đề tài, kiểm tra trùng tên, trợ lý AI, nhắc hạn |
+
+Gói dùng chung: `common` (lớp tiện ích), `common.tep` (tải tệp, đọc và xuất Excel), `common.bieumau` (xuất biểu mẫu Word, PDF), `config` (cấu hình), `domain` (thực thể và kho dữ liệu).
 
 ## Kiểm thử
 Trong `backend` chạy `mvn test`. Mặc định chạy kiểm thử đơn vị. Muốn chạy thêm kiểm thử luồng qua API thì tạo một cơ sở dữ liệu **trống** riêng rồi đặt `TEST_DB_URL`, `TEST_DB_USER`, `TEST_DB_PASSWORD`. Bộ kiểm thử còn mỏng, chưa phủ hết các phân hệ.

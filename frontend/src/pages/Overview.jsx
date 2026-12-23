@@ -1,5 +1,6 @@
 import { date } from '../labels.js'
 import Due from '../due.jsx'
+import { waitingFor } from '../rows.js'
 
 const DEADLINES = [
   ['han_nop_don_bm01', 'Nộp đơn điều chỉnh'], ['han_dang_ky_nhom', 'Đăng ký nhóm'], ['han_nop_de_cuong', 'Nộp đề cương'],
@@ -9,7 +10,7 @@ const DEADLINES = [
 
 // mốc nào làm ở phân hệ nào
 const MODULE = {
-  han_nop_don_bm01: 'Đăng ký đề tài', han_dang_ky_nhom: 'Đăng ký đề tài', han_nop_de_cuong: 'Đăng ký đề tài', han_doi_de_tai: 'Đăng ký đề tài',
+  han_nop_don_bm01: 'Đăng ký đề tài', han_dang_ky_nhom: 'Đăng ký đề tài', han_nop_de_cuong: 'Đăng ký đề tài', han_doi_de_tai: 'Thực hiện đề tài',
   han_nop_bc1: 'Thực hiện đề tài', han_nop_bc2: 'Thực hiện đề tài', han_nop_ho_so_bv: 'Xét bảo vệ', han_bao_ve: 'Hội đồng', han_chinh_sua_bm11: 'Điểm',
 }
 
@@ -18,6 +19,10 @@ export default function Overview({ state, todo, open, editDeadlines }) {
   if (!dot) return null
   const today = new Date().toLocaleDateString('sv-SE') // dạng năm-tháng-ngày theo giờ máy
   const next = DEADLINES.find(([k]) => dot[k] && dot[k] >= today)?.[0]
+  // sinh viên không có việc thì cần biết đang chờ ai
+  const [group, topic] = [state.nhom_sv?.[0], state.de_tai?.[0]]
+  const waiting = state.activeRole !== 'SV' ? '' : topic ? waitingFor(state, topic)
+    : !group ? 'Giáo vụ Khoa lập nhóm' : !group.ma_gvhd ? 'Khoa phân công giảng viên hướng dẫn' : ''
   const stats = [
     ['Nhóm sinh viên', state.nhom_sv?.length],
     ['Đề tài', state.de_tai?.length],
@@ -31,13 +36,14 @@ export default function Overview({ state, todo, open, editDeadlines }) {
       </div>
       <section className="card">
         <div className="card-head"><h2>Việc cần làm <span className="count">{todo.length}</span></h2></div>
-        {todo.length === 0 ? <p className="blank">Không có việc nào đang chờ bạn.</p> : (
+        {todo.length === 0 ? <p className="blank">Không có việc nào đang chờ bạn.{waiting && <><br /><b>Đang chờ {waiting}.</b></>}</p> : (
           <ul className="todo">
             {todo.map((x, i) => (
               <li key={i}>
-                <span><b>{x.title}</b>{x.about && <small>{x.about}</small>}</span>
+                <span><b>{x.title}</b>{x.about && <small>{x.about}</small>}
+                  {x.closed && <small>Đã hết hạn từ {x.closed}, hệ thống không nhận nữa. Hãy liên hệ Giáo vụ Khoa.</small>}</span>
                 <Due days={x.days} />
-                <button className="btn small" onClick={() => open(x.module)}>Mở</button>
+                {!x.closed && <button className="btn small" onClick={() => open(x.module, x.focus)}>Mở</button>}
               </li>
             ))}
           </ul>

@@ -13,13 +13,13 @@ import vn.edu.hou.fit.doan.domain.*;
 @Service
 @Transactional(readOnly = true)
 public class ThongBaoService {
-    /** nhận: SV thành viên nhóm, HD giảng viên hướng dẫn, PB phản biện, TV thành viên hội đồng. */
+    /** nhận: SV thành viên nhóm, HD giảng viên hướng dẫn, PB phản biện, TV thành viên hội đồng, BM Trưởng bộ môn phụ trách. */
     private record Mau(String noiDung, String nhan) {}
 
     private static final Map<String, Mau> MAU = Map.ofEntries(
             m("TBM_PHAN_CONG_GVHD", "Đã đề xuất giảng viên hướng dẫn", "SV HD"),
-            m("BCN_KHONG_DUYET_GVHD", "Khoa trả lại đề xuất giảng viên hướng dẫn", "SV"),
-            m("PHAN_CONG_GVHD_UC09A", "Khoa đã duyệt giảng viên hướng dẫn", "SV HD"),
+            m("BCN_KHONG_DUYET_GVHD", "Khoa trả lại đề xuất giảng viên hướng dẫn", "SV BM"),
+            m("PHAN_CONG_GVHD_UC09A", "Khoa đã duyệt giảng viên hướng dẫn", "SV HD BM"),
             m("DANG_KY_BM03", "Nhóm đã đăng ký đề tài và nộp đề cương", "SV HD"),
             m("NOP_LAI_DE_CUONG_BM03", "Nhóm đã nộp lại đề cương", "HD"),
             m("DUYET_BM03_CHAM_A12", "Giảng viên hướng dẫn đã xử lý đề cương", "SV"),
@@ -27,12 +27,21 @@ public class ThongBaoService {
             m("PHE_DUYET_DE_TAI", "Khoa đã xét duyệt đề tài", "SV HD"),
             m("XIN_DOI_TEN_DE_TAI", "Có yêu cầu đổi tên đề tài", "HD"),
             m("KHOA_DUYET_DOI_TEN", "Khoa đã duyệt đổi tên đề tài", "SV HD"),
+            m("KHOA_KHONG_DUYET_DOI_TEN", "Khoa không duyệt đổi tên đề tài", "SV HD"),
             m("NOP_SAN_PHAM_DOT", "Sinh viên vừa nộp bài tiến độ", "HD"),
             m("XAC_NHAN_TIEN_DO_TUAN", "Giảng viên hướng dẫn đã xác nhận tiến độ", "SV"),
+            m("XET_DIEU_KIEN_BC1", "Giảng viên hướng dẫn đã xét điều kiện dự BC1", "SV"),
+            m("XET_DIEU_KIEN_BC2", "Giảng viên hướng dẫn đã xét điều kiện dự BC2", "SV"),
+            m("PHE_DUYET_HOI_DONG_UC11", "Khoa đã phê duyệt hội đồng", "BM"),
+            m("YEU_CAU_SUA_HOI_DONG", "Khoa yêu cầu lập lại hội đồng", "BM"),
             m("GHI_YEU_CAU_MOC", "Giảng viên hướng dẫn ghi yêu cầu cho một mốc", "SV"),
             m("GVHD_CHO_DANG_KY_BV", "Giảng viên hướng dẫn đã cho phép bảo vệ", "SV"),
+            m("GVHD_KHONG_CHO_DANG_KY_BV", "Giảng viên hướng dẫn chưa cho phép bảo vệ, hãy hoàn thiện rồi xin lại", "SV"),
             m("XAC_NHAN_BM09_CHUYEN_QT07", "Giáo vụ đã xác nhận hồ sơ bảo vệ", "SV HD"),
-            m("BCN_PHE_DUYET_GVPB_UC09B", "Đã phân công giảng viên phản biện", "SV HD PB"),
+            m("BCN_PHE_DUYET_GVPB_UC09B", "Đã phân công giảng viên phản biện", "SV HD PB BM"),
+            m("BCN_KHONG_DUYET_GVPB", "Khoa trả lại đề xuất giảng viên phản biện", "BM"),
+            m("DUYET_DINH_MUC", "Khoa đã duyệt định mức hướng dẫn", "BM"),
+            m("KHONG_DUYET_DINH_MUC", "Khoa trả lại đề xuất định mức hướng dẫn", "BM"),
             m("GVPB_YEU_CAU_SUA", "Giảng viên phản biện gửi góp ý yêu cầu chỉnh sửa", "SV HD"),
             m("SV_NOP_BAN_SUA_PHAN_BIEN", "Sinh viên đã nộp bản sửa theo góp ý", "PB HD"),
             m("CONG_BO_LICH_HOI_DONG", "Giáo vụ đã công bố lịch hội đồng", "SV HD PB TV"),
@@ -40,6 +49,7 @@ public class ThongBaoService {
             m("THAY_DOI_THANH_VIEN_HOI_DONG", "Thành viên hội đồng thay đổi", "TV"),
             m("HOAN_BAO_VE", "Đề tài bị hoãn bảo vệ", "SV HD PB"),
             m("CHU_TICH_KY_BIEN_BAN", "Chủ tịch hội đồng đã ký chốt biên bản", "SV HD"),
+            m("YEU_CAU_SUA_TIEP_BM11", "Bản chỉnh sửa sau bảo vệ cần sửa tiếp", "SV"),
             m("TRAO_DOI", "Có trao đổi mới trong đề tài", "SV HD PB"));
 
     private static Map.Entry<String, Mau> m(String action, String text, String to) {
@@ -56,10 +66,12 @@ public class ThongBaoService {
     private final HoiDongRepo councils;
     private final NopSanPhamDotRepo submissions;
     private final YeuCauDoiDeTaiRepo renames;
+    private final NguoiDungRepo users;
+    private final BoMonRepo departments;
 
     public ThongBaoService(Me me, NhatKyRepo logs, DeTaiRepo topics, NhomSvRepo groups, ThanhVienNhomRepo members,
                            ThanhVienHoiDongRepo seats, PhanBoDeTaiRepo slots, HoiDongRepo councils,
-                           NopSanPhamDotRepo submissions, YeuCauDoiDeTaiRepo renames) {
+                           NopSanPhamDotRepo submissions, YeuCauDoiDeTaiRepo renames, NguoiDungRepo users, BoMonRepo departments) {
         this.me = me;
         this.logs = logs;
         this.topics = topics;
@@ -70,6 +82,8 @@ public class ThongBaoService {
         this.councils = councils;
         this.submissions = submissions;
         this.renames = renames;
+        this.users = users;
+        this.departments = departments;
     }
 
     public List<Map<String, Object>> list() {
@@ -79,10 +93,35 @@ public class ThongBaoService {
             Mau mau = MAU.get(log.hanhDong);
             String about = about(log, mau.nhan());
             if (about == null) continue;
-            out.add(Map.of("ma", log.maLog, "noi_dung", mau.noiDung(), "doi_tuong", about, "thoi_gian", log.thoiGian));
+            out.add(Map.of("ma", log.maLog, "noi_dung", mau.noiDung() + ketQua(log) + lyDo(log), "doi_tuong", about, "thoi_gian", log.thoiGian));
             if (out.size() == 30) break;
         }
         return out;
+    }
+
+    /** Kết quả và nhận xét khi xét cho dự BC1, BC2. */
+    private static String ketQua(NhatKy log) {
+        if (!log.hanhDong.startsWith("XET_DIEU_KIEN_BC") || log.duLieuMoiJson == null) return "";
+        var d = log.duLieuMoiJson;
+        String nhanXet = Objects.toString(d.get("nhan_xet"), "");
+        return (Boolean.TRUE.equals(d.get("dong_y")) ? ": đồng ý" : Boolean.TRUE.equals(d.get("khong_cho_du")) ? ": không cho dự, điểm 0" : ": chưa đồng ý")
+                + (nhanXet.isBlank() ? "" : ". Nhận xét: " + nhanXet);
+    }
+
+    private static final Set<String> SV_XEM_LY_DO = Set.of("TU_CHOI_YEU_CAU_SUA_BM03", "GVHD_KHONG_CHO_DANG_KY_BV");
+
+    /** Lý do trả lại, chỉ cho người phải làm lại: Trưởng bộ môn đã đề xuất, hoặc nhóm khi đề cương hay đăng ký bảo vệ bị trả. */
+    private String lyDo(NhatKy log) {
+        if (!me.is("TBM") && !SV_XEM_LY_DO.contains(log.hanhDong)) return "";
+        Object v = log.duLieuMoiJson == null ? null : log.duLieuMoiJson.get("ly_do");
+        return v == null || v.toString().isBlank() ? "" : ". Lý do: " + v;
+    }
+
+    /** Trưởng bộ môn của bộ môn này (chưa ghi bộ môn thì phụ trách tất cả, như ở các bước đề xuất). */
+    private boolean heads(String department) {
+        if (!me.is("TBM")) return false;
+        String mine = users.findById(me.id()).map(u -> u.maBoMon).orElse(null);
+        return mine == null || mine.equals(department);
     }
 
     /** Tên đề tài, nhóm hoặc hội đồng nếu người đang đăng nhập được nhận sự kiện này; không thì null. */
@@ -92,16 +131,18 @@ public class ThongBaoService {
             Long hd = number(id);
             HoiDong h = hd == null ? null : councils.findById(hd).orElse(null);
             if (h == null) return null;
-            boolean mine = to.contains("TV") && seated(hd)
+            boolean mine = to.contains("TV") && seated(hd) || to.contains("BM") && heads(h.maBoMon)
                     || slots.findByMaHd(hd).stream().anyMatch(p -> involved(p.maDeTai, to));
             return mine ? h.tenHd : null;
         }
+        if (table.equals("bo_mon")) return to.contains("BM") && heads(id) ? departments.findById(id).map(b -> b.tenBoMon).orElse(id) : null;
         if (table.equals("nhom_sv")) {
             Long g = number(id);
             NhomSv nhom = g == null ? null : groups.findById(g).orElse(null);
             if (nhom == null) return null;
             boolean mine = to.contains("SV") && members.findByMaNhomAndMaSv(g, me.id()).isPresent()
-                    || to.contains("HD") && me.id().equals(nhom.maGvhd);
+                    || to.contains("HD") && me.id().equals(nhom.maGvhd)
+                    || to.contains("BM") && heads(nhom.maBoMon);
             return mine ? nhom.tenNhom : null;
         }
         Long topic = switch (table) {
@@ -122,7 +163,7 @@ public class ThongBaoService {
         if (t == null) return false;
         if (to.contains("PB") && me.id().equals(t.maGvpb)) return true;
         if (to.contains("SV") && members.findByMaNhomAndMaSv(t.maNhom, me.id()).isPresent()) return true;
-        return to.contains("HD") && groups.findById(t.maNhom).map(g -> me.id().equals(g.maGvhd)).orElse(false);
+        return groups.findById(t.maNhom).map(g -> to.contains("HD") && me.id().equals(g.maGvhd) || to.contains("BM") && heads(g.maBoMon)).orElse(false);
     }
 
     private boolean seated(Long hd) {

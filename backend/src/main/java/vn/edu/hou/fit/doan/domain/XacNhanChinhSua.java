@@ -27,4 +27,7 @@ public class XacNhanChinhSua {
     public Boolean xacNhanThuKyHd = false;
     @Column(name = "giao_vu_nhan_luu_chieu") @JsonProperty("giao_vu_nhan_luu_chieu")
     public Boolean giaoVuNhanLuuChieu = false;
+    /** Lý do yêu cầu sửa tiếp; có giá trị nghĩa là đang chờ sinh viên nộp lại. */
+    @Column(name = "yeu_cau_sua_tiep") @JsonProperty("yeu_cau_sua_tiep")
+    public String yeuCauSuaTiep;
 }

@@ -8,7 +8,10 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
 
-/** QT-10 đến QT-13: đăng ký bảo vệ, hồ sơ BM-09, phản biện, phiếu BM-07 và BM-08. */
+/**
+ * Phân hệ 4 Quản lý xét bảo vệ, chức năng 4.1–4.10.
+ * QT-10 đến QT-13: đăng ký bảo vệ, hồ sơ BM-09, phản biện, phiếu BM-07 và BM-08.
+ */
 @Service
 @Transactional
 public class XetBaoVeService {
@@ -90,6 +93,21 @@ public class XetBaoVeService {
         return Res.ok("Đã gửi bản sửa cho giảng viên phản biện.");
     }
 
+    /** Giáo vụ ghi nhận sức khỏe, kỷ luật, học phí trước khi xét bảo vệ (FR-05.3). */
+    public Res updateConditions(String sv, Body in) {
+        me.require("GVU");
+        NguoiDung u = users.findById(sv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
+        if (!rules.hasRole(sv, "SV")) throw ApiException.sai("Tài khoản được chọn không phải sinh viên.");
+        u.hocPhiOk = in.requireBool("hoc_phi_ok", "Vui lòng chọn tình trạng học phí.");
+        u.kyLuatOk = in.requireBool("ky_luat_ok", "Vui lòng chọn tình trạng kỷ luật.");
+        u.sucKhoeOk = in.requireBool("suc_khoe_ok", "Vui lòng chọn tình trạng sức khỏe.");
+        if (in.bool("mon_bat_buoc_ok") != null) u.monBatBuocOk = in.bool("mon_bat_buoc_ok");
+        if (!in.str("so_tc_tich_luy").isEmpty()) u.soTcTichLuy = in.intOr("so_tc_tich_luy", 0);
+        audit.log("GHI_NHAN_DIEU_KIEN_BAO_VE", "nguoi_dung", sv, null,
+                Map.of("hoc_phi_ok", u.hocPhiOk, "ky_luat_ok", u.kyLuatOk, "suc_khoe_ok", u.sucKhoeOk));
+        return Res.ok("Đã ghi nhận điều kiện bảo vệ của sinh viên.");
+    }
+
     public Res register(long id) {
         var t = rules.memberTopic(id, 4, 4, "Chỉ đăng ký bảo vệ sau khi đã hoàn thành báo cáo chuyên môn (BC2).");
         // Bị từ chối (0) thì được xin lại; đang chờ hoặc đã được phép thì không gửi đè.
@@ -105,8 +123,9 @@ public class XetBaoVeService {
         var t = rules.topic(id);
         if (!me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn mới cho phép đăng ký bảo vệ.");
         if (t.dt().dkBaoVeQt10 != 1) throw ApiException.xungDot("Không có đăng ký bảo vệ đang chờ cho phép.");
+        String lyDo = ok ? "" : in.lyDoTraLai("sinh viên hoàn thiện rồi xin lại");
         t.dt().dkBaoVeQt10 = ok ? 2 : 0;
-        audit.log("GVHD_CHO_DANG_KY_BV", "de_tai", id, null, Map.of("dk_bao_ve_qt10", t.dt().dkBaoVeQt10));
+        audit.log(ok ? "GVHD_CHO_DANG_KY_BV" : "GVHD_KHONG_CHO_DANG_KY_BV", "de_tai", id, null, Map.of("dk_bao_ve_qt10", t.dt().dkBaoVeQt10, "ly_do", lyDo));
         return Res.ok(ok ? "Đã cho phép đăng ký bảo vệ." : "Đã từ chối đăng ký bảo vệ.");
     }
 
@@ -154,10 +173,18 @@ public class XetBaoVeService {
 
     public Res assignGvpb(long id, Body in) {
         me.require("TBM", "BCN");
-        if (Boolean.FALSE.equals(in.bool("approve"))) return returnGvpb(id);
-        String gv = in.str("ma_gv");
-        if (gv.isEmpty()) throw ApiException.sai("Vui lòng chọn giảng viên phản biện.");
+        if (Boolean.FALSE.equals(in.bool("approve"))) return returnGvpb(id, in);
         var t = rules.topic(id);
+        String gv = in.str("ma_gv");
+        if (me.is("BCN")) { // Khoa chỉ duyệt người Trưởng bộ môn đã đề xuất (4.6)
+            String proposed = t.dt().maGvpbDeXuat;
+            if (proposed == null || proposed.equals(t.dt().maGvpb)) throw ApiException.xungDot("Đề tài không có đề xuất phản biện đang chờ duyệt.");
+            if (!gv.isEmpty() && !gv.equals(proposed)) {
+                throw ApiException.xungDot("Khoa chỉ duyệt giảng viên bộ môn đã đề xuất. Muốn đổi người thì trả lại để Trưởng bộ môn đề xuất lại.");
+            }
+            gv = proposed;
+        }
+        if (gv.isEmpty()) throw ApiException.sai("Vui lòng chọn giảng viên phản biện.");
         if (gv.equals(t.nhom().maGvhd)) {
             throw ApiException.xungDot("Giảng viên hướng dẫn không được làm phản biện cho chính đề tài của nhóm mình. Hãy chọn giảng viên khác.");
         }
@@ -178,13 +205,14 @@ public class XetBaoVeService {
     }
 
     /** QT-11: Ban Chủ nhiệm Khoa không đồng ý thì trả lại để Trưởng bộ môn đề xuất người khác. */
-    private Res returnGvpb(long id) {
+    private Res returnGvpb(long id, Body in) {
         me.require("BCN");
         var t = rules.topic(id);
         String gv = t.dt().maGvpbDeXuat;
         if (gv == null || gv.equals(t.dt().maGvpb)) throw ApiException.xungDot("Đề tài không có đề xuất phản biện đang chờ duyệt.");
+        String lyDo = in.lyDoTraLai("Trưởng bộ môn đề xuất lại");
         t.dt().maGvpbDeXuat = null;
-        audit.log("BCN_KHONG_DUYET_GVPB", "de_tai", id, Map.of("ma_gvpb_de_xuat", gv), null);
+        audit.log("BCN_KHONG_DUYET_GVPB", "de_tai", id, Map.of("ma_gvpb_de_xuat", gv), Map.of("ly_do", lyDo));
         return Res.ok("Đã trả lại để Trưởng bộ môn phân công lại.");
     }
 

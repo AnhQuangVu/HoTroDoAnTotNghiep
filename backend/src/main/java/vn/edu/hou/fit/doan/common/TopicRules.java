@@ -82,9 +82,15 @@ public class TopicRules {
                 .orElseThrow(() -> ApiException.sai("Sinh viên " + maSv + " không thuộc đề tài này."));
     }
 
+    /** Thành viên vào nhóm sau khi đã đăng ký đề tài thì chưa có dòng điểm: tạo khi cần ghi. */
     public DiemHocPhan editableScore(long maDeTai, String maSv) {
-        DiemHocPhan d = scores.findByMaDeTaiAndMaSv(maDeTai, maSv)
-                .orElseThrow(() -> ApiException.sai("Sinh viên " + maSv + " không thuộc đề tài này."));
+        DiemHocPhan d = scores.findByMaDeTaiAndMaSv(maDeTai, maSv).orElseGet(() -> {
+            if (!memberIds(topic(maDeTai).dt().maNhom).contains(maSv)) throw ApiException.sai("Sinh viên " + maSv + " không thuộc đề tài này.");
+            DiemHocPhan moi = new DiemHocPhan();
+            moi.maDeTai = maDeTai;
+            moi.maSv = maSv;
+            return scores.save(moi);
+        });
         if (Boolean.TRUE.equals(d.daKhoaSoHocPhan)) {
             audit.logBlocked("CHAN_SUA_SAU_KHOA_SO", "diem_hoc_phan_sv", maDeTai + "-" + maSv);
             throw ApiException.xungDot("Điểm học phần của sinh viên này đã khóa sổ, không thể chỉnh sửa.");

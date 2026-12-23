@@ -2,22 +2,19 @@ package vn.edu.hou.fit.doan.tracuu;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.core.io.Resource;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import vn.edu.hou.fit.doan.common.Res;
 
-@Tag(name = "8. Tra cứu và tệp")
+@Tag(name = "7. Hỗ trợ tra cứu")
 @RestController
 @RequestMapping("/api")
 public class TraCuuController {
     private final StateService state;
-    private final FileService files;
+    private final ThongBaoService notices;
 
-    public TraCuuController(StateService state, FileService files) {
+    public TraCuuController(StateService state, ThongBaoService notices) {
         this.state = state;
-        this.files = files;
+        this.notices = notices;
     }
 
     @Operation(summary = "Dữ liệu theo vai trò")
@@ -32,11 +29,7 @@ public class TraCuuController {
     @GetMapping("/cohorts")
     public Res cohorts() { return Res.data(state.cohortList()); }
 
-    @Operation(summary = "Tải tệp lên")
-    @PostMapping("/upload")
-    public Res upload(@RequestParam("file") MultipartFile file) { return Res.ok(files.save(file), "Tải tệp lên thành công"); }
-
-    @Operation(summary = "Tải tệp xuống")
-    @GetMapping("/files/{name}")
-    public ResponseEntity<Resource> download(@PathVariable String name) { return files.load(name); }
+    @Operation(summary = "30 thông báo sự kiện gần nhất liên quan đến người đăng nhập")
+    @GetMapping("/notifications")
+    public Res notifications() { return Res.data(notices.list()); }
 }

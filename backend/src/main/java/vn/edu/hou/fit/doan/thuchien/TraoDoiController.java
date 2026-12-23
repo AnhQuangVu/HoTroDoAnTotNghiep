@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
 
-@Tag(name = "11. Trao đổi trong đề tài")
+@Tag(name = "3. Quản lý thực hiện đề tài")
 @RestController
 @RequestMapping("/api/topics/{id}/comments")
 public class TraoDoiController {

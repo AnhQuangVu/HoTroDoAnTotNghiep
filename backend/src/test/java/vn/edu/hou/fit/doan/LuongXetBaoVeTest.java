@@ -95,11 +95,11 @@ class LuongXetBaoVeTest {
     void xinPhepLaiVaPhanCongPhanBien() throws Exception {
         assertEquals(200, send(sv, "/register-defense", "{}"));
         assertEquals(409, send(sv, "/register-defense", "{}"), "không gửi đè");
-        assertEquals(200, send(gv, "/defense-permit", "{\"approve\":false}"));
+        assertEquals(200, send(gv, "/defense-permit", "{\"approve\":false,\"ly_do\":\"Thieu chuong 4\"}"));
         assertEquals(200, send(sv, "/register-defense", "{}"), "bị từ chối thì được xin lại");
         assertEquals(200, send(tbm, "/gvpb", "{\"ma_gv\":\"GV_HA\"}"));
         assertEquals(403, send(tbm, "/gvpb", "{\"approve\":false}"));
-        assertEquals(200, send(bcn, "/gvpb", "{\"approve\":false}"));
+        assertEquals(200, send(bcn, "/gvpb", "{\"approve\":false,\"ly_do\":\"Doi nguoi\"}"));
     }
 
     @Test

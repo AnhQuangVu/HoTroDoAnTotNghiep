@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.hou.fit.doan.common.Body;
 import vn.edu.hou.fit.doan.common.Res;
 
-@Tag(name = "4. Thực hiện đề tài (QT-06, 08, 09)")
+@Tag(name = "3. Quản lý thực hiện đề tài")
 @RestController
 @RequestMapping("/api/topics/{id}")
 public class ThucHienController {

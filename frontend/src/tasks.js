@@ -1,6 +1,7 @@
 // Việc đang chờ chính người đăng nhập, kèm hạn của đợt (FR-09.4: nhắc hạn trên màn hình).
 // Dùng lại điều kiện của nút trên từng dòng (rows.js), thêm điều kiện "chưa làm".
-import { rank, ROW_ACTIONS } from './rows.js'
+import { closedOn, ROW_ACTIONS, signable } from './rows.js'
+import { pendingQuotas } from './modules/dangKy.js'
 
 const groupOf = (s, t) => s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)
 const topicName = (s, id) => s.de_tai?.find((t) => t.ma_de_tai === id)?.ten_de_tai || ''
@@ -11,30 +12,34 @@ const scored = (s, p) => s.bien_ban_hoi_dong?.some((b) => b.ma_hd === p.ma_hd &&
 // [phân hệ, thao tác, việc, dữ liệu, điều kiện chưa làm, cột hạn]
 const RULES = [
   ['Đăng ký đề tài', 'Rà soát điều kiện tham gia', 'Rà soát điều kiện tham gia', 'nguoi_dung', (s, u) => u.dk_trang_thai === 'CHO_RA_SOAT', null],
+  ['Đăng ký đề tài', 'Duyệt sinh viên đủ điều kiện', 'Duyệt sinh viên đủ điều kiện', 'nguoi_dung', null, null],
   ['Đăng ký đề tài', 'Phê duyệt đề tài', 'Phê duyệt đề tài', 'de_tai', null, 'han_nop_de_cuong'],
   ['Đăng ký đề tài', 'Duyệt đơn xin điều chỉnh đăng ký', 'Duyệt đơn xin điều chỉnh', 'don_bm01', null, 'han_nop_don_bm01'],
   ['Đăng ký đề tài', 'Phân công giảng viên hướng dẫn', 'Phân công giảng viên hướng dẫn', 'nhom_sv', (s, g) => !g.ma_gvhd && !g.ma_gvhd_de_xuat, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt phân công GVHD', 'Duyệt phân công GVHD', 'nhom_sv', null, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt đề cương', 'Duyệt đề cương', 'de_tai', null, 'han_nop_de_cuong'],
   ['Đăng ký đề tài', 'Nộp lại đề cương', 'Sửa và nộp lại đề cương', 'de_tai', null, 'han_nop_de_cuong'],
-  ['Đăng ký đề tài', 'Duyệt đổi tên đề tài', 'Duyệt đổi tên đề tài', 'yeu_cau_doi_de_tai', null, 'han_doi_de_tai'],
+  ['Thực hiện đề tài', 'Duyệt đổi tên đề tài', 'Duyệt đổi tên đề tài', 'yeu_cau_doi_de_tai', null, 'han_doi_de_tai'],
   ['Thực hiện đề tài', 'Xác nhận tiến độ, xét dự BC1 và BC2', 'Xét cho dự BC1', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DANG_THUC_HIEN', 'han_nop_bc1'],
   ['Thực hiện đề tài', 'Xác nhận tiến độ, xét dự BC1 và BC2', 'Xét cho dự BC2', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DA_CHAM_BC1', 'han_nop_bc2'],
   ['Thực hiện đề tài', 'Nộp tiến độ, BC1, BC2', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && !submitted(s, t, 'BC1'), 'han_nop_bc1'],
   ['Thực hiện đề tài', 'Nộp tiến độ, BC1, BC2', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && !submitted(s, t, 'BC2'), 'han_nop_bc2'],
+  ['Thực hiện đề tài', 'Giáo vụ ký nhận hồ sơ báo cáo', 'Ký nhận hồ sơ báo cáo', 'de_tai', null, null],
   ['Xét bảo vệ', 'Đăng ký bảo vệ', 'Đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Giảng viên cho phép bảo vệ', 'Xét cho phép bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Giáo vụ xác nhận hồ sơ', 'Xác nhận hồ sơ bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
-  ['Xét bảo vệ', 'Phân công phản biện', 'Phân công phản biện', 'de_tai', (s, t) => !t.ma_gvpb && !(s.activeRole === 'TBM' && t.ma_gvpb_de_xuat), 'han_bao_ve'],
+  ['Xét bảo vệ', 'Phân công phản biện', 'Phân công phản biện', 'de_tai', (s, t) => !t.ma_gvpb && !t.ma_gvpb_de_xuat, 'han_bao_ve'],
+  ['Xét bảo vệ', 'Duyệt phân công phản biện', 'Duyệt phân công phản biện', 'de_tai', null, 'han_bao_ve'],
+  ['Xét bảo vệ', 'Nộp bản sửa theo góp ý phản biện', 'Nộp bản sửa theo góp ý phản biện', 'de_tai', (s, t) => !t.pb_phan_hoi, 'han_bao_ve'],
   ['Xét bảo vệ', 'Lập phiếu nhận xét và chấm điểm', 'Viết phiếu nhận xét', 'de_tai', (s, t) => !reviewed(s, t, t.ma_gvpb === s.currentUserId ? 'BM08_GVPB' : 'BM07_GVHD'), 'han_bao_ve'],
   ['Hội đồng', 'Phê duyệt hội đồng', 'Phê duyệt hội đồng', 'hoi_dong', null, 'han_bao_ve'],
   ['Hội đồng', 'Xếp phòng', 'Xếp phòng', 'hoi_dong', (s, h) => h.trang_thai === 'CHO_XEP_PHONG', 'han_bao_ve'],
   ['Hội đồng', 'Công bố lịch hội đồng', 'Công bố lịch hội đồng', 'hoi_dong', (s, h) => h.trang_thai === 'DA_DUYET_CHO_CONG_BO', 'han_bao_ve'],
-  ['Hội đồng', 'Thư ký nhập điểm và biên bản', 'Nhập điểm và biên bản', 'phan_bo_de_tai_hoi_dong', (s, p) => !scored(s, p), 'han_bao_ve'],
-  ['Hội đồng', 'Ký xác nhận biên bản hội đồng', 'Ký xác nhận biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
-  ['Hội đồng', 'Giáo vụ đối chiếu biên bản', 'Đối chiếu biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
-  ['Điểm', 'Nộp bản chỉnh sửa sau bảo vệ', 'Nộp bản chỉnh sửa sau bảo vệ', 'de_tai', (s, t) => !s.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === t.ma_de_tai), 'han_chinh_sua_bm11'],
+  ['Điểm', 'Thư ký nhập điểm và biên bản', 'Nhập điểm và biên bản', 'phan_bo_de_tai_hoi_dong', (s, p) => !scored(s, p), 'han_bao_ve'],
+  ['Điểm', 'Ký xác nhận biên bản hội đồng', 'Ký xác nhận biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
+  ['Điểm', 'Giáo vụ đối chiếu biên bản', 'Đối chiếu biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
+  ['Điểm', 'Nộp bản chỉnh sửa sau bảo vệ', 'Nộp bản chỉnh sửa sau bảo vệ', 'de_tai', (s, t) => !s.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === t.ma_de_tai && !x.yeu_cau_sua_tiep), 'han_chinh_sua_bm11'],
   ['Điểm', 'Ký xác nhận chỉnh sửa sau bảo vệ', 'Ký xác nhận chỉnh sửa sau bảo vệ', 'xac_nhan_chinh_sua_bm11', null, 'han_chinh_sua_bm11'],
   ['Điểm', 'Khóa sổ học phần', 'Khóa sổ học phần', 'de_tai', null, null],
 ]
@@ -48,20 +53,37 @@ export function tasks(state, allowed) {
   const out = []
   for (const [module, action, title, key, pending, deadline] of RULES) {
     if (!allowed(action)) continue
-    for (const row of state[key] || []) {
-      if (!ROW_ACTIONS[action].when(row, state) || (pending && !pending(state, row))) continue
+    const waiting = (state[key] || []).filter((row) => ROW_ACTIONS[action].when(row, state) && (!pending || pending(state, row)))
+    // focus: dòng cần mở và nổi bật khi bấm “Mở”
+    const focus = (row) => ({ action, preset: JSON.stringify(ROW_ACTIONS[action].preset(row)) })
+    if (key === 'nguoi_dung') { // cả đợt có thể có hàng trăm sinh viên: gộp thành một việc, mở ra bảng đã lọc
+      const [first] = waiting
+      if (first) out.push({ module, title, about: waiting.length > 1 ? `${waiting.length} sinh viên` : first.ho_ten, due: null, days: null, focus: { ...focus(first), status: first.dk_trang_thai } })
+      continue
+    }
+    for (const row of waiting) {
       const t = key === 'de_tai' ? row : null
       const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
       const due = deadline && state.dot_do_an?.[deadline]
-      out.push({ module, title, about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
+      const closed = closedOn(state, action === 'Nộp tiến độ, BC1, BC2' ? (row.trang_thai_de_tai === 'DU_DK_BC1' ? 'BC1' : 'BC2') : action)
+      out.push({ module, title, about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: focus(row), closed })
     }
+  }
+  // việc làm bằng nút đầu trang, không gắn với dòng nào
+  if (allowed('Duyệt định mức hướng dẫn')) {
+    const list = pendingQuotas(state)
+    if (list.length) out.push({ module: 'Đăng ký đề tài', title: 'Duyệt định mức hướng dẫn', about: list.map((b) => b.ten_bo_mon).join(', '), due: null, days: null })
+  }
+  if (allowed('Ký duyệt bảng điểm')) {
+    const n = signable(state).length
+    if (n) out.push({ module: 'Điểm', title: 'Ký duyệt bảng điểm', about: `${n} đề tài đã đủ điểm`, due: null, days: null })
   }
   // sinh viên có nhóm nhưng chưa đăng ký đề tài: chưa có dòng nào để gắn việc
   if (state.activeRole === 'SV') {
     const mine = state.nhom_sv?.length && !state.de_tai.length ? ['Đăng ký đề tài và nộp đề cương', 'han_nop_de_cuong'] : null
     if (mine) {
       const due = state.dot_do_an?.[mine[1]]
-      out.push({ module: 'Đăng ký đề tài', title: mine[0], about: '', due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
+      out.push({ module: 'Đăng ký đề tài', title: mine[0], about: '', due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, closed: closedOn(state, mine[0]) })
     }
   }
   return out.sort((a, b) => (a.days ?? 1e9) - (b.days ?? 1e9))

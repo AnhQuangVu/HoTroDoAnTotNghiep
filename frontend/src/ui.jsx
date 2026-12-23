@@ -6,11 +6,18 @@ import BusyButton from './busy.jsx'
 import TopicDetail from './detail.jsx'
 import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
+import { waitingFor } from './rows.js'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
 
-function cell(v) {
-  if (v === true) return <span className="badge green">Có</span>
-  if (v === false) return <span className="badge slate">Không</span>
+// cột ghi một bước sẽ làm sau: chưa có thì là “Chưa”, không phải “Không” (dễ đọc thành bị từ chối)
+const STEPS = new Set(['xac_nhan_gvhd', 'xac_nhan_thu_ky_hd', 'giao_vu_nhan_luu_chieu', 'bcn_ky_duyet', 'da_khoa_so_hoc_phan', 'ky_chu_tich',
+  'giao_vu_doi_chieu_ban_cung', 'gvhd_xac_nhan_gate', 'du_dieu_kien_ho_so'])
+const yesNo = (v, f) => (v ? 'Có' : STEPS.has(f) ? 'Chưa' : 'Không')
+// tìm không phân biệt dấu và hoa thường
+const fold = (x) => String(x ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
+
+function cell(v, f) {
+  if (typeof v === 'boolean') return <span className={'badge ' + (v ? 'green' : 'slate')}>{yesNo(v, f)}</span>
   if (v == null || v === '') return <span className="muted">—</span>
   if (typeof v === 'string' && /^(https?:\/\/|\/api\/files\/)/i.test(v)) return <FileLink url={v} />
   const b = badge(v)
@@ -23,7 +30,7 @@ function named(state, header, field, v) {
   const person = (id) => state.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id
   if (field === 'ma_de_tai') return state.de_tai?.find((t) => t.ma_de_tai === v)?.ten_de_tai || v
   if (field === 'ma_hd') return state.hoi_dong?.find((h) => h.ma_hd === v)?.ten_hd || v
-  if (field === 'ma_sv' || field === 'ma_gvhd' || field === 'ma_gvhd_de_xuat' || field === 'ma_gvhd_du_kien' || (field === 'ma_nd' && header !== 'Mã')) return person(v)
+  if (field === 'ma_sv' || field === 'ma_gvhd' || field === 'ma_gvhd_de_xuat' || field === 'ma_gvhd_du_kien' || field === 'ma_gvpb' || field === 'ma_gvpb_de_xuat' || (field === 'ma_nd' && header !== 'Mã')) return person(v)
   return v
 }
 
@@ -32,22 +39,25 @@ const size = (v) => (typeof v !== 'string' ? undefined : v.length > 24 ? 'long' 
 
 const PAGE_SIZE = 15
 
-export function Table({ title, rows, cols, state, rowActions, search, empty }) {
+export function Table({ title, rows, cols, state, rowActions, search, empty, focus }) {
+  const card = useRef(null)
   const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('')
-  const [page, setPage] = useState(0)
+  const [picked, setStatus] = useState(focus?.status || '')
   const all = rows || []
   const value = (r, f, h) => (typeof f === 'function' ? f(r) : named(state, h, f, r[f]))
   const statusKey = cols.map(([, f]) => f).find((f) => typeof f === 'string' && f.includes('trang_thai'))
   const statuses = statusKey ? [...new Set(all.map((r) => r[statusKey]).filter(Boolean))] : []
-  const plain = (v) => (v === true ? 'Có' : v === false ? 'Không' : v == null ? '' : badge(v)?.[0] || date(String(text(v))))
-  const exportRows = () => saveXlsx(title, [cols.map(([h]) => h), ...shown.map((r) => cols.map(([h, f]) => plain(value(r, f, h))))], title)
-  const shown = all.filter((r) => !status || r[statusKey] === status).filter((r) => cols.some(([h, f]) => String(plain(value(r, f, h)) ?? '').toLowerCase().includes(query.toLowerCase())))
+  const status = statuses.includes(picked) ? picked : '' // làm xong hết dòng của trạng thái đang lọc thì bỏ lọc
+  const [page, setPage] = useState(() => (focus ? Math.max(0, Math.floor(all.filter((r) => !status || r[statusKey] === status).findIndex(focus.match) / PAGE_SIZE)) : 0))
+  useEffect(() => { card.current.querySelector('tr.focus')?.scrollIntoView({ block: 'center' }) }, []) // mở từ “Việc cần làm”
+  const plain = (v, f) => (typeof v === 'boolean' ? yesNo(v, f) : v == null ? '' : badge(v)?.[0] || date(String(text(v))))
+  const exportRows = () => saveXlsx(title, [cols.map(([h]) => h), ...shown.map((r) => cols.map(([h, f]) => plain(value(r, f, h), f)))], title)
+  const shown = all.filter((r) => !status || r[statusKey] === status).filter((r) => cols.some(([h, f]) => fold(plain(value(r, f, h), f)).includes(fold(query.trim()))))
   const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages - 1)
   const paged = shown.length > PAGE_SIZE ? shown.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE) : shown
   return (
-    <section className="card">
+    <section className="card" ref={card}>
       <div className="card-head">
         <h2>{title} <span className="count">{all.length}</span></h2>
         <span className="tools">
@@ -70,12 +80,13 @@ export function Table({ title, rows, cols, state, rowActions, search, empty }) {
             <thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}{rowActions && <th>Thao tác</th>}</tr></thead>
             <tbody>
               {paged.map((r, i) => (
-                <tr key={JSON.stringify(r) + i}>
+                <tr key={JSON.stringify(r) + i} className={focus?.match(r) ? 'focus' : undefined}>
                   {cols.map(([h, f]) => {
                     const v = value(r, f, h)
                     return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} />
-                        : f === 'ten_de_tai' && r.ma_de_tai && r.trang_thai_de_tai ? <TopicDetail topic={r} state={state} /> : cell(v)}
-                      {f === 'trang_thai_de_tai' && ['SV', 'GV'].includes(state.activeRole) && <> <Due days={nextDays(state, v)} /></>}</td>
+                        : f === 'ten_de_tai' && r.ma_de_tai && r.trang_thai_de_tai ? <TopicDetail topic={r} state={state} /> : cell(v, f)}
+                      {f === 'trang_thai_de_tai' && ['SV', 'GV'].includes(state.activeRole)
+                        && !(state.activeRole === 'SV' && nextDays(state, v) < 0 && waitingFor(state, r)) && <> <Due days={nextDays(state, v)} /></>}</td>
                   })}
                   {rowActions && <td data-label="Thao tác" className="row-actions">{rowActions(r)}</td>}
                 </tr>
@@ -166,14 +177,17 @@ function DateField({ f, value, set }) {
   const [draft, setDraft] = useState(null)
   const picker = useRef(null)
   const shown = draft !== null ? draft : toDisplay(value)
+  const input = useRef(null)
+  // chữ gõ vào chưa thành ngày thật thì báo, không lặng lẽ trả về ngày cũ
+  useEffect(() => { input.current.setCustomValidity(draft?.trim() ? `“${f.label}” chưa đúng ngày. Hãy nhập dạng ngày/tháng/năm, ví dụ 05/09/2026.` : '') })
 
   function onText(e) {
     const raw = e.target.value
     setDraft(raw)
     if (!raw.trim()) { set(''); return }
-    const m = raw.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+    const m = raw.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/)
     if (m) {
-      const iso = `${m[3]}-${m[2]}-${m[1]}`
+      const iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`
       const d = new Date(iso + 'T00:00:00Z')
       if (!isNaN(d) && d.toISOString().slice(0, 10) === iso) { set(iso); setDraft(null) }
     }
@@ -181,10 +195,10 @@ function DateField({ f, value, set }) {
 
   return (
     <div className="date-field">
-      <input type="text" placeholder="dd/mm/yyyy" value={shown} required={f.required}
-        onInvalid={(e) => e.target.setCustomValidity(e.target.validity.valueMissing ? `Vui lòng chọn ngày cho mục “${f.label}”.` : '')}
-        onInput={(e) => e.target.setCustomValidity('')}
-        onChange={onText} onBlur={() => setDraft(null)} />
+      <input ref={input} type="text" placeholder="dd/mm/yyyy" value={shown} required={f.required}
+        onInvalid={(e) => { if (e.target.validity.valueMissing) e.target.setCustomValidity(`Vui lòng chọn ngày cho mục “${f.label}”.`) }}
+        onChange={onText} />
+      {draft?.trim() && draft.trim().length >= 8 && <small className="file-error">Chưa đúng ngày</small>}
       <button type="button" className="btn date-btn" aria-label={`Chọn ${f.label}`}
         onClick={() => (picker.current?.showPicker ? picker.current.showPicker() : picker.current?.focus())}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -194,6 +208,36 @@ function DateField({ f, value, set }) {
       <input ref={picker} type="date" className="date-pick" tabIndex={-1} aria-hidden="true" value={value ?? ''} min={f.min}
         onChange={(e) => { setDraft(null); set(e.target.value) }} />
     </div>
+  )
+}
+
+// Ô số dạng chữ: ô type="number" của Chrome tiếng Anh bỏ mất dấu phẩy, gõ 1,0 thành 10.
+function NumberInput({ f, value, set }) {
+  const input = useRef(null)
+  const x = String(value ?? '')
+  useEffect(() => {
+    const ok = x === '' || (/^\d+(\.\d+)?$/.test(x) && Number(x) >= (f.min ?? 0) && Number(x) <= (f.max ?? Infinity))
+    input.current.setCustomValidity(ok ? '' : `“${f.label}” phải là số${f.max != null ? ` từ ${f.min ?? 0} đến ${f.max}` : ' không âm'}.`)
+  })
+  return <input ref={input} type="text" inputMode="decimal" autoComplete="off" value={x} required={f.required}
+    onInvalid={(e) => { if (e.target.validity.valueMissing) e.target.setCustomValidity(`Vui lòng nhập “${f.label}”.`) }}
+    onChange={(e) => { const n = e.target.value.trim().replace(',', '.'); if (/^\d*\.?\d*$/.test(n)) set(n) }} />
+}
+
+// Mật khẩu vừa cấp: chỉ hiện một lần nên giữ lại tới khi người dùng bấm Đóng.
+function NewAccounts({ list }) {
+  const cols = [['Mã', 'ma_nd'], ['Họ tên', 'ho_ten'], ['Email', 'email'], ['Mật khẩu tạm', 'password']].filter(([, k]) => list.some((a) => a[k]))
+  return (
+    <>
+      <p className="warning">Mật khẩu chỉ hiện một lần. Hãy chép hoặc tải về trước khi đóng.</p>
+      <div className="xlsx-preview">
+        <table>
+          <thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{list.map((a) => <tr key={a.ma_nd}>{cols.map(([h, k]) => <td key={h}>{a[k]}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+      <BusyButton run={() => saveXlsx('tai-khoan-moi', [cols.map(([h]) => h), ...list.map((a) => cols.map(([, k]) => a[k]))]).catch((e) => alert(e.message))}>Tải danh sách (Excel)</BusyButton>
+    </>
   )
 }
 
@@ -223,7 +267,6 @@ function Field({ f, value, set, options, state }) {
     const val = e.target.validity
     if (val.valueMissing) e.target.setCustomValidity(`Vui lòng nhập hoặc chọn “${f.label}”.`)
     else if (val.typeMismatch && f.type === 'email') e.target.setCustomValidity('Vui lòng nhập đúng định dạng email (ví dụ ten@fit.edu.vn).')
-    else if (val.rangeUnderflow || val.rangeOverflow) e.target.setCustomValidity(`Giá trị “${f.label}” phải nằm trong khoảng ${f.min ?? 0} đến ${f.max ?? ''}.`)
     else e.target.setCustomValidity('')
   }
   const props = { value: value ?? '', onChange: (e) => set(e.target.value), onInvalid, onInput: (e) => e.target.setCustomValidity(''), required: f.required }
@@ -239,14 +282,16 @@ function Field({ f, value, set, options, state }) {
         <button type="button" className="btn small" onClick={() => setShowPw((s) => !s)}>{showPw ? 'Ẩn' : 'Hiện'}</button>
       </div>
     )
-  } else input = <input type={f.type || 'text'} step={f.type === 'number' ? 'any' : undefined} min={f.min} max={f.max} {...props} />
+  } else if (f.type === 'number') input = <NumberInput f={f} value={value} set={set} />
+  else input = <input type={f.type || 'text'} {...props} />
   return <label className={f.type === 'textarea' ? 'span-full' : undefined}><span>{f.label}{f.required && <em> *</em>}</span>{input}</label>
 }
 
 // Nút thao tác mở hộp thoại nhập liệu: gửi đúng một API, hiện thông báo của máy chủ.
-export function Action({ action, state, reload, notify, preset, label, autoOpen }) {
+export function Action({ action, state, reload, notify, preset, label, autoOpen, primary, about }) {
   const dialog = useRef(null)
   const confirmDialog = useRef(null)
+  const discardDialog = useRef(null)
   const [values, setValues] = useState({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -258,12 +303,50 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
   const current = action.initial?.(state, { ...values, ...preset }) || {}
   const warning = action.warn?.(state, { ...values, ...preset })
 
+  // đã nhập gì mà chưa gửi
+  const dirty = !result && !action.check && Object.entries(values).some(([k, x]) => String(x ?? '') !== String(current[k] ?? ''))
+  const [opened, setOpened] = useState(false)
+  const live = useRef(null)
+  live.current = { dirty, accounts: result?.accounts, close }
+
+  // Mở thì thêm một mục vào lịch sử: Back chỉ đóng hộp thoại, đang nhập dở thì hỏi lại. F5 cũng được hỏi.
+  useEffect(() => {
+    if (!opened) return
+    const back = () => {
+      if (!dialog.current?.open) return
+      confirmDialog.current?.close()
+      if (!live.current.dirty && !live.current.accounts) return dialog.current.close()
+      history.pushState({ dialog: true }, '')
+      if (!discardDialog.current.open) live.current.close()
+    }
+    const unload = (e) => { if (live.current.dirty) e.preventDefault() }
+    window.addEventListener('popstate', back)
+    window.addEventListener('beforeunload', unload)
+    return () => { window.removeEventListener('popstate', back); window.removeEventListener('beforeunload', unload) }
+  }, [opened])
+
+  function closed(e) {
+    if (e.target !== dialog.current) return
+    if (result?.accounts) return dialog.current.showModal() // Chrome vẫn đóng khi bấm Esc lần hai
+    setOpened(false)
+    if (history.state?.dialog) history.back() // đóng bằng nút hoặc Esc: bỏ mục đã thêm
+  }
+
   function open() {
+    history.pushState({ dialog: true }, '')
+    setOpened(true)
     setValues({})
     setError('')
     setCheck(null)
     setResult(null)
     dialog.current.showModal()
+  }
+
+  // đã nhập gì thì hỏi lại trước khi đóng, để lỡ bấm Esc hoặc Hủy không mất dữ liệu
+  function close() {
+    if (result?.accounts) return // mật khẩu chỉ hiện một lần: phải bấm Đóng
+    if (dirty) { discardDialog.current.showModal(); discardDialog.current.querySelector('.primary').focus() } // Enter là nhập tiếp
+    else dialog.current.close()
   }
 
   // mật khẩu được cấp: bật hộp thoại đổi mật khẩu ngay
@@ -291,14 +374,15 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
     try {
       const res = await api(action.path(v), action.body ? action.body(v, state) : v)
       confirmDialog.current?.close()
-      if (res.data?.errors?.length || res.data?.warnings?.length) {
-        setResult({ message: res.message, errors: res.data.errors || [], warnings: res.data.warnings || [] })
+      const accounts = res.data?.accounts?.length ? res.data.accounts : res.data?.password ? [{ ma_nd: v.id, password: res.data.password }] : null
+      if (accounts || res.data?.errors?.length || res.data?.warnings?.length) {
+        setResult({ message: res.message, errors: res.data.errors || [], warnings: res.data.warnings || [], accounts })
         setBusy(false)
-        reload()
+        if (!accounts) reload() // tải lại có thể dựng lại dòng và làm mất hộp thoại đang hiện mật khẩu
         return
       }
       dialog.current.close()
-      notify(res.message + (res.data?.password ? ' Mật khẩu: ' + res.data.password : ''))
+      notify(res.message)
       reload()
     } catch (err) {
       confirmDialog.current?.close()
@@ -309,7 +393,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
 
   async function submit(e) {
     e.preventDefault()
-    if (result) { dialog.current.close(); return }
+    if (result) { setResult(null); dialog.current.close(); if (result.accounts) reload(); return }
     if (action.check) return checkTitle() // chỉ xem kết quả, hộp thoại giữ nguyên
     const v = { ...values, ...preset }
     for (const f of fields) {
@@ -337,13 +421,17 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
 
   return (
     <>
-      <button className={preset ? 'btn small' : 'btn'} onClick={open}>{label || action.title}</button>
-      <dialog ref={dialog}>
+      <button className={(preset ? 'btn small' : 'btn') + (primary ? ' primary' : '')} onClick={open}>{label || action.title}</button>
+      <dialog ref={dialog} onClose={closed} aria-label={action.title}
+        onCancel={(e) => { if (e.target === dialog.current) { e.preventDefault(); close() } }}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close() } }}>
         <form onSubmit={submit}>
           <h3>{action.title}</h3>
+          {about && <p className="about">{about}</p>}
           {result && (
             <div className="import-result" role="status">
               <p>{result.message}</p>
+              {result.accounts && <NewAccounts list={result.accounts} />}
               {result.errors.length > 0 && <><b>Chưa thực hiện được</b><ul>{result.errors.map((x) => <li key={x}>{x}</li>)}</ul></>}
               {result.warnings.length > 0 && <><b>Cần xem lại</b><ul>{result.warnings.map((x) => <li key={x}>{x}</li>)}</ul></>}
             </div>
@@ -353,7 +441,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
             {fields.map((f) => (
               <Fragment key={f.name}>
                 <Field f={f} state={state} value={values[f.name] ?? current[f.name] ?? undefined} options={f.options?.(state, { ...values, ...preset }) || []}
-                  set={(x) => setValues((old) => { const next = { ...old, [f.name]: x }; return action.onChange ? action.onChange(f.name, x, next, state) : next })} />
+                  set={(x) => setValues((old) => { const next = { ...old, [f.name]: x }; return action.onChange ? action.onChange(f.name, x, next, state, old) : next })} />
                 {f.excel && <ExcelImport {...f.excel} set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />}
                 {f.name === 'ten_de_tai' && !action.check && (
                   <button type="button" className="btn small" disabled={!title} onClick={checkTitle}>Kiểm tra trùng</button>
@@ -363,14 +451,24 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen 
             ))}
             {fields.length === 0 && <p>Xác nhận “{label || action.title}”?</p>}
             {action.confirm && <p className="danger span-full">{action.confirm}</p>}
-            {warning && <p role="status" className="warning span-full">{warning}</p>}
           </div>}
+          {!result && warning && <p role="status" className="warning">{warning}</p>}
           {error && <p role="alert" className="alert">{error}</p>}
           <div className="dialog-foot">
-            {!result && <button type="button" className="btn ghost" onClick={() => dialog.current.close()}>{action.check ? 'Đóng' : 'Hủy'}</button>}
-            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : result ? 'Đóng' : action.check ? 'Kiểm tra' : (action.submitLabel || 'Thực hiện')}</button>
+            {!result && <button type="button" className="btn ghost" onClick={close}>{action.check ? 'Đóng' : 'Hủy'}</button>}
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : result ? 'Đóng' : action.check ? 'Kiểm tra' : ((typeof action.submitLabel === 'function' ? action.submitLabel(state) : action.submitLabel) || 'Thực hiện')}</button>
           </div>
         </form>
+      </dialog>
+      <dialog ref={discardDialog}>
+        <div className="assistant">
+          <h3>Bỏ nội dung đang nhập?</h3>
+          <p>Nội dung bạn vừa nhập chưa được gửi. Nếu đóng, bạn sẽ phải nhập lại từ đầu.</p>
+          <div className="dialog-foot">
+            <button type="button" className="btn ghost" onClick={() => { discardDialog.current.close(); dialog.current.close() }}>Bỏ và đóng</button>
+            <button type="button" className="btn primary" onClick={() => discardDialog.current.close()}>Nhập tiếp</button>
+          </div>
+        </div>
       </dialog>
       {action.confirmSubmit && (
         <dialog ref={confirmDialog}>

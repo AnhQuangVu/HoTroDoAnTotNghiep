@@ -1,0 +1,316 @@
+package vn.edu.hou.fit.doan;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.*;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** Các bước đề xuất, duyệt, trả lại (2.7, 2.15, 2.17, 4.2, 4.6, 6.8, 6.10). Cần cơ sở dữ liệu trống riêng, xem LuongXetBaoVeTest. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@EnabledIfEnvironmentVariable(named = "TEST_DB_URL", matches = ".+")
+class LuongDuyetVaTraLaiTest {
+    private static final List<String> NGUOI_NHAN = new CopyOnWriteArrayList<>();
+    private static ServerSocket thu;
+
+    @DynamicPropertySource
+    static void config(DynamicPropertyRegistry r) throws IOException {
+        thu = new ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress());
+        Thread t = new Thread(() -> {
+            while (!thu.isClosed()) {
+                try (Socket s = thu.accept()) { nhanThu(s); } catch (IOException e) { /* đóng cổng khi xong */ }
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+        r.add("spring.datasource.url", () -> System.getenv("TEST_DB_URL"));
+        r.add("spring.datasource.username", () -> System.getenv("TEST_DB_USER"));
+        r.add("spring.datasource.password", () -> System.getenv("TEST_DB_PASSWORD"));
+        r.add("app.jwt-secret", () -> "khoa-chi-dung-khi-kiem-thu-0123456789");
+        r.add("app.ai.base-url", () -> "");
+        r.add("app.smtp.host", () -> "127.0.0.1");
+        r.add("app.smtp.port", () -> thu.getLocalPort());
+        r.add("app.smtp.user", () -> "");
+        r.add("app.smtp.password", () -> "");
+        r.add("app.smtp.from", () -> "khoa@example.test");
+    }
+
+    /** Máy chủ thư giả: chỉ ghi lại người nhận, từ chối địa chỉ có chữ "loi". */
+    private static void nhanThu(Socket s) throws IOException {
+        var in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.US_ASCII));
+        var out = new PrintWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.US_ASCII), true);
+        out.print("220 ok\r\n");
+        out.flush();
+        boolean data = false;
+        for (String l; (l = in.readLine()) != null; ) {
+            if (data && !l.equals(".")) continue;
+            String reply = "250 ok";
+            if (data) data = false;
+            else if (l.startsWith("DATA")) { data = true; reply = "354 go"; }
+            else if (l.startsWith("QUIT")) reply = "221 bye";
+            else if (l.startsWith("RCPT") && l.contains("loi")) reply = "550 no";
+            else if (l.startsWith("RCPT")) NGUOI_NHAN.add(l.replaceAll(".*<|>.*", ""));
+            out.print(reply + "\r\n");
+            out.flush();
+        }
+    }
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate db;
+    @Autowired ObjectMapper json;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
+
+    private String sv, hd, tk, tbm, bcn, gvu;
+
+    private String login(String id, String role) throws Exception {
+        var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("identity", id, "password", "123456", "role", role)))).andReturn().getResponse();
+        assertEquals(200, res.getStatus(), res.getContentAsString());
+        return json.readTree(res.getContentAsString()).at("/data/token").asText();
+    }
+
+    private JsonNode send(String token, int status, String path, Object body) throws Exception {
+        var res = mvc.perform(post("/api" + path).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))).andReturn().getResponse();
+        String text = res.getContentAsString(StandardCharsets.UTF_8);
+        assertEquals(status, res.getStatus(), path + " " + text);
+        return json.readTree(text);
+    }
+
+    private String notices(String token) throws Exception { return get("/notifications", token); }
+
+    private String get(String path, String token) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api" + path).header("Authorization", "Bearer " + token)).andReturn().getResponse()
+                .getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private void state(String s) { db.update("UPDATE de_tai SET trang_thai_de_tai = ? WHERE ma_de_tai = 910", s); }
+
+    private void clean() {
+        for (String t : List.of("diem_hoc_phan_sv", "nop_san_pham_dot", "xac_nhan_chinh_sua_bm11", "lich_su_tai_lieu", "ho_so_bao_ve_bm09", "phan_bo_de_tai_hoi_dong", "de_tai")) {
+            db.update("DELETE FROM " + t + " WHERE ma_de_tai = 910");
+        }
+        db.update("DELETE FROM hoi_dong WHERE ma_hd IN (910, 911, 912)");
+        db.update("DELETE FROM thanh_vien_nhom WHERE ma_nhom = 910");
+        db.update("DELETE FROM nhom_sv WHERE ma_nhom = 910");
+        db.update("DELETE FROM nguoi_dung_vai_tro WHERE ma_nd LIKE '24T%'");
+        db.update("DELETE FROM nguoi_dung WHERE ma_nd LIKE '24T%'");
+        db.update("UPDATE bo_mon SET dinh_muc_de_xuat = 3, dinh_muc_duyet = 3");
+    }
+
+    @BeforeAll
+    void seed() throws Exception {
+        clean();
+        db.update("INSERT INTO nhom_sv (ma_nhom, ma_dot, ma_bo_mon, ten_nhom, ma_gvhd, trang_thai_nhom) VALUES (910,'DOT-2026-1','CNPM','Nhom tra lai','GV_DUNG','DA_PHAN_GVHD')");
+        db.update("INSERT INTO thanh_vien_nhom (ma_nhom, ma_dot, ma_sv, la_truong_nhom) VALUES (910,'DOT-2026-1','2021600102',true)");
+        db.update("INSERT INTO de_tai (ma_de_tai, ma_nhom, loai_hoc_phan, ten_de_tai, de_cuong_duyet, trang_thai_de_tai) VALUES (910,910,'DATN','De tai tra lai',true,'DA_CHAM_BC2')");
+        db.update("INSERT INTO ho_so_bao_ve_bm09 (ma_de_tai, du_dieu_kien_ho_so) VALUES (910,true)");
+        sv = login("2021600102", "SV");
+        hd = login("GV_DUNG", "GV");
+        tk = login("GV_HA", "GV");
+        tbm = login("GV_TBM", "TBM");
+        bcn = login("BCN01", "BCN");
+        gvu = login("GVU01", "GVU");
+    }
+
+    @AfterAll
+    void done() throws IOException {
+        clean();
+        thu.close();
+    }
+
+    @Test
+    void dinhMucPhaiDeXuatRoiMoiDuyet() throws Exception {
+        Map<String, Object> duyet = Map.of("ma_bo_mon", "CNPM", "approve", true), tra = Map.of("ma_bo_mon", "CNPM", "approve", false, "ly_do", "Bộ môn đang thiếu người");
+        send(bcn, 409, "/quota", duyet);
+        send(bcn, 422, "/quota", Map.of("ma_bo_mon", "CNPM", "value", 2)); // Khoa không tự đặt số
+        send(tbm, 422, "/quota", Map.of("ma_bo_mon", "CNPM", "value", 4));
+        send(tbm, 403, "/quota", Map.of("ma_bo_mon", "HTTT", "value", 2));
+        send(tbm, 200, "/quota", Map.of("ma_bo_mon", "CNPM", "value", 2));
+        String dangDung = "SELECT dinh_muc_duyet FROM bo_mon WHERE ma_bo_mon = 'CNPM'";
+        assertEquals(3, db.queryForObject(dangDung, Integer.class), "chưa duyệt thì chưa áp dụng");
+        send(bcn, 422, "/quota", Map.of("ma_bo_mon", "CNPM", "approve", false)); // trả lại phải có lý do
+        send(bcn, 200, "/quota", tra);
+        assertTrue(notices(tbm).contains("định mức hướng dẫn. Lý do: Bộ môn đang thiếu người"), notices(tbm));
+        assertEquals(3, db.queryForObject(dangDung, Integer.class));
+        send(bcn, 409, "/quota", duyet);
+        send(tbm, 200, "/quota", Map.of("ma_bo_mon", "CNPM", "value", 2));
+        send(bcn, 200, "/quota", duyet);
+        assertEquals(2, db.queryForObject(dangDung, Integer.class));
+    }
+
+    @Test
+    void khoaChiDuyetPhanBienDaDeXuat() throws Exception {
+        state("DA_CHAM_BC2");
+        send(bcn, 409, "/topics/910/gvpb", Map.of("approve", true));
+        send(bcn, 409, "/topics/910/gvpb", Map.of("ma_gv", "GV_HA"));
+        send(tbm, 200, "/topics/910/gvpb", Map.of("ma_gv", "GV_HA"));
+        send(bcn, 409, "/topics/910/gvpb", Map.of("ma_gv", "GV_TBM"));
+        send(bcn, 422, "/topics/910/gvpb", Map.of("approve", false));
+        send(bcn, 200, "/topics/910/gvpb", Map.of("approve", false, "ly_do", "Cô Hà đang quá tải"));
+        assertTrue(notices(tbm).contains("giảng viên phản biện. Lý do: Cô Hà đang quá tải"), notices(tbm));
+        assertFalse(notices(sv).contains("Cô Hà đang quá tải"), "lý do nội bộ không gửi cho sinh viên");
+        send(tbm, 200, "/topics/910/gvpb", Map.of("ma_gv", "GV_HA"));
+        send(bcn, 200, "/topics/910/gvpb", Map.of("approve", true));
+        assertEquals("GV_HA", db.queryForObject("SELECT ma_gvpb FROM de_tai WHERE ma_de_tai = 910", String.class));
+        send(bcn, 409, "/topics/910/gvpb", Map.of("approve", true));
+    }
+
+    @Test
+    void traLaiNguoiHuongDanPhaiCoLyDo() throws Exception {
+        state("DANG_THUC_HIEN");
+        db.update("UPDATE de_tai SET ma_gvpb = NULL, ma_gvpb_de_xuat = NULL WHERE ma_de_tai = 910");
+        send(tbm, 200, "/groups/910/assign-gvhd", Map.of("ma_gvhd", "GV_TUAN", "ly_do", "Thầy Dũng đi công tác"));
+        assertTrue(get("/state", bcn).contains("Thầy Dũng đi công tác"), "Khoa thấy lý do đổi khi duyệt");
+        send(bcn, 422, "/groups/910/decide-gvhd", Map.of("approve", false));
+        send(bcn, 200, "/groups/910/decide-gvhd", Map.of("approve", false, "ly_do", "Chọn người cùng hướng"));
+        assertTrue(notices(tbm).contains("giảng viên hướng dẫn. Lý do: Chọn người cùng hướng"), notices(tbm));
+        String tin = notices(sv);
+        assertTrue(tin.contains("Khoa trả lại đề xuất giảng viên hướng dẫn"), tin);
+        assertFalse(tin.contains("Chọn người cùng hướng"), tin);
+    }
+
+    @Test
+    void traLaiHoiDongVaXetBc1DeuBaoLyDo() throws Exception {
+        db.update("INSERT INTO hoi_dong (ma_hd, ma_dot, ma_bo_mon, ten_hd, loai_hd, ca_hop, trang_thai) VALUES (912,'DOT-2026-1','CNPM','HD tra lai','BC1','2026-10-02 08:00','CHO_PHE_DUYET')");
+        send(bcn, 422, "/councils/912/decide", Map.of("approve", false));
+        send(bcn, 200, "/councils/912/decide", Map.of("approve", false, "ly_do", "Đổi Chủ tịch"));
+        assertTrue(notices(tbm).contains("lập lại hội đồng. Lý do: Đổi Chủ tịch"), notices(tbm));
+        state("DANG_THUC_HIEN");
+        send(hd, 200, "/topics/910/gate", Map.of("moc", "BC1", "approve", false, "nhan_xet", "Thiếu sơ đồ"));
+        assertTrue(notices(sv).contains("dự BC1: chưa đồng ý. Nhận xét: Thiếu sơ đồ"), notices(sv));
+    }
+
+    @Test
+    void nhanXetTienDoKhongBiMat() throws Exception {
+        state("DANG_THUC_HIEN");
+        db.update("DELETE FROM nop_san_pham_dot WHERE ma_de_tai = 910");
+        Map<String, Object> gap = Map.of("moc", "TUAN_BM04", "approve", true, "nhan_xet", "Nhận xét một");
+        send(hd, 409, "/topics/910/gate", gap); // chưa có bài nộp: báo lỗi, không báo "đã ghi"
+        db.update("INSERT INTO nop_san_pham_dot (ma_de_tai, moc_tien_do, tuan_thu, tep_bao_cao_url) VALUES (910,'TUAN_BM04',2,'/api/files/a.pdf')");
+        send(hd, 200, "/topics/910/gate", gap);
+        send(hd, 200, "/topics/910/gate", Map.of("danh_gia", "SUA_LAI", "nhan_xet", "Nhận xét hai"));
+        send(hd, 200, "/topics/910/gate", Map.of("danh_gia", "DAT"));
+        String luu = db.queryForObject("SELECT nhan_xet_gvhd FROM nop_san_pham_dot WHERE ma_de_tai = 910", String.class);
+        assertTrue(luu.contains("Nhận xét một") && luu.contains("Nhận xét hai"), luu);
+    }
+
+    @Test
+    void nguoiVaoNhomSauVanDuyetDuocDeCuong() throws Exception {
+        db.update("INSERT INTO nguoi_dung (ma_nd, ho_ten, email, mat_khau_hash, dk_ma_dot, dk_trang_thai) VALUES ('24T9','Vao sau','vaosau@example.test','!','DOT-2026-1','DA_DUYET')");
+        db.update("INSERT INTO nguoi_dung_vai_tro (ma_nd, ma_vai_tro) VALUES ('24T9','SV')");
+        db.update("DELETE FROM diem_hoc_phan_sv WHERE ma_de_tai = 910");
+        state("CHO_KHOA_DUYET");
+        send(gvu, 409, "/groups/910/add-member", Map.of("ma_sv", "24T9")); // đề cương đã chấm: vào sau sẽ thiếu điểm
+        state("MOI_DANG_KY");
+        send(gvu, 200, "/groups/910/add-member", Map.of("ma_sv", "24T9"));
+        send(hd, 200, "/topics/910/approve-outline", Map.of("approve", true, "a12_scores", Map.of("2021600102", 8, "24T9", 7.5)));
+        assertEquals(2, db.queryForObject("SELECT count(*) FROM diem_hoc_phan_sv WHERE ma_de_tai = 910 AND a12_10 IS NOT NULL", Integer.class));
+        db.update("DELETE FROM diem_hoc_phan_sv WHERE ma_de_tai = 910");
+        db.update("DELETE FROM thanh_vien_nhom WHERE ma_sv = '24T9'");
+    }
+
+    @Test
+    void matKhauTuSinhKhacNhauVaDuocBao() throws Exception {
+        String admin = login("ADMIN01", "ADMIN");
+        JsonNode mot = send(admin, 200, "/admin/users", Map.of("ma_nd", "24T5", "ho_ten", "Mot", "email", "mot@example.test", "role", "SV")).at("/data/accounts/0/password");
+        JsonNode hai = send(admin, 200, "/admin/users-import", Map.of("rows", List.of(
+                Map.of("ma_nd", "24T6", "ho_ten", "Hai", "email", "hai@example.test", "roles", "SV"),
+                Map.of("ma_nd", "24T7", "ho_ten", "Ngan", "email", "ngan@example.test", "roles", "SV", "password", "123456")))).get("data");
+        assertEquals(1, hai.get("created").asInt(), "mật khẩu ngắn hơn 8 ký tự bị từ chối");
+        String pw = hai.at("/accounts/0/password").asText();
+        assertTrue(mot.asText().length() >= 8 && pw.length() >= 8 && !pw.equals(mot.asText()));
+        assertTrue(encoder.matches(pw, db.queryForObject("SELECT mat_khau_hash FROM nguoi_dung WHERE ma_nd = '24T6'", String.class)));
+        assertFalse(db.queryForObject("SELECT string_agg(coalesce(du_lieu_moi_json::text, ''), ' ') FROM (SELECT * FROM nhat_ky_he_thong ORDER BY ma_log DESC LIMIT 5) x", String.class).contains(pw));
+    }
+
+    @Test
+    void tuChoiBaoVeThiKhongBaoDaChoPhep() throws Exception {
+        state("DA_CHAM_BC2");
+        send(sv, 200, "/topics/910/register-defense", Map.of());
+        send(hd, 422, "/topics/910/defense-permit", Map.of("approve", false));
+        send(hd, 200, "/topics/910/defense-permit", Map.of("approve", false, "ly_do", "Bổ sung kiểm thử"));
+        assertTrue(notices(sv).contains("Lý do: Bổ sung kiểm thử"), notices(sv));
+        String tin = notices(sv);
+        assertTrue(tin.contains("chưa cho phép bảo vệ"), tin);
+        assertFalse(tin.contains("đã cho phép bảo vệ"), tin);
+        send(sv, 200, "/topics/910/register-defense", Map.of());
+        send(hd, 200, "/topics/910/defense-permit", Map.of("approve", true));
+        assertTrue(notices(sv).contains("đã cho phép bảo vệ"));
+    }
+
+    @Test
+    void banChinhSuaKyLaiVaLuuChieu() throws Exception {
+        state("DA_BAO_VE_CHO_SUA");
+        db.update("UPDATE dot_do_an SET han_chinh_sua_bm11 = CURRENT_DATE WHERE ma_dot = 'DOT-2026-1'");
+        db.update("INSERT INTO hoi_dong (ma_hd, ma_dot, ma_bo_mon, ten_hd, loai_hd, ca_hop, trang_thai) VALUES "
+                + "(910,'DOT-2026-1','CNPM','HD BC1','BC1','2026-10-01 08:00','DA_DOI_CHIEU_BAN_CUNG'), (911,'DOT-2026-1','CNPM','HD BV','BAO_VE','2026-12-01 08:00','DA_DOI_CHIEU_BAN_CUNG')");
+        db.update("INSERT INTO thanh_vien_hoi_dong (ma_hd, ma_gv, vai_tro_hd) VALUES (910,'GV_TBM','THU_KY'), (911,'GV_HA','THU_KY')");
+        db.update("INSERT INTO phan_bo_de_tai_hoi_dong (ma_hd, ma_de_tai, thu_tu_bao_cao) VALUES (910,910,1), (911,910,1)");
+        Map<String, Object> ban = Map.of("noi_dung_da_sua", "Da sua", "tep_bao_cao_luu_chieu_url", "/api/files/x.pdf");
+        send(sv, 200, "/topics/910/bm11", ban);
+        String ky = "/bm11/" + db.queryForObject("SELECT ma_bm11 FROM xac_nhan_chinh_sua_bm11 WHERE ma_de_tai = 910", Long.class) + "/sign";
+        Map<String, Object> gvhd = Map.of("who", "gvhd", "approve", true), thuKy = Map.of("who", "tk", "approve", true), nhan = Map.of("who", "gvu");
+
+        send(gvu, 409, ky, nhan);
+        send(hd, 200, ky, gvhd);
+        send(gvu, 409, ky, nhan); // mới có một chữ ký
+        send(login("GV_TBM", "GV"), 403, ky, thuKy); // Thư ký hội đồng BC1 không ký BM-11
+        send(tk, 422, ky, Map.of("who", "tk", "approve", false));
+        send(tk, 200, ky, Map.of("who", "tk", "approve", false, "ly_do", "Bổ sung chương 4"));
+        assertTrue(notices(sv).contains("cần sửa tiếp"));
+        String daKy = "SELECT xac_nhan_gvhd OR xac_nhan_thu_ky_hd OR giao_vu_nhan_luu_chieu FROM xac_nhan_chinh_sua_bm11 WHERE ma_de_tai = 910";
+        assertEquals(false, db.queryForObject(daKy, Boolean.class));
+        send(hd, 409, ky, gvhd); // chờ sinh viên nộp lại
+
+        send(sv, 200, "/topics/910/bm11", ban);
+        send(hd, 200, ky, gvhd);
+        send(sv, 200, "/topics/910/bm11", ban);
+        assertEquals(false, db.queryForObject(daKy, Boolean.class), "nộp bản mới thì chữ ký cũ mất hiệu lực");
+        send(hd, 200, ky, gvhd);
+        send(tk, 200, ky, thuKy);
+        send(gvu, 200, ky, nhan);
+        send(tk, 409, ky, Map.of("who", "tk", "approve", false, "ly_do", "x"));
+    }
+
+    @Test
+    void nhacSinhVienQuaEmail() throws Exception {
+        String them = "INSERT INTO nguoi_dung (ma_nd, ho_ten, email, mat_khau_hash, trang_thai_khoa, dk_ma_dot, dk_trang_thai, dk_ghi_chu) VALUES (?,?,?,'!',?,?,?,?)";
+        db.update(them, "24T1", "Chua nop", "chuanop@example.test", false, null, null, null);
+        db.update(them, "24T2", "Thu bi tra", "loi@example.test", false, null, null, null);
+        db.update(them, "24T3", "Da khoa", "dakhoa@example.test", true, null, null, null);
+        db.update(them, "24T4", "Thieu dieu kien", "thieu@example.test", false, "DOT-2026-1", "KHONG_DU_DK", "Thiếu 5 tín chỉ");
+        for (int i = 1; i <= 4; i++) db.update("INSERT INTO nguoi_dung_vai_tro (ma_nd, ma_vai_tro) VALUES (?, 'SV')", "24T" + i);
+        send(sv, 403, "/course-registration/remind", Map.of("doi_tuong", "CHUA_NOP_FORM"));
+        send(gvu, 422, "/course-registration/remind", Map.of());
+
+        NGUOI_NHAN.clear();
+        JsonNode r = send(gvu, 200, "/course-registration/remind", Map.of("doi_tuong", "CHUA_NOP_FORM", "loi_nhan", "Hạn 30/12")).get("data");
+        assertEquals(1, r.get("errors").size(), "thư lỗi thì báo, bạn khác vẫn nhận");
+        assertTrue(NGUOI_NHAN.contains("chuanop@example.test"));
+        assertFalse(NGUOI_NHAN.contains("dakhoa@example.test"));
+        assertFalse(NGUOI_NHAN.contains("thieu@example.test"));
+
+        NGUOI_NHAN.clear();
+        send(gvu, 200, "/course-registration/remind", Map.of("doi_tuong", "CHUA_DU_DK"));
+        assertEquals(List.of("thieu@example.test"), NGUOI_NHAN);
+    }
+}

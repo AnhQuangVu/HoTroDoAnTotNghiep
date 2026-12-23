@@ -100,12 +100,13 @@ export default function TopicDetail({ topic, state }) {
                 <b>Nhóm:</b> {group ? `${group.ten_nhom} (${group.thanh_vien.map((m) => person(m.ma_sv)).join(', ')})` : '—'}<br />
                 <b>Giảng viên hướng dẫn:</b> {person(group?.ma_gvhd)}<br />
                 <b>Giảng viên phản biện:</b> {person(topic.ma_gvpb)}</p>
+              {topic.yeu_cau_sua_de_cuong && <p className="warning">Đề cương cần sửa: {topic.yeu_cau_sua_de_cuong}</p>}
               {(topic.muc_tieu || topic.pham_vi || topic.cong_nghe) && (
                 <p><b>Mục tiêu:</b> {topic.muc_tieu || '—'}<br /><b>Phạm vi:</b> {topic.pham_vi || '—'}<br /><b>Công nghệ:</b> {topic.cong_nghe || '—'}</p>
               )}
               <Block title="Yêu cầu theo mốc" rows={of('yeu_cau_moc').map((y) => <li key={y.moc}>{MOC[y.moc] || y.moc}: {y.noi_dung}</li>)} />
               <Block title="Tài liệu đã nộp" list="files" rows={[
-                ...of('lich_su_tai_lieu').map((x) => file('ls' + x.ma_ls, `${x.loai_tai_lieu} (bản ${x.phien_ban})`, x.tep_url)),
+                ...of('lich_su_tai_lieu').map((x) => file('ls' + x.ma_ls, `${{ DE_CUONG_BM03: 'Đề cương', BAO_CAO_BM11: 'Báo cáo sau chỉnh sửa' }[x.loai_tai_lieu] || x.loai_tai_lieu} (bản ${x.phien_ban})`, x.tep_url)),
                 ...of('nop_san_pham_dot').flatMap((n) => [
                   file('n' + n.ma_nop, weekly(n), n.tep_bao_cao_url),
                   file('s' + n.ma_nop, 'Mã nguồn, ' + weekly(n), n.tep_source_url),
@@ -119,7 +120,7 @@ export default function TopicDetail({ topic, state }) {
                 </li>
               ))} />
               <Block title={defenses.length > 1 ? 'Điểm học phần (kết quả mới nhất)' : 'Điểm học phần'} rows={of('diem_hoc_phan_sv').map((d) => (
-                <li key={d.ma_sv}>{person(d.ma_sv)}: A11 {d.a11_5 ?? '—'}, A12 {d.a12_10 ?? '—'}, A13 {d.a13_15 ?? '—'}, A14 {d.a14_15 ?? '—'}, A22 {d.a22_55 ?? '—'}, tổng kết <b>{d.diem_tong_ket ?? '—'}</b></li>
+                <li key={d.ma_sv}>{person(d.ma_sv)}: quá trình {d.a11_5 ?? '—'}, đề cương {d.a12_10 ?? '—'}, BC1 {d.a13_15 ?? '—'}, BC2 {d.a14_15 ?? '—'}, bảo vệ {d.a22_55 ?? '—'}, tổng kết <b>{d.diem_tong_ket ?? '—'}</b></li>
               ))} />
               {progress.length > 0 && <Block title="Hội đồng báo cáo tiến độ" rows={progress.map((p) => attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd))} />}
               {defenses.length === 0 && <Block title="Bảo vệ" rows={[]} />}

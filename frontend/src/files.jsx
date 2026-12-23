@@ -1,6 +1,6 @@
 // Đường dẫn tài liệu: tệp trên máy chủ thì tải về, liên kết ngoài thì mở tab mới.
 import BusyButton from './busy.jsx'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { blobUrl, download, upload } from './api.js'
 
 // Đóng hộp thoại thì giải phóng địa chỉ tạm.
@@ -46,6 +46,9 @@ export function FileField({ f, value, set, state }) {
   const [ok, setOk] = useState(false)
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState(false)
+  const holder = useRef(null)
+  // địa chỉ tệp do mã đặt vào nên trình duyệt không tự xóa lỗi “chưa chọn tệp” cũ
+  useEffect(() => { if (value) holder.current.setCustomValidity(''); else if (ok) { setOk(false); setStatus('') } }, [value])
 
   const cfg = state?.dot_do_an?.cau_hinh_trong_so_json || {}
   const maxPdf = cfg.max_pdf_mb ?? 50
@@ -69,8 +72,8 @@ export function FileField({ f, value, set, state }) {
     } catch (err) {
       setOk(false)
       setStatus(err.message)
-      if (input) input.value = ''
     }
+    if (input) input.value = '' // để chọn lại đúng tệp này vẫn được nhận
     setBusy(false)
   }
 
@@ -80,7 +83,7 @@ export function FileField({ f, value, set, state }) {
       <label><span>{f.label}{f.required && <em> *</em>}</span>
         <input type="file" accept={isSource ? '.zip' : '.pdf,.doc,.docx,.ppt,.pptx,.zip'} aria-label={'Chọn tệp: ' + f.label} disabled={busy} onChange={(e) => send(e.target.files[0], e.target)} />
       </label>
-      <input type="text" className="sr-file" tabIndex={-1} value={value ?? ''} required={f.required}
+      <input ref={holder} type="text" className="sr-file" tabIndex={-1} value={value ?? ''} required={f.required}
         onInvalid={(e) => e.target.setCustomValidity(e.target.validity.valueMissing ? `Vui lòng chọn tệp cho mục “${f.label}”.` : '')}
         onInput={(e) => e.target.setCustomValidity('')}
         onChange={() => {}} />

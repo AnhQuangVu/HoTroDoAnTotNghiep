@@ -2,6 +2,7 @@ package vn.edu.hou.fit.doan.thuchien;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
@@ -10,7 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
 
-/** QT-06, QT-08, QT-09: sổ tiến độ BM-04, xét điều kiện và nộp hồ sơ dự BC1, BC2. Điểm BC do hội đồng chấm. */
+/**
+ * Phân hệ 3 Quản lý thực hiện đề tài, chức năng 3.1–3.9 (3.3–3.5 đổi tên đề tài ở DoiTenDeTaiService).
+ * QT-06, QT-08, QT-09: sổ tiến độ BM-04, xét điều kiện và nộp hồ sơ dự BC1, BC2. Điểm BC do hội đồng chấm.
+ */
 @Service
 @Transactional
 public class ThucHienService {
@@ -67,15 +71,15 @@ public class ThucHienService {
         String grade = moc.equals("TUAN_BM04") ? in.str("danh_gia") : "";
         if (!grade.isEmpty() && !List.of("DAT", "SUA_LAI", "KHONG_DAT").contains(grade)) throw ApiException.sai("Mức đánh giá không hợp lệ.");
         boolean ok = grade.isEmpty() ? in.requireBool("approve", "Vui lòng chọn đồng ý hoặc không đồng ý.") : grade.equals("DAT");
-        if (!grade.isEmpty() && !submissions.existsByMaDeTaiAndMocTienDo(id, "TUAN_BM04")) throw ApiException.xungDot("Nhóm chưa nộp bài tiến độ nào.");
         int rank = TopicRules.rank(t.dt());
         if (rank < 2 || rank > 3) throw ApiException.xungDot("Đề tài không ở giai đoạn xét tiến độ.");
         if (moc.equals("TUAN_BM04")) {
-            submissions.findFirstByMaDeTaiOrderByMaNopDesc(id).ifPresent(n -> {
-                n.nhanXetGvhd = in.str("nhan_xet");
-                n.gvhdXacNhanGate = ok;
-                if (!grade.isEmpty()) n.danhGia = grade;
-            });
+            // Nhận xét nằm trên bài nộp tuần, nên chưa có bài thì phải báo chứ không bỏ qua.
+            NopSanPhamDot n = submissions.findFirstByMaDeTaiAndMocTienDoOrderByMaNopDesc(id, "TUAN_BM04").orElseThrow(() -> ApiException.xungDot(
+                    "Nhóm chưa nộp bài tiến độ tuần nào nên chưa ghi nhận xét được. Muốn dặn nhóm trước, hãy dùng “Ghi yêu cầu theo mốc”."));
+            n.nhanXetGvhd = themNhanXet(n.nhanXetGvhd, in.str("nhan_xet"));
+            n.gvhdXacNhanGate = ok;
+            if (!grade.isEmpty()) n.danhGia = grade;
             audit.log("XAC_NHAN_TIEN_DO_TUAN", "de_tai", id, null, Map.of("dung_tien_do", ok));
             return Res.ok("Đã ghi sổ tiến độ.");
         }
@@ -97,6 +101,13 @@ public class ThucHienService {
         audit.log("XET_DIEU_KIEN_" + moc, "de_tai", id, null, Map.of("dong_y", ok, "khong_cho_du", refused, "nhan_xet", in.str("nhan_xet")));
         if (refused) return Res.ok("Đã ghi nhận nhóm không được dự " + moc + ": điểm " + moc + " là 0.");
         return Res.ok(ok ? "Đã đồng ý cho nhóm dự " + moc + "." : "Đã ghi nhận nhóm chưa đủ điều kiện dự " + moc + ".");
+    }
+
+    /** Thêm vào sau nhận xét cũ của cùng bài nộp, không ghi đè. */
+    private static String themNhanXet(String cu, String moi) {
+        if (moi.isEmpty()) return cu;
+        if (cu == null || cu.isBlank()) return moi;
+        return cu + "\nNgày " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ": " + moi;
     }
 
     public Res gvuSignBc(long id, Body in) {

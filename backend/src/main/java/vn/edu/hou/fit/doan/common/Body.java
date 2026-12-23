@@ -46,6 +46,13 @@ public class Body {
         return b;
     }
 
+    /** Lý do khi trả lại; người phải làm lại cần biết để sửa cho đúng. */
+    public String lyDoTraLai(String nguoiNhan) {
+        String s = str("ly_do");
+        if (s.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ lý do để " + nguoiNhan + ".");
+        return s;
+    }
+
     public int intOr(String k, int def) {
         String s = str(k);
         if (s.isEmpty()) return def;

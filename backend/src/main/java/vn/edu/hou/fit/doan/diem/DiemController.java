@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.hou.fit.doan.common.Body;
 import vn.edu.hou.fit.doan.common.Res;
 
-@Tag(name = "7. Điểm (QT-15, QT-16)")
+@Tag(name = "6. Quản lý điểm")
 @RestController
 @RequestMapping("/api")
 public class DiemController {

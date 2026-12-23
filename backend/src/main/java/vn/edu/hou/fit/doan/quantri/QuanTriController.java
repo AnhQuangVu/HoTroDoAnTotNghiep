@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.hou.fit.doan.common.Body;
 import vn.edu.hou.fit.doan.common.Res;
 
-@Tag(name = "2. Quản trị hệ thống")
+@Tag(name = "1. Quản trị hệ thống")
 @RestController
 @RequestMapping("/api/admin")
 public class QuanTriController {
@@ -40,12 +40,4 @@ public class QuanTriController {
     public Res reset(@PathVariable String id, @RequestBody(required = false) Map<String, Object> in) {
         return s.resetPassword(id, new Body(in));
     }
-
-    @Operation(summary = "Cập nhật đợt đồ án")
-    @PostMapping("/cohort")
-    public Res cohort(@RequestBody Map<String, Object> in) { return s.updateCohort(new Body(in)); }
-
-    @Operation(summary = "Mở đợt đồ án mới")
-    @PostMapping("/cohorts")
-    public Res newCohort(@RequestBody Map<String, Object> in) { return s.createCohort(new Body(in)); }
 }

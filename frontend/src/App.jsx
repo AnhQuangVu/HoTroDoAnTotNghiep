@@ -9,8 +9,8 @@ import Overview from './pages/Overview.jsx'
 import { Action, Table } from './ui.jsx'
 import Assistant from './assistant.jsx'
 import Forms from './forms.jsx'
-import { MODULES } from './modules.js'
-import { ROW_ACTIONS } from './rows.js'
+import { MODULES } from './modules/index.js'
+import { about, closedOn, ownTopic, ROW_ACTIONS } from './rows.js'
 import { ROLE_NAMES } from './labels.js'
 import { tasks } from './tasks.js'
 import { api, download } from './api.js'
@@ -31,10 +31,10 @@ const PASSWORD = {
   },
 }
 
-// Cùng một API nhưng Trưởng bộ môn chỉ đề xuất, Ban Chủ nhiệm mới duyệt.
+// Cùng một thao tác nhưng tên khác theo vai trò.
 const TITLES = {
-  TBM: { 'Phân công phản biện': 'Đề xuất phản biện', 'Định mức hướng dẫn của bộ môn': 'Đề xuất định mức hướng dẫn' },
-  BCN: { 'Phân công phản biện': 'Duyệt phản biện', 'Định mức hướng dẫn của bộ môn': 'Duyệt định mức hướng dẫn' },
+  TBM: { 'Phân công phản biện': 'Đề xuất phản biện' },
+  SV: { 'Rời nhóm hoặc gỡ thành viên': 'Rời nhóm' }, // sinh viên chỉ tự rời, không gỡ được người khác
 }
 
 export default function App() {
@@ -80,7 +80,8 @@ function useHash() {
 function Workspace({ user, onLogout }) {
   const [role, setRole] = useState(user.activeRole)
   const hash = useHash()
-  const setCurrent = (name) => { location.hash = slug(name) }
+  const [focus, setFocus] = useState(null) // dòng cần làm, chọn từ “Việc cần làm”
+  const setCurrent = (name, target = null) => { setFocus(target); location.hash = slug(name); window.scrollTo(0, 0) }
   const [state, setState] = useState({})
   const [adminTab, setAdminTab] = useState('dot')
   const [error, setError] = useState('')
@@ -118,11 +119,26 @@ function Workspace({ user, onLogout }) {
   const menu = [HOME, ...MODULES.filter((m) => m.tables.some(allowed) || m.actions.some(allowed)).map((m) => m.name)]
   const current = menu.find((m) => slug(m) === hash) || HOME
   const page = MODULES.find((m) => m.name === current)
+  useEffect(() => {
+    document.title = current + ' | FITHOU'
+    // menu trên điện thoại cuộn ngang: đưa mục đang mở vào tầm nhìn
+    const nav = document.querySelector('nav')
+    const item = nav?.querySelector('[aria-current="true"]')
+    if (item) nav.scrollLeft = item.offsetLeft - (nav.clientWidth - item.offsetWidth) / 2
+  }, [current])
   const mine = page?.actions.filter(allowed) || []
   const actions = mine.filter((a) => !ROW_ACTIONS[a.title] && (!a.when || a.when(state))) // thao tác khả dụng ở giai đoạn hiện tại
+  const buttons = actions.filter((a) => !a.custom)
   const titled = (a) => ({ ...a, title: TITLES[role]?.[a.title] || a.title })
 
   const todo = tasks(state.mustChangePassword ? {} : state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
+
+  // dòng đang được chỉ tới; làm xong thì hết nổi bật
+  const focusOn = (kind) => {
+    const rule = ROW_ACTIONS[focus?.action]
+    if (!rule || rule.on !== kind) return undefined
+    return { status: focus.status, match: (row) => JSON.stringify(rule.preset(row)) === focus.preset && rule.when(row, state) }
+  }
 
   // Nút của từng dòng: chỉ gồm việc làm được ngay với dòng đó.
   const rowActions = (kind) => {
@@ -132,8 +148,10 @@ function Workspace({ user, onLogout }) {
     if (!list.length && !['topic', 'bm01', 'council'].includes(kind)) return undefined
     return (row) => {
       const buttons = list.filter((a) => ROW_ACTIONS[a.title].when(row, state))
-        .map((a) => <Action key={role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast}
-          preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || ROW_ACTIONS[a.title].label} />)
+        .map((a) => closedOn(state, a.title) ? <span key={role + a.title} className="muted">{ROW_ACTIONS[a.title].label}: đã hết hạn {closedOn(state, a.title)}</span>
+          : <Action key={role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} about={about(kind, row, state)}
+          primary={focus?.action === a.title && focusOn(kind)?.match(row)} preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || ROW_ACTIONS[a.title].label} />)
+      if (kind === 'slot' && role === 'GV' && !buttons.length && ownTopic(state, row.ma_de_tai)) return <span className="muted">Bạn hướng dẫn đề tài này nên không chấm</span>
       if (reviewing(row)) buttons.push(<Assistant key="assistant" topic={row} notify={setToast}
         reportUrl={state.ho_so_bao_ve_bm09?.find((h) => h.ma_de_tai === row.ma_de_tai)?.bao_cao_url} />)
       if (kind === 'topic') buttons.push(<Forms key="forms" topic={row} />)
@@ -155,7 +173,9 @@ function Workspace({ user, onLogout }) {
     if (role !== 'SV') return undefined
     const hasGroup = !!state.nhom_sv?.length
     const [text, name] = title === 'Nhóm sinh viên' ? ['Bạn chưa có nhóm. Giáo vụ Khoa lập nhóm theo mã nhóm bạn khai trên form đăng ký.']
-      : title === 'Đề tài' ? (hasGroup ? ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương'] : ['Bạn cần có nhóm trước khi đăng ký đề tài.'])
+      : title === 'Đề tài' ? (hasGroup ? (closedOn(state, 'Đăng ký đề tài và nộp đề cương')
+        ? [`Đã hết hạn nộp đề cương từ ${closedOn(state, 'Đăng ký đề tài và nộp đề cương')}. Hãy liên hệ Giáo vụ Khoa.`]
+        : ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương']) : ['Bạn cần có nhóm trước khi đăng ký đề tài.'])
         : title === 'Hồ sơ đăng ký bảo vệ' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên đã cho phép bảo vệ.'] : []
     if (!text) return undefined
     const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === name && allowed(a))
@@ -174,7 +194,7 @@ function Workspace({ user, onLogout }) {
       members_text: g.thanh_vien.map((m) => name(m.ma_sv)).join(', '),
       wishes_text: g.nguyen_vong.map((n) => name(n.ma_gv)).join(', '),
     })),
-    de_tai: state.de_tai?.map((t) => ({ ...t, gvhd: name(state.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)?.ma_gvhd) })),
+    de_tai: state.de_tai?.map((t) => { const g = state.nhom_sv?.find((x) => x.ma_nhom === t.ma_nhom); return { ...t, gvhd: name(g?.ma_gvhd), ten_nhom: g?.ten_nhom } }),
     hoi_dong: state.hoi_dong?.map((h) => ({ ...h, members: h.thanh_vien.map((m) => `${name(m.ma_gv)} (${seat[m.vai_tro_hd]})`).join(', ') })),
   }
 
@@ -183,8 +203,8 @@ function Workspace({ user, onLogout }) {
       <aside>
         <div className="brand"><b>FITHOU</b><span>Đồ án và Khóa luận tốt nghiệp</span></div>
         <nav>
-          {menu.map((name, i) => (
-            <button key={name} aria-current={name === current} onClick={() => setCurrent(name)}><i>{i}</i>{name}</button>
+          {menu.map((name) => (
+            <button key={name} aria-current={name === current} onClick={() => setCurrent(name)}><i>{MODULES.findIndex((m) => m.name === name) + 1}</i>{name}</button>
           ))}
         </nav>
       </aside>
@@ -207,21 +227,18 @@ function Workspace({ user, onLogout }) {
           {current === HOME && ['BCN', 'TBM', 'GVU'].includes(role) && !state.mustChangePassword && state.de_tai && <Insights state={state} />}
           {!state.mustChangePassword && current === 'Quản trị hệ thống' && (() => {
             const tabs = [
-              { id: 'dot', label: 'Đợt đồ án', show: true },
-              { id: 'nhac', label: 'Nhắc hạn & Cảnh báo chậm', show: ['ADMIN', 'GVU'].includes(role) },
-              { id: 'taikhoan', label: 'Tài khoản & Nhật ký', show: role === 'ADMIN' },
-            ].filter((t) => t.show)
-            const active = tabs.some((t) => t.id === adminTab) ? adminTab : tabs[0]?.id
-            const dotTitles = new Set(['Mở đợt đồ án mới', 'Đặt mốc hạn của đợt hiện tại', 'Cấu hình quy định đợt', 'Cấu hình trọng số điểm'])
-            const shownActions = active === 'dot' ? actions.filter((a) => dotTitles.has(a.title))
-              : active === 'taikhoan' ? actions.filter((a) => !dotTitles.has(a.title) && a.custom !== 'reminders') : []
-            const shownTables = active === 'dot' ? page.tables.filter((t) => t.title === 'Đợt đồ án' && allowed(t))
-              : active === 'taikhoan' ? page.tables.filter((t) => t.title !== 'Đợt đồ án' && allowed(t)) : []
+              { id: 'dot', label: 'Đợt đồ án' },
+              { id: 'taikhoan', label: 'Tài khoản & Nhật ký' },
+            ]
+            const dotTitles = new Set(['Đợt đồ án', 'Cấu hình quy định đợt', 'Cấu hình trọng số điểm'])
+            const inTab = (x) => dotTitles.has(x.title) === (adminTab === 'dot')
+            const shownActions = actions.filter(inTab)
+            const shownTables = page.tables.filter((t) => allowed(t) && inTab(t))
             return (
               <>
                 <div className="tabs" role="tablist">
                   {tabs.map((t) => (
-                    <button key={t.id} role="tab" aria-selected={active === t.id} className={'btn' + (active === t.id ? ' primary' : '')} onClick={() => setAdminTab(t.id)}>{t.label}</button>
+                    <button key={t.id} role="tab" aria-selected={adminTab === t.id} className={'btn' + (adminTab === t.id ? ' primary' : '')} onClick={() => setAdminTab(t.id)}>{t.label}</button>
                   ))}
                 </div>
                 {shownActions.length > 0 && (
@@ -229,21 +246,21 @@ function Workspace({ user, onLogout }) {
                     {shownActions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
                   </div>
                 )}
-                {active === 'nhac' && <Reminders notify={setToast} />}
                 {shownTables.map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
               </>
             )
           })()}
-          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && actions.length > 0 && (
+          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && buttons.length > 0 && (
             <div className="actions">
-              {actions.map((a, i) => {
+              {buttons.map((a, i) => {
                 const t = titled(a)
-                const lbl = current === 'Đăng ký đề tài' && role === 'SV' ? `${i + 1}. ${t.title}` : undefined
+                const lbl = current === 'Đăng ký đề tài' && role === 'SV' && buttons.length > 1 ? `${i + 1}. ${t.title}` : undefined
                 return <Action key={current + role + a.title} action={t} label={lbl} state={state} reload={reload} notify={setToast} />
               })}
             </div>
           )}
-          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
+          {!state.mustChangePassword && actions.some((a) => a.custom === 'reminders') && <Reminders notify={setToast} />}
+          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} focus={focusOn(t.kind)} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
         </main>
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}

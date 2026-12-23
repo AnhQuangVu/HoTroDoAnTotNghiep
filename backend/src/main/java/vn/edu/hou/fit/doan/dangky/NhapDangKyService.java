@@ -1,15 +1,15 @@
 package vn.edu.hou.fit.doan.dangky;
 
-import java.security.SecureRandom;
 import java.util.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
-import vn.edu.hou.fit.doan.thongbao.ReminderService;
+import vn.edu.hou.fit.doan.quantri.QuanTriService;
+import vn.edu.hou.fit.doan.tracuu.ReminderService;
 
-/** Giáo vụ Khoa nhập danh sách sinh viên từ form đăng ký (2.3) và gửi tài khoản cho sinh viên (2.18). */
+/** Phân hệ 2.0 Quản lý đăng ký đề tài: Giáo vụ Khoa nhập danh sách sinh viên từ form đăng ký (2.3), gửi email nhắc (2.17) và gửi tài khoản cho sinh viên (2.18). */
 @Service
 public class NhapDangKyService {
     /** Tài khoản chưa được cấp mật khẩu: không chuỗi nào khớp nên chưa đăng nhập được. */
@@ -155,7 +155,7 @@ public class NhapDangKyService {
         List<String> loi = new ArrayList<>();
         int sent = 0;
         for (NguoiDung u : list) {
-            String pw = matKhauTam();
+            String pw = QuanTriService.matKhauTam();
             boolean ok = !Boolean.TRUE.equals(u.trangThaiKhoa) && mail.sendMail(u.email, "[FITHOU] Tài khoản hệ thống đồ án, khóa luận tốt nghiệp",
                     "Chào " + u.hoTen + ",\n\nTài khoản của bạn trên hệ thống đồ án, khóa luận tốt nghiệp:\n- Tên đăng nhập: " + u.maNd
                             + "\n- Mật khẩu tạm: " + pw + "\n\nHệ thống sẽ yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên."
@@ -173,11 +173,34 @@ public class NhapDangKyService {
         return Res.ok(Map.of("sent", sent, "errors", loi), "Đã gửi tài khoản cho " + sent + "/" + list.size() + " sinh viên.");
     }
 
-    private static String matKhauTam() {
-        String chars = "abcdefghjkmnpqrstuvwxyz23456789";
-        SecureRandom random = new SecureRandom();
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < 10; i++) b.append(chars.charAt(random.nextInt(chars.length())));
-        return b.toString();
+    /**
+     * Giáo vụ gửi email nhắc sinh viên (2.17): {doi_tuong: CHUA_NOP_FORM | CHUA_DU_DK, loi_nhan}.
+     * Form nằm ngoài hệ thống nên "chưa nộp form" là sinh viên có tài khoản nhưng chưa có trong danh sách đăng ký nào.
+     */
+    public Res remindStudents(Body in) {
+        me.require("GVU");
+        String maDot = rules.currentCohort().maDot, doiTuong = in.str("doi_tuong"), loiNhan = in.str("loi_nhan");
+        boolean chuaNop = doiTuong.equals("CHUA_NOP_FORM");
+        if (!chuaNop && !doiTuong.equals("CHUA_DU_DK")) throw ApiException.sai("Vui lòng chọn nhóm sinh viên cần nhắc.");
+        List<NguoiDung> list = chuaNop
+                ? userRoles.findByMaVaiTro("SV").stream().map(r -> users.findById(r.maNd).orElseThrow())
+                        .filter(u -> u.dkMaDot == null && !Boolean.TRUE.equals(u.trangThaiKhoa)).toList()
+                : users.findByDkMaDotAndDkTrangThai(maDot, "KHONG_DU_DK").stream().filter(u -> !Boolean.TRUE.equals(u.trangThaiKhoa)).toList();
+        if (list.isEmpty()) throw ApiException.xungDot("Không có sinh viên nào thuộc nhóm cần nhắc.");
+        if (!mail.configured()) throw ApiException.xungDot("Chưa cấu hình máy chủ thư (SMTP) nên chưa gửi được email nhắc. Có " + list.size() + " sinh viên cần nhắc.");
+        List<String> loi = new ArrayList<>();
+        int sent = 0;
+        for (NguoiDung u : list) {
+            String viec = chuaNop ? "Bạn chưa nộp form đăng ký làm đồ án, khóa luận tốt nghiệp. Vui lòng nộp form theo thông báo của Khoa."
+                    : "Bạn chưa đủ điều kiện làm đồ án, khóa luận tốt nghiệp"
+                    + (u.dkGhiChu == null || u.dkGhiChu.isBlank() ? "." : ". Điều kiện còn thiếu: " + u.dkGhiChu.strip() + ".")
+                    + " Vui lòng bổ sung hoặc liên hệ Giáo vụ Khoa.";
+            if (u.email == null || u.email.isBlank()) loi.add(u.hoTen + " (" + u.maNd + "): không có email.");
+            else if (mail.sendMail(u.email, "[FITHOU] Nhắc đăng ký đồ án, khóa luận tốt nghiệp", "Chào " + u.hoTen + ",\n\n" + viec
+                    + (loiNhan.isEmpty() ? "" : "\n\nLời nhắn của Giáo vụ Khoa: " + loiNhan))) sent++;
+            else loi.add(u.hoTen + " (" + u.maNd + "): chưa gửi được.");
+        }
+        audit.log("GUI_EMAIL_NHAC_SV", "nguoi_dung", maDot, null, Map.of("doi_tuong", doiTuong, "da_gui", sent, "loi", loi.size()));
+        return Res.ok(Map.of("sent", sent, "errors", loi), "Đã gửi email nhắc cho " + sent + "/" + list.size() + " sinh viên.");
     }
 }

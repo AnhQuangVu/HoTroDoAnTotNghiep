@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import vn.edu.hou.fit.doan.common.Body;
 import vn.edu.hou.fit.doan.common.Res;
 
-@Tag(name = "5. Xét bảo vệ (QT-10 đến QT-13)")
+@Tag(name = "4. Quản lý xét bảo vệ")
 @RestController
 @RequestMapping("/api/topics/{id}")
 public class XetBaoVeController {
