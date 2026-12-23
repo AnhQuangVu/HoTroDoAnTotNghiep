@@ -47,15 +47,16 @@ function exportGrades(s) {
 export const diem = {
   name: 'Điểm',
   tables: [
-    topicTable,
     slotTable,
+    { ...topicTable, roles: ['SV', 'GVU'] }, // sinh viên nộp bản chỉnh sửa, Giáo vụ khóa sổ ở bảng này
     { title: 'Biên bản', rows: (s) => s.bien_ban_hoi_dong, cols: [['Hội đồng', 'ma_hd'], ['Đề tài', 'ma_de_tai'], ['Yêu cầu chỉnh sửa', 'yeu_cau_chinh_sua'], ['Chủ tịch ký', 'ky_chu_tich'], ['Đã đối chiếu', 'giao_vu_doi_chieu_ban_cung']] },
     { title: 'Điểm học phần', rows: (s) => s.diem_hoc_phan_sv, cols: [['Đề tài', 'ma_de_tai'], ['Sinh viên', 'ma_sv'], ['Quá trình 5% (A11)', 'a11_5'], ['Đề cương 10% (A12)', 'a12_10'], ['BC1 15% (A13)', 'a13_15'], ['BC2 15% (A14)', 'a14_15'], ['Bảo vệ 55% (A22)', 'a22_55'], ['Tổng kết', 'diem_tong_ket'], ['Kết quả', 'ket_qua_bao_ve'], ['Khoa ký', 'bcn_ky_duyet'], ['Khóa sổ', 'da_khoa_so_hoc_phan']] },
     { title: 'Giấy xác nhận chỉnh sửa sau bảo vệ', kind: 'bm11', rows: (s) => s.xac_nhan_chinh_sua_bm11, cols: [['Đề tài', 'ma_de_tai'], ['Nội dung đã sửa', 'noi_dung_da_sua'], ['GVHD', 'xac_nhan_gvhd'], ['Thư ký', 'xac_nhan_thu_ky_hd'], ['Giáo vụ', 'giao_vu_nhan_luu_chieu'], ['Cần sửa tiếp', 'yeu_cau_sua_tiep']] },
+    { ...topicTable, roles: ['GV', 'TBM', 'BCN', 'ADMIN'] },
   ],
   actions: [
     {
-      title: 'Chấm điểm hội đồng',
+      title: 'Chấm điểm hội đồng', submitLabel: 'Lưu điểm',
       roles: ['GV'],
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/my-score`,
       warn: pendingPostpone,
@@ -65,7 +66,7 @@ export const diem = {
       body: (v, s) => ({ scores: { ...Object.fromEntries(sheetsOf(s, v).filter((p) => p.ma_gv === s.currentUserId).map((p) => [p.ma_sv, p.diem_ca_nhan])), ...collect(v, 'd:') } }),
     },
     {
-      title: 'Nhập điểm và lập biên bản hội đồng',
+      title: 'Nhập điểm và lập biên bản hội đồng', submitLabel: 'Lưu điểm và biên bản',
       roles: ['GV'],
       grid: true,
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/scores`,
@@ -99,11 +100,11 @@ export const diem = {
         return { scores, vang_bao_ve: flags(v.vang), khong_dat: flags(v.failed), vang_thanh_vien: v.away || [], noi_dung_hoi_dap: v.noi_dung_hoi_dap, yeu_cau_chinh_sua: v.yeu_cau_chinh_sua }
       },
     },
-    { title: 'Ký xác nhận biên bản hội đồng', confirm: 'Sau khi ký xác nhận, biên bản và điểm chấm của đề tài này không thể chỉnh sửa nữa.', roles: ['GV'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/chair-sign`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
-    { title: 'Đối chiếu biên bản giấy', roles: ['GVU'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/verify-hardcopy`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
-    { title: 'Nộp bản chỉnh sửa sau bảo vệ', roles: ['SV'], confirm: 'Nộp bản mới thì giảng viên hướng dẫn, Thư ký và Giáo vụ phải xác nhận lại từ đầu.', warn: (s, v) => { const x = s.xac_nhan_chinh_sua_bm11?.find((b) => String(b.ma_de_tai) === v.id); return x?.yeu_cau_sua_tiep ? `Cần sửa tiếp: ${x.yeu_cau_sua_tiep}` : '' }, path: (v) => `/topics/${v.id}/bm11`, fields: [pickTopic, F('noi_dung_da_sua', 'Giải trình chỉnh sửa', { type: 'textarea' }), F('tep_bao_cao_luu_chieu_url', 'Bản lưu chiểu')], body: without('id') },
+    { title: 'Ký xác nhận biên bản hội đồng', submitLabel: 'Ký xác nhận', confirm: 'Sau khi ký xác nhận, biên bản và điểm chấm của đề tài này không thể chỉnh sửa nữa.', roles: ['GV'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/chair-sign`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
+    { title: 'Đối chiếu biên bản giấy', submitLabel: 'Xác nhận đã đối chiếu', roles: ['GVU'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/verify-hardcopy`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
+    { title: 'Nộp bản chỉnh sửa sau bảo vệ', submitLabel: 'Nộp bản chỉnh sửa', roles: ['SV'], confirm: 'Nộp bản mới thì giảng viên hướng dẫn, Thư ký và Giáo vụ phải xác nhận lại từ đầu.', warn: (s, v) => { const x = s.xac_nhan_chinh_sua_bm11?.find((b) => String(b.ma_de_tai) === v.id); return x?.yeu_cau_sua_tiep ? `Cần sửa tiếp: ${x.yeu_cau_sua_tiep}` : '' }, path: (v) => `/topics/${v.id}/bm11`, fields: [pickTopic, F('noi_dung_da_sua', 'Giải trình chỉnh sửa', { type: 'textarea' }), F('tep_bao_cao_luu_chieu_url', 'Bản lưu chiểu')], body: without('id') },
     {
-      title: 'Ký xác nhận chỉnh sửa sau bảo vệ',
+      title: 'Ký xác nhận chỉnh sửa sau bảo vệ', submitLabel: (s) => (s.activeRole === 'GVU' ? 'Ký nhận' : 'Gửi quyết định'),
       roles: ['GV', 'GVU'],
       path: (v) => `/bm11/${v.id}/sign`,
       fields: (s, v) => [
@@ -116,8 +117,8 @@ export const diem = {
       ],
       body: ({ id, ...v }, s) => ({ ...v, tep: s.xac_nhan_chinh_sua_bm11?.find((x) => String(x.ma_bm11) === id)?.tep_bao_cao_luu_chieu_url }),
     },
-    { title: 'Ký duyệt bảng điểm', when: (s) => signable(s).length > 0, warn: (s) => `Sẽ ký ${signable(s).length} đề tài đã đủ điểm: ${signable(s).map((t) => t.ten_de_tai).join('; ')}.`, confirm: 'Chữ ký không có chức năng rút lại.', roles: ['BCN'], path: () => '/grades/sign', fields: [], body: empty },
+    { title: 'Ký duyệt bảng điểm', submitLabel: 'Ký duyệt', when: (s) => signable(s).length > 0, warn: (s) => `Sẽ ký ${signable(s).length} đề tài đã đủ điểm: ${signable(s).map((t) => t.ten_de_tai).join('; ')}.`, confirm: 'Chữ ký không có chức năng rút lại.', roles: ['BCN'], path: () => '/grades/sign', fields: [], body: empty },
     { title: 'Xuất bảng điểm', roles: ['GVU'], run: exportGrades },
-    { title: 'Khóa sổ học phần', confirm: 'Sau khi khóa sổ, điểm của đề tài không sửa được nữa và không có chức năng mở lại.', roles: ['GVU'], path: (v) => `/topics/${v.id}/lock-grades`, fields: [pickTopic], body: empty },
+    { title: 'Khóa sổ học phần', submitLabel: 'Khóa sổ', confirm: 'Sau khi khóa sổ, điểm của đề tài không sửa được nữa và không có chức năng mở lại.', roles: ['GVU'], path: (v) => `/topics/${v.id}/lock-grades`, fields: [pickTopic], body: empty },
   ],
 }

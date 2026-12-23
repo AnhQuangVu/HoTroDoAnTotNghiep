@@ -18,7 +18,7 @@ import { api, download } from './api.js'
 const HOME = 'Tổng quan'
 
 const PASSWORD = {
-  title: 'Đổi mật khẩu',
+  title: 'Đổi mật khẩu', submitLabel: 'Đổi mật khẩu',
   path: () => '/auth/change-password',
   fields: [
     { name: 'old_password', label: 'Mật khẩu hiện tại', type: 'password', required: true },
@@ -132,6 +132,7 @@ function Workspace({ user, onLogout }) {
   const titled = (a) => ({ ...a, title: TITLES[role]?.[a.title] || a.title })
 
   const todo = tasks(state.mustChangePassword ? {} : state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
+    .map((x) => ({ ...x, title: TITLES[role]?.[x.title] || x.title }))
 
   // dòng đang được chỉ tới; làm xong thì hết nổi bật
   const focusOn = (kind) => {
@@ -165,7 +166,7 @@ function Workspace({ user, onLogout }) {
         buttons.push(<BusyButton key="pdf" run={() => download(`/api/petitions/${row.ma_bm01}/form?format=pdf`, 'BM-01.pdf').catch((e) => setToast(e.message))}>Tải PDF</BusyButton>)
         buttons.push(<BusyButton key="word" run={() => download(`/api/petitions/${row.ma_bm01}/form`, 'BM-01.docx').catch((e) => setToast(e.message))}>Tải Word</BusyButton>)
       }
-      return buttons.length ? buttons : <span className="muted">—</span>
+      return buttons.length ? buttons : null
     }
   }
   // bảng trống: nói người dùng làm gì tiếp, kèm nút làm ngay nếu có
@@ -256,7 +257,7 @@ function Workspace({ user, onLogout }) {
               {buttons.map((a, i) => {
                 const t = titled(a)
                 const lbl = current === 'Đăng ký đề tài' && role === 'SV' && buttons.length > 1 ? `${i + 1}. ${t.title}` : undefined
-                return <Action key={current + role + a.title} action={t} label={lbl} state={state} reload={reload} notify={setToast} />
+                return <Action key={current + role + a.title} action={t} label={lbl} primary={todo.some((x) => x.focus?.action === a.title) && focus?.action === a.title} state={state} reload={reload} notify={setToast} />
               })}
             </div>
           )}

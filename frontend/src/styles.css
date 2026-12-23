@@ -66,7 +66,7 @@ main { padding: 22px 24px 48px; max-width: 1200px; }
 .date-field .date-pick { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 table.data td.row-actions { min-width: 170px; }
 .row-actions { white-space: normal; position: sticky; right: 0; background: #fff; box-shadow: -4px 0 8px rgba(15, 23, 42, .05); }
-tbody tr:hover .row-actions { background: #f8fafc; }
+th.row-actions, tbody tr:hover .row-actions { background: #f8fafc; }
 tr.focus, tr.focus:hover, tr.focus .row-actions, tr.focus:hover .row-actions { background: #fff6e0; }
 .row-actions .btn { margin: 2px 6px 2px 0; white-space: nowrap; }
 .row-actions dialog { white-space: normal; }
@@ -247,3 +247,8 @@ dialog.wide { width: min(920px, 94vw); }
 .xlsx-preview { max-height: 220px; overflow: auto; margin-top: 8px; font-size: 13px; }
 .xlsx-preview th, .xlsx-preview td { white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .import-result ul { max-height: 260px; overflow: auto; margin: 4px 0 12px; padding-left: 20px; }
+.card.none .card-head { border-bottom: 0; }
+/* ngón tay cần ô bấm cao hơn chuột */
+@media (max-width: 760px), (pointer: coarse) {
+  .btn, .btn.small, header .btn, nav button { min-height: 44px; }
+}

@@ -1,5 +1,5 @@
 // Số liệu điều hành cho Ban Chủ nhiệm, Trưởng bộ môn, Giáo vụ: tính từ dữ liệu đợt hiện tại trong /state.
-import { nextDays } from '../due.jsx'
+import { nextDays } from '../rows.js'
 import { Table } from '../ui.jsx'
 
 const percent = (n, total) => (total ? Math.round((n * 100) / total) + '%' : '—')
@@ -19,7 +19,7 @@ export default function Insights({ state }) {
   const noGroup = students.filter((u) => !inGroup.has(u.ma_nd)).length
   const noTopic = students.filter((u) => !withTopic.has(u.ma_nd)).length
   const groupOf = (t) => groups.find((g) => g.ma_nhom === t.ma_nhom)
-  const late = topics.filter((t) => nextDays(state, t.trang_thai_de_tai) < 0)
+  const late = topics.filter((t) => nextDays(state, t) < 0)
 
   const departments = (state.bo_mon || []).filter((b) => mine(b.ma_bo_mon))
   const gvList = people.filter((u) => u.roles.includes('GV') && (mine(u.ma_bo_mon) || groups.some((g) => g.ma_gvhd === u.ma_nd && mine(g.ma_bo_mon))))
@@ -49,7 +49,7 @@ export default function Insights({ state }) {
           <div className="stat" key={label}><b>{n}</b><span>{label} ({note})</span></div>
         ))}
       </div>
-      <Table title="Đề tài đang trễ hạn" state={state} cols={[['Đề tài', 'ten_de_tai'], ['Nhóm', (t) => groupOf(t)?.ten_nhom], ['Giảng viên hướng dẫn', (t) => people.find((u) => u.ma_nd === groupOf(t)?.ma_gvhd)?.ho_ten], ['Trạng thái', 'trang_thai_de_tai'], ['Trễ (ngày)', (t) => -nextDays(state, t.trang_thai_de_tai)]]} rows={late} />
+      <Table title="Đề tài đang trễ hạn" state={state} cols={[['Đề tài', 'ten_de_tai'], ['Nhóm', (t) => groupOf(t)?.ten_nhom], ['Giảng viên hướng dẫn', (t) => people.find((u) => u.ma_nd === groupOf(t)?.ma_gvhd)?.ho_ten], ['Trạng thái', 'trang_thai_de_tai'], ['Trễ (ngày)', (t) => -nextDays(state, t)]]} rows={late} />
       <Table title="Tải hướng dẫn của giảng viên" state={state} cols={[['Giảng viên', 'ho_ten'], ['Bộ môn', 'bo_mon'], ['Số nhóm / định mức', 'tai']]} rows={load} />
       <Table title="Phổ điểm theo bộ môn" state={state} cols={[['Bộ môn', 'bo_mon'], ['Đã có điểm', 'tong'], ['Dưới 4', 'kem'], ['4 đến dưới 6,5', 'trung_binh'], ['6,5 đến dưới 8', 'kha'], ['Từ 8', 'gioi'], ['Tỷ lệ đạt', 'dat']]} rows={grades} />
     </>

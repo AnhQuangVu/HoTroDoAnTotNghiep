@@ -1,12 +1,12 @@
 import { Fragment, useRef, useState, useEffect } from 'react'
 import { api, readXlsx } from './api.js'
-import Due, { nextDays } from './due.jsx'
+import Due from './due.jsx'
 import { saveXlsx } from './exports.js'
 import BusyButton from './busy.jsx'
 import TopicDetail from './detail.jsx'
 import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
-import { waitingFor } from './rows.js'
+import { nextDays, waitingFor } from './rows.js'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
 
 // cột ghi một bước sẽ làm sau: chưa có thì là “Chưa”, không phải “Không” (dễ đọc thành bị từ chối)
@@ -55,7 +55,10 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
   const shown = all.filter((r) => !status || r[statusKey] === status).filter((r) => cols.some(([h, f]) => fold(plain(value(r, f, h), f)).includes(fold(query.trim()))))
   const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages - 1)
+  const acting = !!rowActions && all.some((r) => rowActions(r)) // không dòng nào có việc thì bỏ hẳn cột Thao tác
   const paged = shown.length > PAGE_SIZE ? shown.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE) : shown
+  // bảng chưa có gì và không có hướng dẫn: chỉ chiếm một dòng
+  if (!all.length && !empty) return <section className="card none" ref={card}><div className="card-head"><h2>{title}</h2><span className="muted">Chưa có dữ liệu</span></div></section>
   return (
     <section className="card" ref={card}>
       <div className="card-head">
@@ -72,12 +75,12 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
         </span>
       </div>
       {shown.length === 0 ? (
-        <div className="blank">{all.length ? 'Không có dòng nào khớp.' : empty || 'Chưa có dữ liệu.'}</div>
+        <div className="blank">{all.length ? 'Không có dòng nào khớp.' : empty}</div>
       ) : (
         <>
         <div className="scroll">
-          <table className={'data' + (cols.length + (rowActions ? 1 : 0) >= 6 ? ' wide' : '')}>
-            <thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}{rowActions && <th>Thao tác</th>}</tr></thead>
+          <table className={'data' + (cols.length + (acting ? 1 : 0) >= 6 ? ' wide' : '')}>
+            <thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}{acting && <th className="row-actions">Thao tác</th>}</tr></thead>
             <tbody>
               {paged.map((r, i) => (
                 <tr key={JSON.stringify(r) + i} className={focus?.match(r) ? 'focus' : undefined}>
@@ -86,9 +89,9 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
                     return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} />
                         : f === 'ten_de_tai' && r.ma_de_tai && r.trang_thai_de_tai ? <TopicDetail topic={r} state={state} /> : cell(v, f)}
                       {f === 'trang_thai_de_tai' && ['SV', 'GV'].includes(state.activeRole)
-                        && !(state.activeRole === 'SV' && nextDays(state, v) < 0 && waitingFor(state, r)) && <> <Due days={nextDays(state, v)} /></>}</td>
+                        && !(state.activeRole === 'SV' && nextDays(state, r) < 0 && waitingFor(state, r)) && <> <Due days={nextDays(state, r)} /></>}</td>
                   })}
-                  {rowActions && <td data-label="Thao tác" className="row-actions">{rowActions(r)}</td>}
+                  {acting && <td data-label="Thao tác" className="row-actions">{rowActions(r) || <span className="muted">—</span>}</td>}
                 </tr>
               ))}
             </tbody>
@@ -457,7 +460,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
           {error && <p role="alert" className="alert">{error}</p>}
           <div className="dialog-foot">
             {!result && <button type="button" className="btn ghost" disabled={busy} onClick={close}>{action.check ? 'Đóng' : 'Hủy'}</button>}
-            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : result ? 'Đóng' : action.check ? 'Kiểm tra' : ((typeof action.submitLabel === 'function' ? action.submitLabel(state) : action.submitLabel) || 'Thực hiện')}</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : result ? 'Đóng' : action.check ? 'Kiểm tra' : ((typeof action.submitLabel === 'function' ? action.submitLabel(state, { ...values, ...preset }) : action.submitLabel) || 'Thực hiện')}</button>
           </div>
         </form>
       </dialog>

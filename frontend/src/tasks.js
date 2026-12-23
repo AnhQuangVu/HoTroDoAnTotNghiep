@@ -1,6 +1,6 @@
 // Việc đang chờ chính người đăng nhập, kèm hạn của đợt (FR-09.4: nhắc hạn trên màn hình).
 // Dùng lại điều kiện của nút trên từng dòng (rows.js), thêm điều kiện "chưa làm".
-import { closedOn, ROW_ACTIONS, signable } from './rows.js'
+import { defenseDay, closedOn, ROW_ACTIONS, signable } from './rows.js'
 import { pendingQuotas } from './modules/dangKy.js'
 import { needCouncil } from './modules/hoiDong.js'
 
@@ -49,6 +49,18 @@ const RULES = [
 
 const DAY = 86400000
 
+// Mốc bảo vệ của đợt là mốc chung: đã có lịch họp thì hạn là ngày họp.
+// Ký và đối chiếu biên bản làm sau buổi họp nên không sớm hơn mốc chung.
+const AFTER_MEETING = ['Ký xác nhận biên bản hội đồng', 'Đối chiếu biên bản giấy']
+function dueOf(state, row, action, deadline) {
+  const general = deadline && state.dot_do_an?.[deadline]
+  if (deadline !== 'han_bao_ve') return general
+  const h = row.ma_hd && state.hoi_dong?.find((x) => x.ma_hd === row.ma_hd)
+  const day = h ? h.ca_hop?.slice(0, 10) : defenseDay(state, row.ma_de_tai)
+  if (!day) return general
+  return AFTER_MEETING.includes(action) && general > day ? general : day
+}
+
 // allowed(thao tác): vai trò hiện tại có quyền làm thao tác đó không.
 export function tasks(state, allowed) {
   if (!state.de_tai) return []
@@ -67,7 +79,7 @@ export function tasks(state, allowed) {
     for (const row of waiting) {
       const t = key === 'de_tai' ? row : null
       const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
-      const due = deadline && state.dot_do_an?.[deadline]
+      const due = dueOf(state, row, action, deadline)
       const closed = closedOn(state, action === 'Nộp nhật ký tiến độ và báo cáo BC1, BC2' ? (row.trang_thai_de_tai === 'DU_DK_BC1' ? 'BC1' : 'BC2') : action)
       out.push({ module, title, about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: focus(row), closed })
     }
@@ -75,7 +87,7 @@ export function tasks(state, allowed) {
   // việc làm bằng nút đầu trang, không gắn với dòng nào
   if (allowed('Duyệt định mức hướng dẫn')) {
     const list = pendingQuotas(state)
-    if (list.length) out.push({ module: 'Đăng ký đề tài', title: 'Duyệt định mức hướng dẫn', about: list.map((b) => b.ten_bo_mon).join(', '), due: null, days: null })
+    if (list.length) out.push({ module: 'Đăng ký đề tài', title: 'Duyệt định mức hướng dẫn', about: list.map((b) => b.ten_bo_mon).join(', '), due: null, days: null, focus: { action: 'Duyệt định mức hướng dẫn' } })
   }
   if (allowed('Lập hội đồng')) {
     for (const [kind, title, deadline] of [['BC1', 'Lập hội đồng BC1', 'han_nop_bc1'], ['BC2', 'Lập hội đồng BC2', 'han_nop_bc2'], ['BAO_VE', 'Lập hội đồng bảo vệ', 'han_bao_ve']]) {
@@ -83,12 +95,12 @@ export function tasks(state, allowed) {
       if (!list.length) continue
       const again = list.filter((t) => t.trang_thai_de_tai !== `DU_DK_${kind}`).length // bảo vệ lần 2 hoặc được hoãn: không theo hạn của đợt
       const due = again ? null : state.dot_do_an?.[deadline]
-      out.push({ module: 'Hội đồng', title, about: `${list.length} đề tài${again ? `, trong đó ${again} đề tài có sinh viên chờ bảo vệ buổi sau` : ''}`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
+      out.push({ module: 'Hội đồng', title, focus: { action: 'Lập hội đồng' }, about: `${list.length} đề tài${again ? `, trong đó ${again} đề tài có sinh viên chờ bảo vệ buổi sau` : ''}`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
     }
   }
   if (allowed('Ký duyệt bảng điểm')) {
     const n = signable(state).length
-    if (n) out.push({ module: 'Điểm', title: 'Ký duyệt bảng điểm', about: `${n} đề tài đã đủ điểm`, due: null, days: null })
+    if (n) out.push({ module: 'Điểm', title: 'Ký duyệt bảng điểm', about: `${n} đề tài đã đủ điểm`, due: null, days: null, focus: { action: 'Ký duyệt bảng điểm' } })
   }
   // sinh viên có nhóm nhưng chưa đăng ký đề tài: chưa có dòng nào để gắn việc
   if (state.activeRole === 'SV') {

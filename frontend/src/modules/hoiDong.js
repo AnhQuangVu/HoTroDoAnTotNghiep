@@ -30,7 +30,7 @@ const councilSeats = (s, id) => {
 }
 
 const LAP = {
-  title: 'Lập hội đồng',
+  title: 'Lập hội đồng', submitLabel: 'Lập hội đồng',
   grid: true,
   warn: (s, v) => {
     const picked = [v.chu_tich, v.thu_ky, v.uy_vien, v.uv2, v.uv3].filter(Boolean)
@@ -70,7 +70,7 @@ const draft = (s, id) => {
 const withDraft = (s, { id, ...v }) => ({ ...draft(s, id), ...v })
 const LAP_LAI = {
   ...LAP,
-  title: 'Lập lại hội đồng',
+  title: 'Lập lại hội đồng', submitLabel: 'Lập lại hội đồng',
   initial: (s, v) => draft(s, v.id),
   warn: (s, v) => {
     const why = s.hoi_dong?.find((h) => String(h.ma_hd) === v.id)?.ly_do_yeu_cau_sua
@@ -90,7 +90,7 @@ export const hoiDong = {
   ],
   actions: [
     {
-      title: 'Thay đổi thành viên hội đồng',
+      title: 'Thay đổi thành viên hội đồng', submitLabel: 'Lưu thay đổi',
       roles: ['BCN'],
       grid: true,
       path: (v) => `/councils/${v.id}/members`,
@@ -120,16 +120,16 @@ export const hoiDong = {
     },
     LAP,
     LAP_LAI,
-    { title: 'Phê duyệt hội đồng', roles: ['BCN'], path: (v) => `/councils/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Hội đồng', councils), approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa' }), ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần sửa', { type: 'textarea' })] : [])], body: without('id') },
-    { title: 'Công bố lịch hội đồng', confirm: 'Sinh viên và thành viên sẽ thấy lịch ngay, không rút công bố được.', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
-    { title: 'Xếp phòng hội đồng', warn: (s, v) => {
+    { title: 'Phê duyệt hội đồng', submitLabel: 'Gửi quyết định', roles: ['BCN'], path: (v) => `/councils/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Hội đồng', councils), approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa' }), ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần sửa', { type: 'textarea' })] : [])], body: without('id') },
+    { title: 'Công bố lịch hội đồng', submitLabel: 'Công bố lịch', confirm: 'Sinh viên và thành viên sẽ thấy lịch ngay, không rút công bố được.', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
+    { title: 'Xếp phòng hội đồng', submitLabel: 'Lưu phòng', warn: (s, v) => {
       const mine = s.hoi_dong?.find((h) => String(h.ma_hd) === v.id)
       const room = v.phong_hoc?.trim().toLowerCase()
       const clash = mine && room && s.hoi_dong.find((h) => h.ma_hd !== mine.ma_hd && sameTime(h, mine.ca_hop) && h.phong_hoc?.trim().toLowerCase() === room)
       return clash ? `Phòng này đã xếp cho “${clash.ten_hd}” trong cùng giờ.` : ''
     }, roles: ['GVU'], path: (v) => `/councils/${v.id}/room`, fields: [Sel('id', 'Hội đồng', councils), F('phong_hoc', 'Phòng học')], body: without('id') },
-    { title: 'Nộp đơn xin hoãn bảo vệ', roles: ['SV'], warn: () => 'Vắng mà không được Khoa đồng ý hoãn thì nhận điểm 0. Được đồng ý thì bạn bảo vệ vào buổi sau. Mỗi sinh viên chỉ được hoãn một lần.', path: (v) => `/councils/${v.hd}/topics/${v.topic}/postpone-request`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), F('ly_do', 'Lý do xin hoãn', { type: 'textarea' })], body: without('hd', 'topic') },
-    { title: 'Duyệt đơn xin hoãn bảo vệ', roles: ['BCN'], path: (v) => `/councils/postpone-requests/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Đơn', (s) => (s.don_hoan_bao_ve || []).map((x) => [String(x.ma_don), person(s, x.ma_sv)])), approve('Quyết định', { yes: 'Đồng ý', no: 'Từ chối' }), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
-    { title: 'Hoãn bảo vệ', roles: ['BCN'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/postpone`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), F('ly_do', 'Lý do')], body: without('hd', 'topic') },
+    { title: 'Nộp đơn xin hoãn bảo vệ', submitLabel: 'Nộp đơn', roles: ['SV'], warn: () => 'Vắng mà không được Khoa đồng ý hoãn thì nhận điểm 0. Được đồng ý thì bạn bảo vệ vào buổi sau. Mỗi sinh viên chỉ được hoãn một lần.', path: (v) => `/councils/${v.hd}/topics/${v.topic}/postpone-request`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), F('ly_do', 'Lý do xin hoãn', { type: 'textarea' })], body: without('hd', 'topic') },
+    { title: 'Duyệt đơn xin hoãn bảo vệ', submitLabel: 'Gửi quyết định', roles: ['BCN'], path: (v) => `/councils/postpone-requests/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Đơn', (s) => (s.don_hoan_bao_ve || []).map((x) => [String(x.ma_don), person(s, x.ma_sv)])), approve('Quyết định', { yes: 'Đồng ý', no: 'Từ chối' }), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
+    { title: 'Hoãn bảo vệ', submitLabel: 'Hoãn bảo vệ', roles: ['BCN'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/postpone`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), F('ly_do', 'Lý do')], body: without('hd', 'topic') },
   ],
 }

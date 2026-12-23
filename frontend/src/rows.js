@@ -1,7 +1,7 @@
 // Thao tác gắn vào từng dòng: nút chỉ hiện khi dòng đó đúng giai đoạn và đúng người.
 // Máy chủ vẫn kiểm tra lại mọi điều kiện; phần này chỉ để người dùng không phải chọn nhầm.
 
-import { daysUntil } from './due.jsx'
+import { daysUntil, NEXT } from './due.jsx'
 import { date } from './labels.js'
 
 // Thứ hạng giai đoạn của đề tài, khớp với TopicRules ở máy chủ.
@@ -57,6 +57,14 @@ const user = (label) => byId('user', 'ma_nd', label, () => true)
 
 const signed = (s, t, type) => s.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai === t.ma_de_tai && n.loai_phieu === type)
 const sent = (s, t, moc) => s.nop_san_pham_dot?.some((n) => n.ma_de_tai === t.ma_de_tai && n.moc_tien_do === moc)
+// buổi bảo vệ đã công bố mà sinh viên đang đăng nhập phải dự; máy chủ đã bỏ người được hoãn khỏi sv_du_cham
+const myDefense = (s, t) => {
+  const h = defensesOf(s, t.ma_de_tai).find((x) => !minutes(s, { ma_hd: x.ma_hd, ma_de_tai: t.ma_de_tai })
+    && s.phan_bo_de_tai_hoi_dong.some((p) => p.ma_hd === x.ma_hd && p.ma_de_tai === t.ma_de_tai && p.sv_du_cham?.includes(s.currentUserId)))
+  if (!h) return ''
+  const now = new Date().toLocaleString('sv-SE').replace(' ', 'T')
+  return h.ca_hop < now ? 'hội đồng nhập điểm bảo vệ' : `buổi bảo vệ: ${date(h.ca_hop)}${h.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}`
+}
 /** Đề tài đang chờ ai làm gì; chuỗi rỗng khi đến lượt sinh viên hoặc đã xong. */
 export const waitingFor = (s, t) => {
   const h = dossier(s, t)
@@ -74,8 +82,8 @@ export const waitingFor = (s, t) => {
       if (!h.du_dieu_kien_ho_so) return 'Giáo vụ Khoa kiểm tra hồ sơ bảo vệ'
       if (t.pb_yeu_cau_sua && !t.pb_phan_hoi) return ''
       return t.ma_gvpb ? 'phiếu nhận xét của giảng viên hướng dẫn và phản biện' : 'Khoa phân công giảng viên phản biện'
-    case 'DU_DK_BAO_VE': return 'lịch bảo vệ'
-    case 'CHO_BAO_VE_LAI': return t.cho_bao_ve_lan_2 ? 'lịch bảo vệ lần 2' : t.sv_hoan_bao_ve?.length ? 'lịch bảo vệ của sinh viên được hoãn' : 'Khoa ký bảng điểm (đã hết 45 ngày bảo vệ lại)'
+    case 'DU_DK_BAO_VE': return myDefense(s, t) || 'lịch bảo vệ'
+    case 'CHO_BAO_VE_LAI': return myDefense(s, t) || (t.cho_bao_ve_lan_2 ? 'lịch bảo vệ lần 2' : t.sv_hoan_bao_ve?.length ? 'lịch bảo vệ của sinh viên được hoãn' : 'Khoa ký bảng điểm (đã hết 45 ngày bảo vệ lại)')
     case 'DA_BAO_VE_CHO_SUA': {
       const x = bm11Of(s, t)
       if (!x || x.yeu_cau_sua_tiep) return ''
@@ -100,6 +108,11 @@ export const missingFor = (s, t, kind) => {
 /** Các hội đồng bảo vệ của đề tài, sớm trước; lần 2 là hội đồng đứng sau. */
 export const defensesOf = (s, id) => (s.phan_bo_de_tai_hoi_dong || []).filter((p) => String(p.ma_de_tai) === String(id)).map((p) => council(s, p.ma_hd))
   .filter((h) => h?.loai_hd === 'BAO_VE' && h.trang_thai !== 'YEU_CAU_SUA').sort((a, b) => a.ca_hop.localeCompare(b.ca_hop))
+
+/** Ngày họp của buổi bảo vệ gần nhất đã xếp; chưa xếp thì undefined. */
+export const defenseDay = (s, id) => defensesOf(s, id).at(-1)?.ca_hop.slice(0, 10)
+/** Số ngày tới hạn của bước tiếp theo; đã có lịch bảo vệ thì tính theo ngày họp, không theo mốc chung của đợt. */
+export const nextDays = (s, t) => daysUntil((t.trang_thai_de_tai === 'DU_DK_BAO_VE' && defenseDay(s, t.ma_de_tai)) || s.dot_do_an?.[NEXT[t.trang_thai_de_tai]])
 
 /** Đã có buổi bảo vệ được xếp mà chưa lập biên bản. */
 export const waitingDefense = (s, t) => defensesOf(s, t.ma_de_tai).some((h) => !minutes(s, { ma_hd: h.ma_hd, ma_de_tai: t.ma_de_tai }))
