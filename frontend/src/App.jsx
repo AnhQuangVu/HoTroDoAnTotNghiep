@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import fithouLogo from './assets/fithou-logo.png'
 import BusyButton from './busy.jsx'
 import Notices from './notices.jsx'
 import Reminders from './reminders.jsx'
@@ -17,6 +18,10 @@ import { tasks } from './tasks.js'
 import { api, download } from './api.js'
 
 const HOME = 'Tổng quan'
+const NAV_ICONS = {
+  [HOME]: '⌂', 'Đăng ký đề tài': '▤', 'Thực hiện đề tài': '✓', 'Xét bảo vệ': '◇',
+  'Hội đồng': '▦', 'Điểm': '≡', 'Hỗ trợ tra cứu': '⌕', 'Quản trị hệ thống': '⚙',
+}
 
 const PASSWORD = {
   title: 'Đổi mật khẩu', submitLabel: 'Đổi mật khẩu',
@@ -79,7 +84,8 @@ function useHash() {
 }
 
 function Workspace({ user, onLogout }) {
-  const [role, setRole] = useState(user.activeRole)
+  const role = user.activeRole
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   const hash = useHash()
   const [focus, setFocus] = useState(null) // dòng cần làm, chọn từ “Việc cần làm”
   const setCurrent = (name, target = null) => { setFocus(target); setCandidateTab(''); location.hash = slug(name); window.scrollTo(0, 0) }
@@ -125,7 +131,7 @@ function Workspace({ user, onLogout }) {
     document.title = current + ' | FITHOU'
     // menu trên điện thoại cuộn ngang: đưa mục đang mở vào tầm nhìn
     const nav = document.querySelector('nav')
-    const item = nav?.querySelector('[aria-current="true"]')
+    const item = nav?.querySelector('[aria-current="page"]')
     if (item) nav.scrollLeft = item.offsetLeft - (nav.clientWidth - item.offsetWidth) / 2
   }, [current])
   const mine = page?.actions.filter(allowed) || []
@@ -138,6 +144,16 @@ function Workspace({ user, onLogout }) {
 
   const todo = tasks(state.mustChangePassword ? {} : state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
     .map((x) => ({ ...x, title: TITLES[role]?.[x.title] || x.title }))
+
+  // Làm ngay từ Tổng quan; việc gộp nhiều dòng thì phải mở danh sách để chọn.
+  const taskAction = (x) => {
+    const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === x.focus?.action && allowed(a))
+    if (x.closed || !action || x.focus.status || (action.when && !action.when(state))) return null
+    const preset = x.focus.preset && JSON.parse(x.focus.preset)
+    const moc = x.focus.action === 'Nộp nhật ký tiến độ và báo cáo BC1, BC2' && x.title.match(/BC[12]/)?.[0] // việc đã nói rõ mốc thì khỏi chọn lại
+    return <Action key={role + x.title + x.focus.preset} action={titled(action)} state={state} reload={reload} notify={setToast} about={x.about}
+      preset={moc ? { ...preset, moc_tien_do: moc } : preset} label={x.title} />
+  }
 
   // dòng đang được chỉ tới; làm xong thì hết nổi bật
   const focusOn = (kind) => {
@@ -201,8 +217,6 @@ function Workspace({ user, onLogout }) {
     }
   }
 
-  const initials = user.hoTen.split(' ').slice(-2).map((w) => w[0]).join('')
-
   // thêm tên người vào dữ liệu để bảng không hiện mã
   const name = (id) => state.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id
   const seat = { CHU_TICH: 'Chủ tịch', THU_KY: 'Thư ký', UY_VIEN: 'Ủy viên' }
@@ -218,29 +232,43 @@ function Workspace({ user, onLogout }) {
   }
 
   return (
-    <div className="layout">
-      <aside>
-        <div className="brand"><b>FITHOU</b><span>Đồ án và Khóa luận tốt nghiệp</span></div>
-        <nav>
+    <div className={sidebarOpen ? 'layout' : 'layout sidebar-closed'}>
+      <aside id="workspace-sidebar" className="workspace-sidebar" hidden={!sidebarOpen}>
+        <a className="brand" href={'#' + slug(HOME)}>
+          <img className="brand-logo" src={fithouLogo} alt="" width="54" height="44" />
+          <span><b>FITHOU</b><small>Đồ án và khóa luận</small></span>
+        </a>
+        <nav aria-label="Các phân hệ">
           {menu.map((name) => (
-            <button key={name} aria-current={name === current} onClick={() => setCurrent(name)}><i>{MODULES.findIndex((m) => m.name === name) + 1}</i>{name}</button>
+            <a key={name} aria-current={name === current ? 'page' : undefined} href={'#' + slug(name)} onClick={() => setCurrent(name)}>
+              <span className="nav-icon" aria-hidden="true">{NAV_ICONS[name]}</span>{name}
+            </a>
           ))}
         </nav>
+        <div className="sidebar-note"><b>Khoa Công nghệ thông tin</b><small>Trường Đại học Mở Hà Nội</small></div>
       </aside>
       <div className="content">
-        <header>
-          <span className="avatar">{initials}</span>
+        <header className="workspace-header">
+          <div className="workspace-heading">
+            <button type="button" className="btn sidebar-toggle" aria-expanded={sidebarOpen} aria-controls="workspace-sidebar"
+              onClick={() => setSidebarOpen((open) => !open)}>
+              <span aria-hidden="true">☰</span> {sidebarOpen ? 'Ẩn menu' : 'Mở menu'}
+            </button>
+            <span className="workspace-location">{current}</span>
+          </div>
           <span className="who"><b>{user.hoTen}</b><small>{ROLE_NAMES[role]}</small></span>
-          {state.currentUserId && !state.mustChangePassword && <Notices state={state} />}
-          <button className="btn ghost" onClick={reload}>Tải lại</button>
-          <Action action={PASSWORD} state={state} reload={reload} notify={setToast} autoOpen={state.mustChangePassword} />
-          <button className="btn" onClick={logout}>Đăng xuất</button>
+          <div className="workspace-account-actions">
+            {state.currentUserId && !state.mustChangePassword && <Notices state={state} />}
+            <button className="btn ghost" onClick={reload}>Tải lại</button>
+            <Action action={PASSWORD} state={state} reload={reload} notify={setToast} autoOpen={state.mustChangePassword} />
+            <button className="btn" onClick={logout}>Đăng xuất</button>
+          </div>
         </header>
         <main>
-          <h1>{current}</h1>
+          <h1>{current === HOME ? 'Tổng quan đồ án' : current}</h1>
           {error && <p role="alert" className="alert">{error}</p>}
           {state.mustChangePassword && <p className="warning">Bạn đang dùng mật khẩu được cấp. Hãy bấm “Đổi mật khẩu” ở góc trên.</p>}
-          {current === HOME && !state.mustChangePassword && <Overview state={state} todo={todo} open={setCurrent} editDeadlines={MODULES.flatMap((m) => m.actions)
+          {current === HOME && !state.mustChangePassword && <Overview state={view} todo={todo} open={setCurrent} destinations={menu} taskAction={taskAction} editDeadlines={MODULES.flatMap((m) => m.actions)
             .filter((a) => a.title === 'Thiết lập mốc hạn' && allowed(a))
             .map((a) => <Action key={role} action={a} label="Sửa mốc hạn" state={state} reload={reload} notify={setToast} />)} />}
           {current === HOME && ['BCN', 'TBM', 'GVU'].includes(role) && !state.mustChangePassword && state.de_tai && <Insights state={state} />}
