@@ -31,7 +31,7 @@
 | | Xuất biểu mẫu ra PDF (cần phông tiếng Việt trên máy chủ, xem `PDF_FONT`) | ✅ |
 | | Tải tệp lên và mở tệp | ✅ |
 | | Đọc nội dung báo cáo Word/PDF (cho trợ lý phản biện) | ✅ mới thử tệp Word |
-| | Lưu tệp bằng MinIO | ⬜ đang lưu trên đĩa |
+| | Lưu tệp trong thư mục riêng trên máy chủ | ✅ |
 | | Danh sách "việc cần làm" ở Tổng quan | ✅ |
 | | Giao diện trên điện thoại | 🟡 mới thử bằng giả lập 375 px, chưa thử máy thật |
 
@@ -70,7 +70,7 @@ Bản PHP đã chạy đủ luồng nằm ở `code_du_an`, dùng làm tài li�
 ## Chạy
 JDK 17 trở lên, Maven, Node.js 20 trở lên, Docker Desktop.
 1. Chép `.env.example` thành `.env`, điền mật khẩu và `JWT_SECRET`.
-2. `docker compose up -d` (PostgreSQL có pgvector). MinIO chưa dùng và không còn image chính thức, xem ghi chú trong `docker-compose.yml`.
+2. `docker compose up -d` (PostgreSQL có pgvector).
 3. Trong `backend`: `mvn spring-boot:run` (cổng 8081). Flyway tự tạo bảng và dữ liệu mẫu.
 4. Trong `frontend`: `npm install`, `npm run dev` (cổng 5173).
 
@@ -85,4 +85,4 @@ JDK 17 trở lên, Maven, Node.js 20 trở lên, Docker Desktop.
 
 Tài liệu API (Swagger UI): http://localhost:8081/swagger-ui.html. Gọi `/api/auth/login` lấy `data.token`, bấm Authorize rồi dán token để thử các API. Đặc tả JSON ở `/v3/api-docs`.
 
-Tài khoản mẫu: xem `V2__du_lieu_mau.sql`, mật khẩu `123456`.
+Tài khoản mẫu: xem `V2__du_lieu_mau.sql`, mật khẩu `123456`. Sinh viên mẫu dùng mã dạng `22A1001D0101` (đổi ở `V20`).

@@ -22,16 +22,19 @@ public class ThucHienService {
     private final TopicRules rules;
     private final AuditService audit;
     private final Me me;
+    private final NhatKyRepo logs;
 
-    public ThucHienService(NopSanPhamDotRepo submissions, TopicRules rules, AuditService audit, Me me) {
+    public ThucHienService(NopSanPhamDotRepo submissions, TopicRules rules, AuditService audit, Me me, NhatKyRepo logs) {
         this.submissions = submissions;
         this.rules = rules;
         this.audit = audit;
         this.me = me;
+        this.logs = logs;
     }
 
     public Res submitProgress(long id, Body in) {
-        var t = rules.memberTopic(id, 2, 3, "Chỉ nộp tiến độ khi đề tài đã được phê duyệt và trước khi kết thúc BC2.");
+        var t = rules.memberTopic(id, 2, 5, "Chỉ nộp tiến độ khi đề tài đã được phê duyệt và chưa bảo vệ.");
+        if (t.dt().trangThaiDeTai.equals("KHONG_DU_DK")) throw ApiException.xungDot("Đề tài không đủ điều kiện bảo vệ nên không nộp tiến độ nữa.");
         String moc = in.strOr("moc_tien_do", "TUAN_BM04");
         int week = in.intOr("tuan_thu", 1);
         String report = in.tep("tep_bao_cao_url", Body.TAI_LIEU);
@@ -45,7 +48,8 @@ public class ThucHienService {
             }
             DotDoAn dot = rules.cohortOf(t.nhom());
             LocalDate han = moc.equals("BC1") ? dot.hanNopBc1 : dot.hanNopBc2;
-            if (han != null && LocalDate.now().isAfter(han)) throw ApiException.xungDot("Đã quá hạn nộp " + moc + ".");
+            // Giáo vụ đã yêu cầu bổ sung thì vẫn nộp lại được sau hạn, nếu không nhóm bị kẹt.
+            if (han != null && LocalDate.now().isAfter(han) && yeuCauBoSung(t.dt()) == null) throw ApiException.xungDot("Đã quá hạn nộp " + moc + ".");
         }
         NopSanPhamDot n = new NopSanPhamDot();
         n.maDeTai = id;
@@ -73,7 +77,7 @@ public class ThucHienService {
         if (!grade.isEmpty() && !List.of("DAT", "SUA_LAI", "KHONG_DAT").contains(grade)) throw ApiException.sai("Mức đánh giá không hợp lệ.");
         boolean ok = grade.isEmpty() ? in.requireBool("approve", "Vui lòng chọn đồng ý hoặc không đồng ý.") : grade.equals("DAT");
         int rank = TopicRules.rank(t.dt());
-        if (rank < 2 || rank > 3) throw ApiException.xungDot("Đề tài không ở giai đoạn xét tiến độ.");
+        if (rank < 2 || rank > (moc.equals("TUAN_BM04") ? 5 : 3) || t.dt().trangThaiDeTai.equals("KHONG_DU_DK")) throw ApiException.xungDot("Đề tài không ở giai đoạn xét tiến độ.");
         if (moc.equals("TUAN_BM04")) {
             // Nhận xét nằm trên bài nộp tuần, nên chưa có bài thì phải báo chứ không bỏ qua.
             long maNop = in.intOr("ma_nop", 0); // có chọn bài thì ghi đúng bài đó, không thì bài tuần mới nhất
@@ -113,12 +117,32 @@ public class ThucHienService {
         return cu + "\nNgày " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ": " + moi;
     }
 
+    /** Nội dung Giáo vụ yêu cầu bổ sung cho báo cáo BC1, BC2 đang nộp; null khi không có hoặc nhóm đã nộp bản mới. */
+    public String yeuCauBoSung(DeTai dt) {
+        if (!dt.trangThaiDeTai.startsWith("DU_DK_BC")) return null;
+        String moc = dt.trangThaiDeTai.substring("DU_DK_".length());
+        NhatKy n = logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("YEU_CAU_BO_SUNG_" + moc, String.valueOf(dt.maDeTai)).orElse(null);
+        if (n == null) return null;
+        long moiNhat = submissions.findFirstByMaDeTaiAndMocTienDoOrderByMaNopDesc(dt.maDeTai, moc).map(x -> x.maNop).orElse(0L);
+        return ((Number) n.duLieuMoiJson.get("ma_nop")).longValue() == moiNhat ? String.valueOf(n.duLieuMoiJson.get("ly_do")) : null;
+    }
+
+    /** Giáo vụ tiếp nhận báo cáo {bc}, hoặc yêu cầu bổ sung {bc, approve: false, ly_do} (3.8). */
     public Res gvuSignBc(long id, Body in) {
         me.require("GVU");
         int bc = in.intOr("bc", 1);
         if (bc != 1 && bc != 2) throw ApiException.sai("Chỉ ký nhận báo cáo lần 1 hoặc lần 2.");
         var t = rules.topic(id);
         if (!submissions.existsByMaDeTaiAndMocTienDo(id, "BC" + bc)) throw ApiException.xungDot("Nhóm chưa nộp hồ sơ báo cáo này.");
+        boolean daNhan = Boolean.TRUE.equals(bc == 2 ? t.dt().kyNhanBc2 : t.dt().kyNhanBc1);
+        if (Boolean.FALSE.equals(in.bool("approve"))) {
+            if (daNhan || !t.dt().trangThaiDeTai.equals("DU_DK_BC" + bc)) throw ApiException.xungDot("Báo cáo này đã được tiếp nhận hoặc đã chấm, không yêu cầu bổ sung được nữa.");
+            String lyDo = in.lyDoTraLai("nhóm biết cần bổ sung gì");
+            long maNop = submissions.findFirstByMaDeTaiAndMocTienDoOrderByMaNopDesc(id, "BC" + bc).orElseThrow().maNop;
+            audit.log("YEU_CAU_BO_SUNG_BC" + bc, "de_tai", id, null, Map.of("ly_do", lyDo, "ma_nop", maNop));
+            return Res.ok("Đã yêu cầu nhóm bổ sung và nộp lại.");
+        }
+        if (yeuCauBoSung(t.dt()) != null && t.dt().trangThaiDeTai.equals("DU_DK_BC" + bc)) throw ApiException.xungDot("Đang chờ nhóm nộp lại bản bổ sung.");
         if (bc == 2) t.dt().kyNhanBc2 = true;
         else t.dt().kyNhanBc1 = true;
         audit.log("KY_NHAN_DK_BC" + bc, "de_tai", id, null, Map.of("ky_nhan_bc" + bc, true));

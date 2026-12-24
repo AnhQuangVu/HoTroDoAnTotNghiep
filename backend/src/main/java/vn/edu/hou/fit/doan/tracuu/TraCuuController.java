@@ -25,6 +25,14 @@ public class TraCuuController {
     @GetMapping("/archive")
     public Res archive() { return Res.data(state.archive()); }
 
+    @Operation(summary = "Nhật ký hệ thống cũ hơn mốc đã xem")
+    @GetMapping("/admin/logs")
+    public Res logs(@RequestParam long truoc) { return Res.data(state.olderLogs(truoc)); }
+
+    @Operation(summary = "Bảng điểm đã khóa sổ của một đợt")
+    @GetMapping("/grades")
+    public Res grades(@RequestParam("ma_dot") String maDot) { return Res.data(state.lockedGrades(maDot)); }
+
     @Operation(summary = "Danh sách đợt đồ án")
     @GetMapping("/cohorts")
     public Res cohorts() { return Res.data(state.cohortList()); }

@@ -76,7 +76,7 @@ public class XetBaoVeService {
         if (content.isEmpty()) throw ApiException.sai("Vui lòng ghi nội dung cần sửa.");
         var t = rules.topic(id);
         if (!me.id().equals(t.dt().maGvpb)) throw ApiException.cam("Chỉ giảng viên phản biện được phân công mới góp ý được.");
-        if (reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").isPresent()) throw ApiException.xungDot("Đã ghi phiếu BM-08, không mở lại vòng góp ý.");
+        if (reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").isPresent()) throw ApiException.xungDot("Đã ghi phiếu nhận xét phản biện, không mở lại vòng góp ý.");
         // Sinh viên chưa trả lời góp ý trước thì nối thêm, không làm mất góp ý đó.
         boolean chuaTraLoi = t.dt().pbYeuCauSua != null && t.dt().pbPhanHoi == null;
         t.dt().pbYeuCauSua = chuaTraLoi ? t.dt().pbYeuCauSua + "\n" + content : content;
@@ -134,7 +134,7 @@ public class XetBaoVeService {
         boolean ok = in.requireBool("approve", "Thiếu quyết định đồng ý hoặc không đồng ý.");
         var t = rules.topic(id);
         if (!me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn mới cho phép đăng ký bảo vệ.");
-        if (t.dt().dkBaoVeQt10 != 1) throw ApiException.xungDot("Không có đăng ký bảo vệ đang chờ cho phép.");
+        if (t.dt().dkBaoVeQt10 != 1 || !t.dt().trangThaiDeTai.equals("DA_CHAM_BC2")) throw ApiException.xungDot("Không có đăng ký bảo vệ đang chờ cho phép.");
         String lyDo = ok ? "" : in.lyDoTraLai("sinh viên hoàn thiện rồi xin lại");
         t.dt().dkBaoVeQt10 = ok ? 2 : 0;
         audit.log(ok ? "GVHD_CHO_DANG_KY_BV" : "GVHD_KHONG_CHO_DANG_KY_BV", "de_tai", id, null, Map.of("dk_bao_ve_qt10", t.dt().dkBaoVeQt10, "ly_do", lyDo));
@@ -145,10 +145,10 @@ public class XetBaoVeService {
         var t = rules.memberTopic(id, 4, 4, "Chưa thể nộp hồ sơ bảo vệ ở giai đoạn hiện tại.");
         if (t.dt().dkBaoVeQt10 != 2) throw ApiException.xungDot("Cần được giảng viên hướng dẫn cho phép đăng ký bảo vệ trước khi nộp hồ sơ.");
         LocalDate han = rules.cohortOf(t.nhom()).hanNopHoSoBv;
-        if (han != null && LocalDate.now().isAfter(han)) throw ApiException.xungDot("Đã quá hạn nộp hồ sơ bảo vệ.");
+        if (han != null && LocalDate.now().isAfter(han) && yeuCauBoSung(id) == null) throw ApiException.xungDot("Đã quá hạn nộp hồ sơ bảo vệ.");
         // Đủ các bản mềm trong checklist BM-09 (FR-05.3).
         List<String> missing = new java.util.ArrayList<>();
-        String[][] required = {{"bm02_url", "Phiếu thông tin BM-02"}, {"bao_cao_url", "Báo cáo toàn văn"}, {"tom_tat_url", "Bản tóm tắt"},
+        String[][] required = {{"bm02_url", "Phiếu thông tin đề tài"}, {"bao_cao_url", "Báo cáo toàn văn"}, {"tom_tat_url", "Bản tóm tắt"},
                 {"slide_url", "Slide"}, {"source_code_url", "Mã nguồn"}};
         for (String[] x : required) {
             if (in.str(x[0]).isEmpty()) missing.add(x[1]);
@@ -164,17 +164,58 @@ public class XetBaoVeService {
         h.duDieuKienHoSo = false;
         dossiers.save(h);
         audit.log("NOP_BM09_QT13", "ho_so_bao_ve_bm09", id, null, Map.of("bao_cao", h.baoCaoUrl));
-        return Res.ok("Đã nộp bộ hồ sơ bảo vệ BM-09 (chờ Giáo vụ kiểm tra).");
+        return Res.ok("Đã nộp bộ hồ sơ bảo vệ (chờ Giáo vụ kiểm tra).");
     }
 
-    public Res verifyBm09(long id) {
+    /** Nội dung Giáo vụ yêu cầu bổ sung hồ sơ bảo vệ; null khi không có hoặc nhóm đã nộp lại. */
+    public String yeuCauBoSung(long id) {
+        return audit.lyDoDangCho("YEU_CAU_BO_SUNG_HO_SO", String.valueOf(id), "NOP_BM09_QT13", String.valueOf(id));
+    }
+
+    private boolean khongAiDuDieuKien(DeTai dt) {
+        return rules.memberIds(dt.maNhom).stream().noneMatch(sv -> TopicRules.eligible(users.findById(sv).orElseThrow()));
+    }
+
+    /**
+     * Giáo vụ kết luận nhóm không đủ điều kiện bảo vệ: hết hạn mà chưa có hồ sơ, hoặc không sinh viên nào đủ điều kiện.
+     * Không tự đặt điểm: báo cáo chưa có quy định điểm cho trường hợp này.
+     */
+    public Res concludeIneligible(long id, Body in) {
+        me.require("GVU");
+        var t = rules.topic(id);
+        if (!t.dt().trangThaiDeTai.equals("DA_CHAM_BC2") || verified(id)) {
+            throw ApiException.xungDot("Chỉ kết luận khi đề tài đã xong BC2 và chưa có hồ sơ bảo vệ được xác nhận.");
+        }
+        if (!khongAiDuDieuKien(t.dt())) {
+            LocalDate han = rules.cohortOf(t.nhom()).hanNopHoSoBv;
+            if (han == null || !LocalDate.now().isAfter(han)) throw ApiException.xungDot("Chưa hết hạn nộp hồ sơ bảo vệ nên chưa kết luận được.");
+            if (dossiers.findByMaDeTai(id).isPresent() && yeuCauBoSung(id) == null) {
+                throw ApiException.xungDot("Nhóm đã nộp hồ sơ. Hãy kiểm tra hồ sơ trước.");
+            }
+        }
+        String lyDo = in.str("ly_do");
+        if (lyDo.isEmpty()) throw ApiException.sai("Vui lòng ghi lý do không đủ điều kiện bảo vệ.");
+        t.dt().trangThaiDeTai = "KHONG_DU_DK";
+        audit.log("KET_LUAN_KHONG_DU_DK", "de_tai", id, Map.of("trang_thai", "DA_CHAM_BC2"), Map.of("trang_thai", "KHONG_DU_DK", "ly_do", lyDo));
+        return Res.ok("Đã kết luận nhóm không đủ điều kiện bảo vệ.");
+    }
+
+    /** Xác nhận đủ hồ sơ, hoặc {approve: false, ly_do} để nhóm bổ sung (4.4). */
+    public Res verifyBm09(long id, Body in) {
         me.require("GVU");
         var t = rules.topic(id);
         HoSoBaoVe h = dossiers.findByMaDeTai(id).orElseThrow(() -> ApiException.xungDot("Sinh viên chưa nộp hồ sơ bảo vệ."));
         if (TopicRules.rank(t.dt()) != 4) {
             throw ApiException.xungDot("Chỉ xác nhận hồ sơ khi đề tài đã xong báo cáo chuyên môn và chưa được xếp vào giai đoạn bảo vệ.");
         }
-        if (rules.memberIds(t.dt().maNhom).stream().noneMatch(sv -> TopicRules.eligible(users.findById(sv).orElseThrow()))) {
+        if (yeuCauBoSung(id) != null) throw ApiException.xungDot("Đang chờ nhóm nộp lại hồ sơ đã bổ sung.");
+        if (Boolean.FALSE.equals(in.bool("approve"))) {
+            if (h.duDieuKienHoSo) throw ApiException.xungDot("Hồ sơ đã được xác nhận đủ, không yêu cầu bổ sung được nữa.");
+            String lyDo = in.lyDoTraLai("nhóm biết cần bổ sung gì");
+            audit.log("YEU_CAU_BO_SUNG_HO_SO", "de_tai", id, null, Map.of("ly_do", lyDo));
+            return Res.ok("Đã yêu cầu nhóm bổ sung hồ sơ.");
+        }
+        if (khongAiDuDieuKien(t.dt())) {
             throw ApiException.xungDot("Không sinh viên nào trong nhóm đủ điều kiện bảo vệ (sức khỏe, kỷ luật, học phí).");
         }
         h.duDieuKienHoSo = true;
@@ -206,7 +247,7 @@ public class XetBaoVeService {
         }
         if (TopicRules.rank(t.dt()) >= 6) throw ApiException.xungDot("Đề tài đã bảo vệ, không đổi giảng viên phản biện được nữa.");
         if (t.dt().maGvpb != null && !gv.equals(t.dt().maGvpb) && reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").isPresent()) {
-            throw ApiException.xungDot("Giảng viên phản biện hiện tại đã lập phiếu BM-08 nên không đổi người được nữa.");
+            throw ApiException.xungDot("Giảng viên phản biện hiện tại đã lập phiếu nhận xét nên không đổi người được nữa.");
         }
         if (me.is("TBM")) {
             String dept = users.findById(me.id()).orElseThrow().maBoMon;
@@ -241,11 +282,11 @@ public class XetBaoVeService {
         if (content.isEmpty()) throw ApiException.sai("Vui lòng nhập nội dung nhận xét.");
         if (!kind.equals("BM07_GVHD") && !kind.equals("BM08_GVPB")) throw ApiException.sai("Loại phiếu không hợp lệ.");
         boolean bm07 = kind.equals("BM07_GVHD");
-        if (!bm07 && agree && questions.size() < 2) throw ApiException.sai("Phiếu phản biện BM-08 phải có tối thiểu 02 câu hỏi phản biện.");
+        if (!bm07 && agree && questions.size() < 2) throw ApiException.sai("Phiếu nhận xét phản biện phải có tối thiểu 02 câu hỏi phản biện.");
 
         var t = rules.topic(id);
-        if (bm07 && !me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn mới ghi được phiếu BM-07.");
-        if (!bm07 && !me.id().equals(t.dt().maGvpb)) throw ApiException.cam("Chỉ giảng viên phản biện được phân công mới ghi được phiếu BM-08.");
+        if (bm07 && !me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn mới ghi được phiếu nhận xét hướng dẫn.");
+        if (!bm07 && !me.id().equals(t.dt().maGvpb)) throw ApiException.cam("Chỉ giảng viên phản biện được phân công mới ghi được phiếu nhận xét phản biện.");
         if (TopicRules.rank(t.dt()) < 4) throw ApiException.xungDot("Đề tài chưa hoàn thành BC2 nên chưa thể ghi phiếu nhận xét.");
         if (TopicRules.rank(t.dt()) >= 6) throw ApiException.xungDot("Đề tài đã bảo vệ, không thể sửa phiếu nhận xét.");
         if (!verified(id)) throw ApiException.xungDot("Hồ sơ bảo vệ chưa được Giáo vụ xác nhận nên chưa thể ghi phiếu nhận xét.");
@@ -257,7 +298,11 @@ public class XetBaoVeService {
         if (agree) {
             for (String sv : team) {
                 if (bm07 && (!Body.isNumber(Body.asMap(hd.get(sv)).get("a11")) || !Body.isNumber(Body.asMap(hd.get(sv)).get("a22")))) {
-                    throw ApiException.sai("Phiếu BM-07 phải có điểm A11 và A22 của tất cả sinh viên (thang 0–10).");
+                    throw ApiException.sai("Phiếu nhận xét hướng dẫn phải có điểm A11 và A22 của tất cả sinh viên (thang 0–10).");
+                }
+                // thiếu điểm đề cương thì điểm tổng kết tính sai, nên phải chấm xong trước khi cho bảo vệ
+                if (bm07 && rules.editableScore(id, sv).a12_10 == null) {
+                    throw ApiException.xungDot("Bạn chưa chấm điểm đề cương cho nhóm này. Hãy vào Đăng ký đề tài, bấm Chấm điểm đề cương rồi lập phiếu nhận xét.");
                 }
                 if (!bm07 && !Body.isNumber(pb.get(sv))) throw ApiException.sai("Vui lòng nhập điểm phản biện cho tất cả sinh viên (thang 0–10).");
             }
@@ -288,6 +333,7 @@ public class XetBaoVeService {
         }
         promote(id);
         audit.log(bm07 ? "NOP_BM07_UC14A" : "NOP_BM08_UC14B", "nhan_xet_bm07_bm08", n.maNx, null, Map.of("ket_luan", agree));
+        if (!agree) audit.log("KET_LUAN_KHONG_CHO_BAO_VE", "de_tai", id, null, Map.of("ly_do", content));
         return Res.ok(Map.of("ma_nx", n.maNx), "Đã lưu phiếu nhận xét.");
     }
 }

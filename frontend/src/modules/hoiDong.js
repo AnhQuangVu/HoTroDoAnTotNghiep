@@ -1,14 +1,11 @@
-import { missingFor, unsigned, waitingDefense } from '../rows.js'
+import { inMyDepartment, missingFor, unsigned, waitingDefense } from '../rows.js'
 import { person, topic, lecturers, councils, councilTopics, F, Opt, Sel, fixed, approve, without, slotTable, postponeTable } from './chung.js'
 
 // còn sinh viên chưa đạt lần 1 hoặc được hoãn, và chưa có buổi nào đang chờ; máy chủ kiểm tra tiếp hạn 45 ngày
 const canRetake = (s, t) => t.sv_cho_bao_ve?.length > 0 && !waitingDefense(s, t)
-// Trưởng bộ môn chỉ lập hội đồng cho đề tài của bộ môn mình.
-const inMyDepartment = (s, t) => {
-  const dept = s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)?.ma_bo_mon
-  return !dept || s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)?.ma_bo_mon === dept
-}
-const sameTime = (h, at) => !!at && h.trang_thai !== 'YEU_CAU_SUA' && h.ca_hop?.slice(0, 16) === at.slice(0, 16)
+// Cùng ngày và cùng buổi (trước 12:00 là sáng), khớp với kiểm tra ở máy chủ; giờ kết thúc không cố định nên không so theo giờ.
+const session = (at) => at && `${at.slice(0, 10)} ${at.slice(11, 13) < '12' ? 'sáng' : 'chiều'}`
+const sameSession = (h, at) => !!at && !['YEU_CAU_SUA', 'HET_DE_TAI'].includes(h.trang_thai) && session(h.ca_hop) === session(at)
 
 /** Đề tài của bộ môn đang chờ lập hội đồng loại này (đề tài ở hội đồng bị trả lại thì tính vào việc lập lại). */
 export const needCouncil = (s, kind) => (s.de_tai || []).filter((t) => inMyDepartment(s, t) && !missingFor(s, t, kind)
@@ -38,8 +35,8 @@ const LAP = {
     if (picked.length >= 3 && picked.length % 2 === 0) return 'Hội đồng cần số thành viên lẻ (3 hoặc 5 giảng viên).'
     const topicGvhds = (v.de_tai_ids || []).map((tid) => s.nhom_sv?.find((g) => g.ma_nhom === topic(s, tid)?.ma_nhom)?.ma_gvhd).filter(Boolean)
     if (v.chu_tich && topicGvhds.includes(v.chu_tich)) return `Chủ tịch (${person(s, v.chu_tich)}) đang là GVHD của đề tài được chọn — phải đổi Chủ tịch.`
-    const busy = (s.hoi_dong || []).filter((h) => sameTime(h, v.ca_hop) && h.thanh_vien.some((m) => picked.includes(m.ma_gv)))
-    if (busy.length) return `Có giảng viên đã ở hội đồng “${busy[0].ten_hd}” trong cùng giờ này.`
+    const busy = (s.hoi_dong || []).filter((h) => sameSession(h, v.ca_hop) && h.thanh_vien.some((m) => picked.includes(m.ma_gv)))
+    if (busy.length) return `Có giảng viên đã ở hội đồng “${busy[0].ten_hd}” trong cùng buổi này.`
     if (topicGvhds.some((gv) => picked.includes(gv))) return 'Lưu ý: Có GVHD của đề tài nằm trong hội đồng (chỉ hợp lệ ở vị trí Ủy viên hội đồng Bảo vệ 5 người).'
     const out = v.loai_hd ? (s.de_tai || []).filter((t) => inMyDepartment(s, t)).map((t) => [t.ten_de_tai, missingFor(s, t, v.loai_hd)]).filter(([, why]) => why) : []
     return out.length ? `Đề tài chưa chọn được: ${out.map(([n, why]) => `${n} (${why})`).join('; ')}.` : ''
@@ -102,8 +99,8 @@ export const hoiDong = {
         if (new Set(picked).size < picked.length) return 'Một giảng viên đang được chọn trùng ở nhiều vị trí trong cùng hội đồng.'
         if (picked.length >= 3 && picked.length % 2 === 0) return 'Hội đồng cần số thành viên lẻ (3 hoặc 5 giảng viên).'
         const mine = s.hoi_dong?.find((h) => String(h.ma_hd) === String(v.id))
-        const busy = mine && (s.hoi_dong || []).filter((h) => h.ma_hd !== mine.ma_hd && sameTime(h, mine.ca_hop) && h.thanh_vien.some((m) => picked.includes(m.ma_gv)))
-        return busy?.length ? `Có giảng viên đã ngồi hội đồng “${busy[0].ten_hd}” trong cùng giờ họp.` : ''
+        const busy = mine && (s.hoi_dong || []).filter((h) => h.ma_hd !== mine.ma_hd && sameSession(h, mine.ca_hop) && h.thanh_vien.some((m) => picked.includes(m.ma_gv)))
+        return busy?.length ? `Có giảng viên đã ngồi hội đồng “${busy[0].ten_hd}” trong cùng buổi này.` : ''
       },
       validate: (v, s) => {
         const cur = councilSeats(s, v.id)
@@ -125,8 +122,8 @@ export const hoiDong = {
     { title: 'Xếp phòng hội đồng', submitLabel: 'Lưu phòng', warn: (s, v) => {
       const mine = s.hoi_dong?.find((h) => String(h.ma_hd) === v.id)
       const room = v.phong_hoc?.trim().toLowerCase()
-      const clash = mine && room && s.hoi_dong.find((h) => h.ma_hd !== mine.ma_hd && sameTime(h, mine.ca_hop) && h.phong_hoc?.trim().toLowerCase() === room)
-      return clash ? `Phòng này đã xếp cho “${clash.ten_hd}” trong cùng giờ.` : ''
+      const clash = mine && room && s.hoi_dong.find((h) => h.ma_hd !== mine.ma_hd && sameSession(h, mine.ca_hop) && h.phong_hoc?.trim().toLowerCase() === room)
+      return clash ? `Phòng này đã xếp cho “${clash.ten_hd}” trong cùng buổi.` : ''
     }, roles: ['GVU'], path: (v) => `/councils/${v.id}/room`, fields: [Sel('id', 'Hội đồng', councils), F('phong_hoc', 'Phòng học')], body: without('id') },
     { title: 'Nộp đơn xin hoãn bảo vệ', submitLabel: 'Nộp đơn', roles: ['SV'], warn: () => 'Vắng mà không được Khoa đồng ý hoãn thì nhận điểm 0. Được đồng ý thì bạn bảo vệ vào buổi sau. Mỗi sinh viên chỉ được hoãn một lần.', path: (v) => `/councils/${v.hd}/topics/${v.topic}/postpone-request`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), F('ly_do', 'Lý do xin hoãn', { type: 'textarea' })], body: without('hd', 'topic') },
     { title: 'Duyệt đơn xin hoãn bảo vệ', submitLabel: 'Gửi quyết định', roles: ['BCN'], path: (v) => `/councils/postpone-requests/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Đơn', (s) => (s.don_hoan_bao_ve || []).map((x) => [String(x.ma_don), person(s, x.ma_sv)])), approve('Quyết định', { yes: 'Đồng ý', no: 'Từ chối' }), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },

@@ -378,7 +378,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
     const v = { ...values, ...preset }
     fields.forEach((f) => { if (f.type === 'bool' && v[f.name]) v[f.name] = v[f.name] === '1' })
     try {
-      const res = await api(action.path(v), action.body ? action.body(v, state) : v)
+      const res = action.send ? await action.send(v, state) : await api(action.path(v), action.body ? action.body(v, state) : v)
       confirmDialog.current?.close()
       const accounts = res.data?.accounts?.length ? res.data.accounts : res.data?.password ? [{ ma_nd: v.id, password: res.data.password }] : null
       if (accounts || res.data?.errors?.length || res.data?.warnings?.length) {
@@ -419,8 +419,6 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
     }
     await sendRequest()
   }
-
-  if (action.run) return <button className="btn" onClick={() => action.run(state)}>{action.title}</button>
 
   const hasRequired = fields.some((f) => f.required)
 

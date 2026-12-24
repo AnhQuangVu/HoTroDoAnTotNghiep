@@ -10,6 +10,7 @@ import { Action, Table } from './ui.jsx'
 import Assistant from './assistant.jsx'
 import Forms from './forms.jsx'
 import { MODULES } from './modules/index.js'
+import { ineligible } from './modules/chung.js'
 import { about, closedOn, labelOf, ownTopic, ROW_ACTIONS } from './rows.js'
 import { ROLE_NAMES } from './labels.js'
 import { tasks } from './tasks.js'
@@ -81,9 +82,10 @@ function Workspace({ user, onLogout }) {
   const [role, setRole] = useState(user.activeRole)
   const hash = useHash()
   const [focus, setFocus] = useState(null) // dòng cần làm, chọn từ “Việc cần làm”
-  const setCurrent = (name, target = null) => { setFocus(target); location.hash = slug(name); window.scrollTo(0, 0) }
+  const setCurrent = (name, target = null) => { setFocus(target); setCandidateTab(''); location.hash = slug(name); window.scrollTo(0, 0) }
   const [state, setState] = useState({})
   const [adminTab, setAdminTab] = useState('dot')
+  const [candidateTab, setCandidateTab] = useState('')
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
 
@@ -128,7 +130,10 @@ function Workspace({ user, onLogout }) {
   }, [current])
   const mine = page?.actions.filter(allowed) || []
   const actions = mine.filter((a) => !ROW_ACTIONS[a.title] && (!a.when || a.when(state))) // thao tác khả dụng ở giai đoạn hiện tại
-  const buttons = actions.filter((a) => !a.custom)
+  // Giáo vụ xem sinh viên chưa đủ điều kiện ở thẻ riêng
+  const splitTabs = current === 'Đăng ký đề tài' && role === 'GVU'
+  const inCandidateTab = (x) => !splitTabs || (x.tab || '') === candidateTab
+  const buttons = actions.filter((a) => !a.custom && inCandidateTab(a))
   const titled = (a) => ({ ...a, title: TITLES[role]?.[a.title] || a.title })
 
   const todo = tasks(state.mustChangePassword ? {} : state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
@@ -163,8 +168,8 @@ function Workspace({ user, onLogout }) {
         buttons.push(<BusyButton key="zip" run={() => download(`/api/councils/${row.ma_hd}/forms.zip`, `hoi-dong-${row.ma_hd}.zip`).catch((e) => setToast(e.message))}>Biểu mẫu (.zip)</BusyButton>)
       }
       if (kind === 'bm01') {
-        buttons.push(<BusyButton key="pdf" run={() => download(`/api/petitions/${row.ma_bm01}/form?format=pdf`, 'BM-01.pdf').catch((e) => setToast(e.message))}>Tải PDF</BusyButton>)
-        buttons.push(<BusyButton key="word" run={() => download(`/api/petitions/${row.ma_bm01}/form`, 'BM-01.docx').catch((e) => setToast(e.message))}>Tải Word</BusyButton>)
+        buttons.push(<BusyButton key="pdf" run={() => download(`/api/petitions/${row.ma_bm01}/form?format=pdf`, 'Đơn xét riêng.pdf').catch((e) => setToast(e.message))}>Tải PDF</BusyButton>)
+        buttons.push(<BusyButton key="word" run={() => download(`/api/petitions/${row.ma_bm01}/form`, 'Đơn xét riêng.docx').catch((e) => setToast(e.message))}>Tải Word</BusyButton>)
       }
       return buttons.length ? buttons : null
     }
@@ -172,8 +177,9 @@ function Workspace({ user, onLogout }) {
   // bảng trống: nói người dùng làm gì tiếp, kèm nút làm ngay nếu có
   const emptyHint = (title) => {
     if (role !== 'SV') return undefined
-    const hasGroup = !!state.nhom_sv?.length
-    const hasGvhd = !!state.nhom_sv?.[0]?.ma_gvhd
+    const group = state.nhom_sv?.find((g) => g.ma_dot === state.dot_do_an?.ma_dot)
+    const hasGroup = !!group
+    const hasGvhd = !!group?.ma_gvhd
     const [text, name] = title === 'Nhóm sinh viên' ? ['Bạn chưa có nhóm. Giáo vụ Khoa lập nhóm theo mã nhóm bạn khai trên form đăng ký.']
       : title === 'Đề tài' ? (hasGroup ? !hasGvhd ? ['Nhóm bạn chưa có giảng viên hướng dẫn. Khoa phân công xong thì bạn đăng ký đề tài ở đây.'] : (closedOn(state, 'Đăng ký đề tài và nộp đề cương')
         ? [`Đã hết hạn nộp đề cương từ ${closedOn(state, 'Đăng ký đề tài và nộp đề cương')}. Hãy liên hệ Giáo vụ Khoa.`]
@@ -182,6 +188,17 @@ function Workspace({ user, onLogout }) {
     if (!text) return undefined
     const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === name && allowed(a))
     return <>{text}{action && <Action key={title} action={action} state={state} reload={reload} notify={setToast} />}</>
+  }
+
+  // máy chủ gửi 120 dòng nhật ký mới nhất; bấm để tải tiếp các dòng cũ hơn
+  async function olderLogs() {
+    try {
+      const { data } = await api('/admin/logs?truoc=' + state.nhat_ky_he_thong.at(-1).ma_log)
+      if (!data.length) return setToast('Đã tải hết nhật ký.')
+      setState((s) => ({ ...s, nhat_ky_he_thong: [...s.nhat_ky_he_thong, ...data] }))
+    } catch (e) {
+      setToast(e.message)
+    }
   }
 
   const initials = user.hoTen.split(' ').slice(-2).map((w) => w[0]).join('')
@@ -249,9 +266,17 @@ function Workspace({ user, onLogout }) {
                   </div>
                 )}
                 {shownTables.map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
+                {adminTab === 'taikhoan' && state.nhat_ky_he_thong?.length > 0 && <p><BusyButton run={olderLogs}>Tải thêm nhật ký cũ hơn</BusyButton></p>}
               </>
             )
           })()}
+          {!state.mustChangePassword && splitTabs && (
+            <div className="tabs" role="tablist">
+              {[['', 'Đăng ký và lập nhóm'], ['thieu', `Chưa đủ điều kiện (${ineligible(state).length})`]].map(([id, text]) => (
+                <button key={id} role="tab" aria-selected={candidateTab === id} className={'btn' + (candidateTab === id ? ' primary' : '')} onClick={() => setCandidateTab(id)}>{text}</button>
+              ))}
+            </div>
+          )}
           {!state.mustChangePassword && current !== 'Quản trị hệ thống' && buttons.length > 0 && (
             <div className="actions">
               {buttons.map((a, i) => {
@@ -262,7 +287,7 @@ function Workspace({ user, onLogout }) {
             </div>
           )}
           {!state.mustChangePassword && actions.some((a) => a.custom === 'reminders') && <Reminders notify={setToast} />}
-          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && page?.tables.filter(allowed).map((t) => <Table key={current + t.title} focus={focusOn(t.kind)} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
+          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && page?.tables.filter((t) => allowed(t) && inCandidateTab(t)).map((t) => <Table key={current + t.title} focus={focusOn(t.kind)} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
         </main>
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}

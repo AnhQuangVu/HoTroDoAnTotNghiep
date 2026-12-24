@@ -32,8 +32,11 @@ public class DotDoAnService {
     private final AuditService audit;
     private final Me me;
 
-    public DotDoAnService(DotDoAnRepo cohorts, TopicRules rules, AuditService audit, Me me) {
+    private final NhomSvRepo groups;
+
+    public DotDoAnService(DotDoAnRepo cohorts, NhomSvRepo groups, TopicRules rules, AuditService audit, Me me) {
         this.cohorts = cohorts;
+        this.groups = groups;
         this.rules = rules;
         this.audit = audit;
         this.me = me;
@@ -54,6 +57,7 @@ public class DotDoAnService {
         DotDoAn dot = cohorts.findById(ma).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đợt đồ án."));
         me.require("GVU"); // mốc hạn của đợt: Giáo vụ Khoa (FR-02.3)
         Map<String, Object> changed = new LinkedHashMap<>();
+        doiNgay(dot, now, in, changed);
         MOC_HAN.forEach((key, set) -> {
             if (in.str(key).isEmpty()) return;
             set.accept(dot, date(in.str(key), "Ngày '" + key + "' phải đúng định dạng năm-tháng-ngày hợp lệ."));
@@ -61,10 +65,31 @@ public class DotDoAnService {
         });
         if (changed.isEmpty()) throw ApiException.sai("Không có thay đổi nào để lưu.");
         // Đợt trước đã hết ngày thì gia hạn cho đề tài còn lại phải vượt qua ngày kết thúc của đợt.
-        validateTimeline(dot, dot.ngayBatDau.isBefore(now.ngayBatDau));
+        validateTimeline(dot, !dot.maDot.equals(now.maDot) && dot.ngayBatDau.isBefore(now.ngayBatDau));
         cohorts.save(dot);
         audit.log("CAP_NHAT_MOC_HAN", "dot_do_an", dot.maDot, null, changed);
         return Res.ok("Đã lưu lịch hạn đợt đồ án.");
+    }
+
+    /** Gõ sai ngày bắt đầu, kết thúc khi mở đợt thì sửa ở đây; hai đợt không được chồng lên nhau. */
+    private void doiNgay(DotDoAn dot, DotDoAn now, Body in, Map<String, Object> changed) {
+        String message = "Ngày bắt đầu, ngày kết thúc của đợt không hợp lệ.";
+        LocalDate from = in.str("ngay_bat_dau").isEmpty() ? dot.ngayBatDau : date(in.str("ngay_bat_dau"), message);
+        LocalDate to = in.str("ngay_ket_thuc").isEmpty() ? dot.ngayKetThuc : date(in.str("ngay_ket_thuc"), message);
+        if (from.equals(dot.ngayBatDau) && to.equals(dot.ngayKetThuc)) return;
+        if (!to.isAfter(from)) throw ApiException.sai("Ngày kết thúc phải sau ngày bắt đầu.");
+        for (DotDoAn x : cohorts.findAll()) {
+            if (!x.maDot.equals(dot.maDot) && !from.isAfter(x.ngayKetThuc) && !to.isBefore(x.ngayBatDau)) {
+                throw ApiException.sai("Thời gian của đợt bị chồng lên đợt " + x.maDot + ".");
+            }
+        }
+        if (dot.maDot.equals(now.maDot) && from.isAfter(LocalDate.now()) && !groups.findByMaDotOrderByMaNhomDesc(dot.maDot).isEmpty()) {
+            throw ApiException.xungDot("Đợt đang chạy và đã có nhóm sinh viên, ngày bắt đầu không được sau hôm nay.");
+        }
+        changed.put("ngay_bat_dau", from.toString());
+        changed.put("ngay_ket_thuc", to.toString());
+        dot.ngayBatDau = from;
+        dot.ngayKetThuc = to;
     }
 
     private static void validateTimeline(DotDoAn d, boolean quaNgayKetThuc) {

@@ -8,7 +8,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.diem.ChamDiemService;
 import vn.edu.hou.fit.doan.hoidong.HoiDongService;
+import vn.edu.hou.fit.doan.thuchien.ThucHienService;
+import vn.edu.hou.fit.doan.xetbaove.XetBaoVeService;
 
 /**
  * Phân hệ 7 Hỗ trợ tra cứu, chức năng 7.3 và 7.5: tra cứu.
@@ -50,10 +53,13 @@ public class StateService {
     private final YeuCauMocRepo requirements;
 
     private final HoiDongService defense;
+    private final ThucHienService progress;
+    private final XetBaoVeService defenseReview;
+    private final ChamDiemService scoring;
     private final DonHoanBaoVeRepo postponements;
     private final KetQuaBuoiRepo sessions;
 
-    public StateService(HoiDongService defense, DonHoanBaoVeRepo postponements, KetQuaBuoiRepo sessions, ObjectMapper json, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, BoMonRepo departments,
+    public StateService(HoiDongService defense, ThucHienService progress, XetBaoVeService defenseReview, ChamDiemService scoring, DonHoanBaoVeRepo postponements, KetQuaBuoiRepo sessions, ObjectMapper json, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, BoMonRepo departments,
                         DotDoAnRepo cohorts, DonBm01Repo petitions, NhomSvRepo groups, ThanhVienNhomRepo members,
                         NguyenVongRepo wishes, DeTaiRepo topics, LichSuTaiLieuRepo history, NopSanPhamDotRepo submissions,
                         YeuCauDoiDeTaiRepo renames, NhanXetRepo reviews, DiemPhanBienRepo reviewScores, HoSoBaoVeRepo dossiers,
@@ -61,6 +67,9 @@ public class StateService {
                         BienBanHoiDongRepo minutes, XacNhanChinhSuaRepo corrections, DiemHocPhanRepo scores, NhatKyRepo logs,
                         TopicRules rules, Me me, YeuCauMocRepo requirements) {
         this.defense = defense;
+        this.progress = progress;
+        this.defenseReview = defenseReview;
+        this.scoring = scoring;
         this.postponements = postponements;
         this.sessions = sessions;
         this.requirements = requirements;
@@ -151,7 +160,14 @@ public class StateService {
         List<NhomSv> nhom = groups.findByMaDotOrderByMaNhomDesc(maDot);
         List<ThanhVienNhom> tv = new ArrayList<>(members.findByMaDot(maDot));
         // Đề tài của đợt trước chưa xong vẫn hiện, xếp sau đợt hiện tại; đề tài đã xong thì chỉ còn trong kho lưu trữ.
-        List<DeTai> carried = rules.carriedOver();
+        List<DeTai> carried = new ArrayList<>(rules.carriedOver());
+        Set<Long> daXong = new HashSet<>(); // nhóm ở đợt trước đã xong, chỉ để sinh viên xem lại
+        if (role.equals("SV")) { // sinh viên luôn xem lại được đề tài và điểm của mình, kể cả khi đợt đó đã khóa sổ
+            Set<Long> cua = daXong;
+            members.findByMaSv(uid).stream().filter(m -> !m.maDot.equals(maDot)).forEach(m -> cua.add(m.maNhom));
+            carried.forEach(t -> cua.remove(t.maNhom));
+            if (!cua.isEmpty()) carried.addAll(topics.findByMaNhomIn(cua));
+        }
         Set<Long> carriedGroups = new HashSet<>(), carriedIds = new HashSet<>();
         carried.forEach(t -> { carriedGroups.add(t.maNhom); carriedIds.add(t.maDeTai); });
         List<DotDoAn> dotCu = List.of();
@@ -219,6 +235,7 @@ public class StateService {
         for (NguoiDung u : users.findAllByOrderByMaNdAsc()) {
             Map<String, Object> m = asMap(u);
             m.remove("phai_doi_mat_khau");
+            if (role.equals("GVU")) m.put("da_cap_tai_khoan", !vn.edu.hou.fit.doan.dangky.NhapDangKyService.CHUA_CAP_MAT_KHAU.equals(u.matKhauHash));
             m.remove("ngay_xac_nhan_nd13");
             m.put("roles", roles.getOrDefault(u.maNd, List.of()));
             // Tối thiểu hóa dữ liệu: chỉ cán bộ quản lý hoặc chính chủ thấy hồ sơ điều kiện, thông tin riêng.
@@ -256,6 +273,8 @@ public class StateService {
             m.put("yeu_cau_sua_de_cuong", !t.trangThaiDeTai.equals("CHO_SUA_DE_CUONG") ? null
                     : logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("TU_CHOI_YEU_CAU_SUA_BM03", String.valueOf(t.maDeTai))
                     .map(l -> l.duLieuMoiJson.get("ly_do")).orElse(null));
+            m.put("da_xong", daXong.contains(t.maNhom));
+            m.put("yeu_cau_bo_sung_bc", progress.yeuCauBoSung(t));
             m.put("cho_bao_ve_lan_2", List.of("CHO_BAO_VE_LAI", "DA_BAO_VE_CHO_SUA").contains(t.trangThaiDeTai) && defense.waitingRetake(t.maDeTai));
             boolean after = role.equals("TBM") && List.of("CHO_BAO_VE_LAI", "DA_BAO_VE_CHO_SUA").contains(t.trangThaiDeTai);
             // sinh viên còn được bảo vệ (chưa đạt lần 1 hoặc được hoãn), để Trưởng bộ môn xếp buổi sau; và những người được hoãn chưa có điểm
@@ -267,6 +286,8 @@ public class StateService {
         List<Map<String, Object>> councilRows = new ArrayList<>();
         for (HoiDong h : hoiDong) {
             Map<String, Object> m = asMap(h);
+            // Mọi đề tài đã được hoãn thì hội đồng không họp nữa
+            if (!h.trangThai.equals("YEU_CAU_SUA") && phanBo.stream().noneMatch(p -> p.maHd.equals(h.maHd))) m.put("trang_thai", "HET_DE_TAI");
             // Trưởng bộ môn cần biết phải sửa gì khi lập lại
             m.put("ly_do_yeu_cau_sua", !manager || !h.trangThai.equals("YEU_CAU_SUA") ? null
                     : logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("YEU_CAU_SUA_HOI_DONG", String.valueOf(h.maHd)).map(l -> l.duLieuMoiJson.get("ly_do")).orElse(null));
@@ -274,11 +295,17 @@ public class StateService {
             councilRows.add(m);
         }
 
+        List<BienBanHoiDong> bienBan = keep(minutes.findAll(), x -> x.maDeTai, ids);
+        // Chủ tịch chưa ký thì điểm còn có thể sửa, nên sinh viên chưa thấy điểm và nội dung biên bản.
+        Set<String> chuaKy = new HashSet<>();
+        if (role.equals("SV")) bienBan.stream().filter(b -> !b.kyChuTich).forEach(b -> chuaKy.add(b.maHd + ":" + b.maDeTai));
+
         List<Map<String, Object>> slotRows = new ArrayList<>();
         for (PhanBoDeTai p : myPhanBo) {
             Map<String, Object> m = asMap(p);
             // danh sách chấm chỉ dùng cho giảng viên trong hội đồng và sinh viên
             if (!manager) councils.findById(p.maHd).ifPresent(h -> m.put("sv_du_cham", defense.examinees(h, p.maDeTai)));
+            if (chuaKy.contains(p.maHd + ":" + p.maDeTai)) m.put("ket_luan_hd", "CHO_BAO_VE");
             slotRows.add(m);
         }
 
@@ -307,21 +334,78 @@ public class StateService {
                 .map(y -> withReason(y, y.trangThai, y.maYc, "KHOA_KHONG_DUYET_DOI_TEN", "GVHD_DUYET_DOI_TEN")).toList());
         out.put("nhan_xet_bm07_bm08", nx);
         out.put("diem_phan_bien_sv", keep(reviewScores.findAll(), x -> x.maNx, nxIds));
-        out.put("ho_so_bao_ve_bm09", keep(dossiers.findAll(), x -> x.maDeTai, ids));
+        out.put("ho_so_bao_ve_bm09", keep(dossiers.findAll(), x -> x.maDeTai, ids).stream().map(x -> {
+            Map<String, Object> m = asMap(x);
+            m.put("yeu_cau_bo_sung", x.duDieuKienHoSo ? null : defenseReview.yeuCauBoSung(x.maDeTai));
+            return m;
+        }).toList());
         out.put("hoi_dong", councilRows);
         out.put("phan_bo_de_tai_hoi_dong", slotRows);
         out.put("don_hoan_bao_ve", postponementRows(ids, role, uid));
         out.put("phieu_cham_hoi_dong", role.equals("SV") ? List.of() : keep(sheets.findAll(), x -> x.maDeTai, ids));
         out.put("ket_qua_tung_buoi", role.equals("GV") ? keep(sessions.findAll(), x -> x.maDeTai, ids) : List.of());
-        out.put("bien_ban_hoi_dong", keep(minutes.findAll(), x -> x.maDeTai, ids));
+        out.put("bien_ban_hoi_dong", bienBan.stream().map(b -> minuteRow(b, role, chuaKy.contains(b.maHd + ":" + b.maDeTai))).toList());
         out.put("xac_nhan_chinh_sua_bm11", keep(corrections.findAll(), x -> x.maDeTai, ids));
-        out.put("diem_hoc_phan_sv", diem);
+        out.put("diem_hoc_phan_sv", chuaKy.isEmpty() ? diem : diem.stream().map(d -> hideUnsigned(d, bienBan)).toList());
         out.put("diem_hoi_dong_theo_lan", councilScores(ids, role.equals("SV") ? uid : null));
         out.put("hoan_bao_ve", postponed(ids));
         out.put("nhat_ky_he_thong", role.equals("ADMIN") ? logs.findTop120ByOrderByMaLogDesc() : List.of());
         return out;
     }
 
+
+    private Map<String, Object> minuteRow(BienBanHoiDong b, String role, boolean hidden) {
+        Map<String, Object> m = asMap(b);
+        if (hidden) { m.put("noi_dung_hoi_dap", null); m.put("yeu_cau_chinh_sua", null); }
+        if (!role.equals("SV") && !b.kyChuTich) {
+            m.put("sai_lech", scoring.saiLech(b.maHd, b.maDeTai));
+            m.put("vang_thanh_vien", logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("NHAP_DIEM_HOI_DONG", b.maHd + "-" + b.maDeTai)
+                    .map(l -> l.duLieuMoiJson.get("vang_thanh_vien")).orElse(null)); // điền lại khi Thư ký mở ra sửa
+        }
+        return m;
+    }
+
+    private Map<String, Object> hideUnsigned(DiemHocPhan d, List<BienBanHoiDong> bienBan) {
+        Map<String, Object> m = asMap(d);
+        for (BienBanHoiDong b : bienBan) {
+            if (b.kyChuTich || !b.maDeTai.equals(d.maDeTai)) continue;
+            HoiDong h = councils.findById(b.maHd).orElseThrow();
+            List<String> hide = switch (h.loaiHd) {
+                case "BC1" -> List.of("a13_15");
+                case "BC2" -> List.of("a14_15");
+                // người không phải chấm ở buổi này thì điểm của họ đã chốt từ buổi trước
+                default -> defense.examinees(h, d.maDeTai).contains(d.maSv) ? List.of("a22_55", "diem_tbc_hd", "diem_tong_ket", "ket_qua_bao_ve", "vang_bao_ve") : List.<String>of();
+            };
+            hide.forEach(k -> m.put(k, null));
+        }
+        return m;
+    }
+
+    /** Nhật ký cũ hơn các dòng đang xem, mỗi lần 120 dòng. */
+    public List<NhatKy> olderLogs(long truoc) {
+        me.require("ADMIN");
+        return logs.findTop120ByMaLogLessThanOrderByMaLogDesc(truoc);
+    }
+
+    /** Bảng điểm đã khóa sổ của một đợt bất kỳ, để Giáo vụ xuất sau khi sang đợt mới (6.12). */
+    public List<Map<String, Object>> lockedGrades(String maDot) {
+        me.require("GVU");
+        Set<Long> nhom = new HashSet<>();
+        groups.findByMaDotOrderByMaNhomDesc(maDot).forEach(g -> nhom.add(g.maNhom));
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (nhom.isEmpty()) return out;
+        for (DeTai t : topics.findByMaNhomIn(nhom)) {
+            for (DiemHocPhan d : scores.findByMaDeTai(t.maDeTai)) {
+                if (!Boolean.TRUE.equals(d.daKhoaSoHocPhan)) continue;
+                Map<String, Object> m = asMap(d);
+                m.put("ho_ten", users.findById(d.maSv).map(u -> u.hoTen).orElse(d.maSv));
+                m.put("ten_de_tai", t.tenDeTai);
+                m.put("trang_thai_de_tai", t.trangThaiDeTai);
+                out.add(m);
+            }
+        }
+        return out;
+    }
 
     /** Kèm lý do từ chối (lấy từ nhật ký) để người gửi biết vì sao. */
     private Map<String, Object> withReason(Object row, String status, Long id, String... actions) {

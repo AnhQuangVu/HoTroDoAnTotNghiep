@@ -86,7 +86,7 @@ public class QuanTriService {
             u.lopHanhChinh = in.orNull("lop_hanh_chinh");
             u.soTcTichLuy = in.str("so_tc_tich_luy").isEmpty() ? null : in.intOr("so_tc_tich_luy", 0);
         }
-        u.hocPhiOk = flag(in.raw("hoc_phi_ok"), false);
+        u.hocPhiOk = flag(in.raw("hoc_phi_ok"), true); // như sinh viên nhập từ form: chỉ ghi nợ khi Giáo vụ ghi nhận
         u.kyLuatOk = flag(in.raw("ky_luat_ok"), true);
         u.sucKhoeOk = flag(in.raw("suc_khoe_ok"), true);
         users.saveAndFlush(u);

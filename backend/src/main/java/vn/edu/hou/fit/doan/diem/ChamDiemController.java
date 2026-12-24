@@ -33,5 +33,7 @@ public class ChamDiemController {
 
     @Operation(summary = "Đối chiếu bản cứng")
     @PostMapping("/{id}/topics/{topic}/verify-hardcopy")
-    public Res verify(@PathVariable long id, @PathVariable long topic) { return s.verifyMinutes(id, topic); }
+    public Res verify(@PathVariable long id, @PathVariable long topic, @RequestBody(required = false) Map<String, Object> in) {
+        return s.verifyMinutes(id, topic, new Body(in));
+    }
 }

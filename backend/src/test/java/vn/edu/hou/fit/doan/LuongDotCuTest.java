@@ -28,7 +28,7 @@ import vn.edu.hou.fit.doan.tracuu.ReminderService;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @EnabledIfEnvironmentVariable(named = "TEST_DB_URL", matches = ".+")
 class LuongDotCuTest {
-    private static final String A = "2021600101", B = "2021600102", CU = "DOT-2020-1";
+    private static final String A = "22A1001D0101", B = "22A1001D0102", CU = "DOT-2020-1";
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry r) {
@@ -118,7 +118,9 @@ class LuongDotCuTest {
         }
         assertEquals(Set.of(930L), ids(state(a).get("de_tai"), "ma_de_tai"));
         assertEquals(A, state(a).at("/nhom_sv/0/thanh_vien/0/ma_sv").asText());
-        assertTrue(state(login(B, "SV")).get("dot_cu").isEmpty());
+        JsonNode cuaB = state(login(B, "SV")); // đợt đã khóa sổ thì vẫn xem lại được điểm của mình
+        assertTrue(cuaB.at("/de_tai/0/da_xong").asBoolean());
+        assertEquals(931, cuaB.at("/diem_hoc_phan_sv/0/ma_de_tai").asInt());
         assertTrue(state(tk).get("dot_cu").isEmpty(), "giảng viên không liên quan thì không thấy đợt cũ");
     }
 
@@ -177,5 +179,9 @@ class LuongDotCuTest {
         send(gvu, 200, "/topics/930/lock-grades", Map.of());
         assertFalse(ids(state(gvu).get("de_tai"), "ma_de_tai").contains(930L), "xong rồi thì không hiện ở đợt mới nữa");
         assertTrue(state(gvu).get("dot_cu").isEmpty());
+        assertEquals("9.0", state(a).at("/diem_hoc_phan_sv/0/diem_tong_ket").asText().substring(0, 3), "sinh viên vẫn xem được điểm");
+        var bang = mvc.perform(get("/api/grades").param("ma_dot", CU).header("Authorization", "Bearer " + gvu)).andReturn().getResponse();
+        assertEquals(Set.of(930L, 931L), ids(json.readTree(bang.getContentAsString(StandardCharsets.UTF_8)).get("data"), "ma_de_tai"));
+        assertEquals(403, mvc.perform(get("/api/grades").param("ma_dot", CU).header("Authorization", "Bearer " + tbm)).andReturn().getResponse().getStatus());
     }
 }

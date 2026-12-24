@@ -31,6 +31,8 @@ export const thucHien = {
       warn: (s, v) => {
         const moc = dueReport(s, v.id)
         const closed = moc && closedOn(s, moc, topic(s, v.id))
+        const more = topic(s, v.id)?.yeu_cau_bo_sung_bc
+        if (more) return `Giáo vụ Khoa yêu cầu bổ sung ${moc}: ${more}`
         return closed ? `Đã hết hạn nộp ${moc} từ ${closed}. Muốn nộp ${moc}, hãy liên hệ Giáo vụ Khoa; ở đây chỉ còn nộp được tiến độ tuần.` : ''
       },
       fields: (s, v) => {
@@ -51,8 +53,8 @@ export const thucHien = {
         Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })],
       body: ({ id, khong_cho_du, ...v }, s) => ({ ...v, moc: nextReport(s, id), ...(v.approve === false && khong_cho_du === 'true' ? { khong_cho_du } : {}) }),
     },
-    { title: 'Ghi sổ theo dõi đề tài', submitLabel: 'Lưu sổ', roles: ['GVU'], path: (v) => `/topics/${v.id}/logbook`, fields: [pickTopic, Opt('so_ngay_cap', 'Ngày cấp Sổ theo dõi BM-04', { type: 'date' }), Opt('giay_moi_ngay', 'Ngày gửi giấy mời giảng viên', { type: 'date' }), Opt('tien_do_bo_sung', 'Tiến độ bổ sung (tuần 9)', { type: 'textarea' }), Opt('ket_qua_bo_mon', 'Kết quả bộ môn kiểm tra', { type: 'textarea' })], body: without('id') },
-    { title: 'Tiếp nhận đăng ký báo cáo', submitLabel: 'Xác nhận đã nhận', roles: ['GVU'], path: (v) => `/topics/${v.id}/gvu-bc`, fields: [pickTopic, Sel('bc', 'Đợt báo cáo', fixed([['1', 'BC1'], ['2', 'BC2']]))], body: without('id') },
+    { title: 'Ghi sổ theo dõi đề tài', submitLabel: 'Lưu sổ', roles: ['GVU'], path: (v) => `/topics/${v.id}/logbook`, fields: [pickTopic, Opt('so_ngay_cap', 'Ngày cấp sổ theo dõi', { type: 'date' }), Opt('giay_moi_ngay', 'Ngày gửi giấy mời giảng viên', { type: 'date' }), Opt('tien_do_bo_sung', 'Tiến độ bổ sung (tuần 9)', { type: 'textarea' }), Opt('ket_qua_bo_mon', 'Kết quả bộ môn kiểm tra', { type: 'textarea' })], body: without('id') },
+    { title: 'Tiếp nhận đăng ký báo cáo', submitLabel: 'Gửi kết quả', roles: ['GVU'], path: (v) => `/topics/${v.id}/gvu-bc`, fields: (_s, v) => [pickTopic, Sel('bc', 'Đợt báo cáo', fixed([['1', 'BC1'], ['2', 'BC2']])), approve('Kết quả kiểm tra', { yes: 'Đủ, tiếp nhận', no: 'Yêu cầu bổ sung' }), ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần bổ sung', { type: 'textarea' })] : [])], body: without('id') },
     { title: 'Đề nghị đổi tên đề tài', submitLabel: 'Gửi đề nghị', roles: ['SV'], path: (v) => `/topics/${v.id}/rename`, fields: [pickTopic, F('ten_moi', 'Tên mới'), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
     { title: 'Duyệt đổi tên đề tài', submitLabel: 'Gửi quyết định', roles: ['GV', 'BCN'], path: (v) => `/renames/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Yêu cầu', (s) => (s.yeu_cau_doi_de_tai || []).map((y) => [String(y.ma_yc), `${y.ten_moi} (${y.trang_thai})`])), approve(), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
   ],

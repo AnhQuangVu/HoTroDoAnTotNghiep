@@ -63,8 +63,14 @@ public class DangKyService {
         me.require("SV");
         String reason = in.str("ly_do");
         if (reason.isEmpty()) throw ApiException.sai("Vui lòng nhập lý do nộp đơn đặc cách.");
-        String maDot = rules.currentCohort().maDot;
-        if (petitions.existsByMaDotAndMaSv(maDot, me.id())) throw ApiException.xungDot("Bạn đã nộp đơn BM-01 trong đợt này rồi.");
+        DotDoAn dot = rules.currentCohort();
+        String maDot = dot.maDot;
+        if (dot.hanNopDonBm01 != null && java.time.LocalDate.now().isAfter(dot.hanNopDonBm01)) throw ApiException.xungDot("Đã quá hạn nộp đơn xét riêng.");
+        NguoiDung sv = users.findById(me.id()).orElseThrow();
+        if (maDot.equals(sv.dkMaDot) && List.of("DU_DK", "DA_DUYET").contains(String.valueOf(sv.dkTrangThai))) {
+            throw ApiException.xungDot("Bạn đã đủ điều kiện nên không cần nộp đơn xét riêng.");
+        }
+        if (petitions.existsByMaDotAndMaSv(maDot, me.id())) throw ApiException.xungDot("Bạn đã nộp đơn xét riêng trong đợt này rồi.");
         DonBm01 d = new DonBm01();
         d.maDot = maDot;
         d.maSv = me.id();
@@ -73,13 +79,13 @@ public class DangKyService {
         d.trangThai = d.maGvhdDuKien != null ? "CHO_GV" : "CHO_DUYET";
         petitions.save(d);
         audit.log("NOP_DON_BM01", "don_bm01", d.maBm01, null, Map.of("ma_sv", me.id()));
-        return Res.ok(Map.of("ma_bm01", d.maBm01), "Đã nộp đơn BM-01 thành công.");
+        return Res.ok(Map.of("ma_bm01", d.maBm01), "Đã nộp đơn xét riêng.");
     }
 
     public Res decideBm01(long id, Body in) {
         me.require("GV", "BCN");
         boolean ok = in.requireBool("approve", "Thiếu quyết định đồng ý hoặc từ chối.");
-        DonBm01 d = petitions.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đơn BM-01."));
+        DonBm01 d = petitions.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đơn xét riêng."));
         boolean lecturer = me.is("GV");
         if (lecturer) {
             if (!me.id().equals(d.maGvhdDuKien) || !d.trangThai.equals("CHO_GV")) throw ApiException.cam("Đơn này không chờ ý kiến của bạn.");
@@ -91,7 +97,7 @@ public class DangKyService {
         d.trangThai = !ok ? "TU_CHOI" : lecturer ? "CHO_DUYET" : "DA_DUYET";
         audit.log(!ok ? "TU_CHOI_BM01" : lecturer ? "GV_Y_KIEN_BM01" : "DUYET_BM01", "don_bm01", id,
                 Map.of("trang_thai", old), ok ? Map.of("trang_thai", d.trangThai) : Map.of("trang_thai", d.trangThai, "ly_do", lyDo));
-        return Res.ok(Map.of("trang_thai", d.trangThai), "Đã cập nhật trạng thái đơn BM-01.");
+        return Res.ok(Map.of("trang_thai", d.trangThai), "Đã cập nhật trạng thái đơn xét riêng.");
     }
 
     // ---------- QT-02 ----------
@@ -332,7 +338,7 @@ public class DangKyService {
                 throw ApiException.xungDot("Giảng viên này đang được chỉ định phản biện đề tài của nhóm, không thể làm người hướng dẫn.");
             }
             if (reviews.findByMaDeTaiAndLoaiPhieu(dt.maDeTai, "BM07_GVHD").isPresent()) {
-                throw ApiException.xungDot("Người hướng dẫn hiện tại đã lập phiếu nhận xét BM-07 nên không đổi người hướng dẫn được nữa.");
+                throw ApiException.xungDot("Người hướng dẫn hiện tại đã lập phiếu nhận xét nên không đổi người hướng dẫn được nữa.");
             }
             for (PhanBoDeTai p : slots.findByMaDeTai(dt.maDeTai)) { // hội đồng còn phải chấm thì người hướng dẫn không được ngồi
                 HoiDong h = councils.findById(p.maHd).orElseThrow();
@@ -364,8 +370,21 @@ public class DangKyService {
         String sv = me.is("SV") ? me.id() : in.str("ma_sv");
         ThanhVienNhom m = members.findByMaNhomAndMaSv(maNhom, sv)
                 .orElseThrow(() -> ApiException.khongThay("Sinh viên này không thuộc nhóm."));
-        if (m.laTruongNhom) throw ApiException.xungDot("Không thể rút nhóm trưởng. Hãy nhờ Giáo vụ Khoa đổi nhóm trưởng trước.");
         DeTai dt = topics.findByMaNhom(maNhom).orElse(null);
+        if (m.laTruongNhom) {
+            if (members.findByMaNhom(maNhom).size() > 1) throw ApiException.xungDot("Không thể rút nhóm trưởng. Hãy nhờ Giáo vụ Khoa đổi nhóm trưởng trước.");
+            if (dt != null) throw ApiException.xungDot("Nhóm đã đăng ký đề tài nên không giải thể được. Hãy nhờ Giáo vụ Khoa thêm thành viên cho đủ nhóm.");
+            // Người cuối cùng: giải thể nhóm để sinh viên được ghép vào nhóm khác.
+            NhomSv g = groups.findById(maNhom).orElseThrow();
+            String ten = g.tenNhom;
+            wishes.deleteAll(wishes.findByMaNhom(maNhom));
+            wishes.flush();
+            members.delete(m);
+            members.flush();
+            groups.delete(g);
+            audit.log("GIAI_THE_NHOM", "nhom_sv", maNhom, Map.of("ten_nhom", ten, "ma_sv", sv), null);
+            return Res.ok("Nhóm không còn thành viên nên đã được giải thể. Giáo vụ Khoa xếp sinh viên này vào nhóm khác.");
+        }
         if (dt != null && TopicRules.rank(dt) > 1) throw ApiException.xungDot("Đề cương đã được duyệt, không thể thay đổi thành viên nhóm.");
         if (dt != null && dt.trangThaiDeTai.equals("CHO_KHOA_DUYET")) {
             throw ApiException.xungDot("Đề cương của nhóm đã được chấm điểm. Chỉ đổi được thành viên khi Khoa trả lại đề tài cho nhóm sửa.");
@@ -374,6 +393,12 @@ public class DangKyService {
         members.delete(m);
         audit.log("RUT_KHOI_NHOM", "thanh_vien_nhom", maNhom + ":" + sv, null, null);
         return Res.ok(me.is("SV") ? "Bạn đã rút khỏi nhóm." : "Đã gỡ thành viên khỏi nhóm.");
+    }
+
+    /** Gỡ bớt thành viên có thể làm nhóm thiếu người; phải bổ sung đủ mới đi tiếp. */
+    private void kiemTraDuNguoi(NhomSv g) {
+        int min = gioiHan(rules.cohortOf(g), "min_group_members", 3), co = members.findByMaNhom(g.maNhom).size();
+        if (co < min) throw ApiException.xungDot("Nhóm có " + co + " thành viên, chưa đủ tối thiểu " + min + ". Hãy nhờ Giáo vụ Khoa thêm thành viên.");
     }
 
     public Res addMember(long maNhom, Body in) {
@@ -415,13 +440,14 @@ public class DangKyService {
         me.require("SV");
         String title = in.str("ten_de_tai");
         String url = in.tep("de_cuong_bm03_url", Body.TAI_LIEU);
-        if (title.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập tên đề tài và tải lên tệp đề cương BM-03.");
+        if (title.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập tên đề tài và tải lên tệp đề cương.");
         String goal = in.str("muc_tieu"), scope = in.str("pham_vi"), tech = in.str("cong_nghe");
         if (goal.isEmpty() || scope.isEmpty() || tech.isEmpty()) throw ApiException.sai("Vui lòng nhập mục tiêu, phạm vi và công nghệ của đề tài.");
         ThanhVienNhom m = members.findByMaDotAndMaSv(rules.currentCohort().maDot, me.id())
                 .orElseThrow(() -> ApiException.sai("Bạn chưa thuộc nhóm nào trong đợt này."));
         NhomSv g = groups.findById(m.maNhom).orElseThrow();
         if (g.maGvhd == null) throw ApiException.sai("Nhóm phải được phân công GVHD trước khi đăng ký đề tài (QT-02 → QT-03).");
+        kiemTraDuNguoi(g);
         if (topics.findByMaNhom(g.maNhom).isPresent()) throw ApiException.xungDot("Nhóm này đã đăng ký đề tài rồi.");
         var deadline = rules.currentCohort().hanNopDeCuong; // quá hạn thì khóa nộp (FR-04.1)
         if (deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp đề cương.");
@@ -448,7 +474,7 @@ public class DangKyService {
             scores.save(d);
         }
         audit.log("DANG_KY_BM03", "de_tai", dt.maDeTai, null, Map.of("ten_de_tai", title, "trung_ai", dt.tyLeTrungAi));
-        return Res.ok(Map.of("ma_de_tai", dt.maDeTai, "similarity", sim), "Đã đăng ký đề tài và đề cương BM-03.");
+        return Res.ok(Map.of("ma_de_tai", dt.maDeTai, "similarity", sim), "Đã đăng ký đề tài và nộp đề cương.");
     }
 
     private void addVersion(Long topic, String kind, String url) {
@@ -468,15 +494,10 @@ public class DangKyService {
         DeTai dt = t.dt();
         if (!dt.trangThaiDeTai.equals("MOI_DANG_KY")) throw ApiException.xungDot("Đề cương này không ở trạng thái chờ duyệt.");
         if (ok) {
-            Map<String, Object> a12 = in.map("a12_scores");
-            for (String sv : rules.memberIds(dt.maNhom)) {
-                if (!Body.isNumber(a12.get(sv))) throw ApiException.sai("Vui lòng nhập điểm đề cương cho tất cả thành viên (thang 0–10).");
-                rules.editableScore(id, sv).a12_10 = Body.score(a12.get(sv));
-            }
             dt.deCuongDuyet = true;
             dt.trangThaiDeTai = "CHO_KHOA_DUYET";
-            audit.log("DUYET_BM03_CHAM_A12", "de_tai", id, null, Map.of("trang_thai", dt.trangThaiDeTai, "a12", a12));
-            return Res.ok("Đã duyệt đề cương, ghi điểm A12. Đề tài chờ Ban Chủ nhiệm Khoa phê duyệt.");
+            audit.log("DUYET_BM03_CHAM_A12", "de_tai", id, null, Map.of("trang_thai", dt.trangThaiDeTai));
+            return Res.ok("Đã duyệt đề cương. Đề tài chờ Ban Chủ nhiệm Khoa phê duyệt.");
         }
         String reason = in.str("ly_do");
         if (reason.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ nội dung cần sinh viên chỉnh sửa.");
@@ -486,6 +507,25 @@ public class DangKyService {
         return Res.ok("Đã gửi yêu cầu chỉnh sửa đề cương.");
     }
 
+    /** Chấm điểm đề cương A12 (2.13): việc riêng, làm sau khi đã duyệt đề cương và trước khi có điểm tổng kết. */
+    public Res scoreOutline(long id, Body in) {
+        me.require("GV");
+        var t = rules.topic(id);
+        if (!me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn của đề tài mới được chấm điểm đề cương.");
+        if (!Boolean.TRUE.equals(t.dt().deCuongDuyet) || List.of("MOI_DANG_KY", "CHO_SUA_DE_CUONG").contains(t.dt().trangThaiDeTai)) throw ApiException.xungDot("Đề cương chưa được duyệt nên chưa chấm điểm được.");
+        if (TopicRules.rank(t.dt()) >= 6) throw ApiException.xungDot("Đề tài đã bảo vệ, không sửa điểm đề cương được nữa.");
+        Map<String, Object> a12 = in.map("a12_scores"), cu = new LinkedHashMap<>();
+        for (String sv : rules.memberIds(t.dt().maNhom)) {
+            if (!Body.isNumber(a12.get(sv))) throw ApiException.sai("Vui lòng nhập điểm đề cương cho tất cả thành viên (thang 0–10).");
+            DiemHocPhan d = rules.editableScore(id, sv);
+            if (d.diemTongKet != null) throw ApiException.xungDot("Đã có điểm tổng kết, không sửa điểm đề cương được nữa.");
+            if (d.a12_10 != null) cu.put(sv, d.a12_10);
+            d.a12_10 = Body.score(a12.get(sv));
+        }
+        audit.log("CHAM_DIEM_DE_CUONG", "de_tai", id, cu.isEmpty() ? null : Map.of("a12", cu), Map.of("a12", a12));
+        return Res.ok("Đã lưu điểm đề cương.");
+    }
+
     /** QT-04: Ban Chủ nhiệm Khoa phê duyệt đề tài. */
     public Res approveTopic(long id, Body in) {
         me.require("BCN");
@@ -493,6 +533,7 @@ public class DangKyService {
         DeTai dt = rules.topic(id).dt();
         if (!dt.trangThaiDeTai.equals("CHO_KHOA_DUYET")) throw ApiException.xungDot("Đề tài này không ở trạng thái chờ Khoa phê duyệt.");
         if (ok) {
+            kiemTraDuNguoi(rules.topic(id).nhom());
             dt.trangThaiDeTai = "DANG_THUC_HIEN";
             audit.log("PHE_DUYET_DE_TAI", "de_tai", id, null, Map.of("trang_thai", dt.trangThaiDeTai));
             return Res.ok("Đã phê duyệt đề tài.");

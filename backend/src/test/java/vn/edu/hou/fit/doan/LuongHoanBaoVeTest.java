@@ -28,7 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @EnabledIfEnvironmentVariable(named = "TEST_DB_URL", matches = ".+")
 class LuongHoanBaoVeTest {
-    private static final String A = "2021600101", B = "2021600102", DON = "/councils/920/topics/920/postpone-request", DIEM = "/councils/920/topics/920/scores";
+    private static final String A = "22A1001D0101", B = "22A1001D0102", DON = "/councils/920/topics/920/postpone-request", DIEM = "/councils/920/topics/920/scores";
 
     @DynamicPropertySource
     static void config(DynamicPropertyRegistry r) {
@@ -80,6 +80,13 @@ class LuongHoanBaoVeTest {
     private Map<String, Object> hoiDong(int sauNgay) {
         return Map.of("ten_hd", "HD sau", "loai_hd", "BAO_VE", "ca_hop", LocalDate.now().plusDays(sauNgay) + "T08:00", "de_tai_ids", List.of(920),
                 "thanh_vien", List.of(Map.of("ma_gv", "GV_NAM", "vai_tro_hd", "CHU_TICH"), Map.of("ma_gv", "GV_HA", "vai_tro_hd", "THU_KY"), Map.of("ma_gv", "GV_TUAN", "vai_tro_hd", "UY_VIEN")));
+    }
+
+    /** Chưa đến ngày họp thì chưa nhập điểm được: lùi mọi buổi để buổi này rơi vào hôm nay, khoảng cách giữa các buổi giữ nguyên. */
+    private int denNgay(long hd) {
+        int n = db.queryForObject("SELECT ca_hop::date - CURRENT_DATE FROM hoi_dong WHERE ma_hd = ?", Integer.class, hd);
+        db.update("UPDATE hoi_dong SET ca_hop = ca_hop - make_interval(days => ?)", n);
+        return n;
     }
 
     @BeforeAll
@@ -152,6 +159,8 @@ class LuongHoanBaoVeTest {
         long hd = json.readTree(send(tbm, 200, "/councils", hoiDong(60))).at("/data/ma_hd").asLong();
         send(tbm, 409, "/councils", hoiDong(61));
         db.update("UPDATE hoi_dong SET trang_thai = 'DA_CONG_BO' WHERE ma_hd = ?", hd);
+        send(tk, 409, "/councils/" + hd + "/topics/920/scores", Map.of("vang_bao_ve", Map.of(A, true), "noi_dung_hoi_dap", "Vang")); // chưa đến ngày họp
+        denNgay(hd);
         send(tk, 200, "/councils/" + hd + "/topics/920/scores", Map.of("vang_bao_ve", Map.of(A, true), "noi_dung_hoi_dap", "Vang"));
         assertEquals("0.00|0.00|KHONG_DAT", row(A, "a22_55, diem_tong_ket, ket_qua_bao_ve"));
         assertEquals("DAT", row(B, "ket_qua_bao_ve"));
@@ -159,14 +168,16 @@ class LuongHoanBaoVeTest {
         send(gvu, 409, "/topics/920/lock-grades", Map.of()); // còn lượt bảo vệ lần 2
         String buoi1 = bienBan(920), buoi2 = bienBan(hd);
         assertTrue(buoi2.contains("Nguyễn Minh Khôi") && !buoi2.contains("Trần Thảo Vy"), "buổi sau chỉ có người được hoãn, kể cả khi vắng");
-        send(tbm, 409, "/councils", hoiDong(60 + 46));
-        long hd3 = json.readTree(send(tbm, 200, "/councils", hoiDong(60 + 45))).at("/data/ma_hd").asLong();
+        send(tbm, 409, "/councils", hoiDong(46));
+        long hd3 = json.readTree(send(tbm, 200, "/councils", hoiDong(45))).at("/data/ma_hd").asLong();
         db.update("UPDATE hoi_dong SET trang_thai = 'DA_CONG_BO' WHERE ma_hd = ?", hd3);
+        int lui = denNgay(hd3);
         send(tk, 200, "/councils/" + hd3 + "/topics/920/scores", diem(A, 1));
         send(ct, 200, "/councils/" + hd3 + "/topics/920/chair-sign", Map.of());
+        db.update("UPDATE hoi_dong SET ca_hop = ca_hop + make_interval(days => ?)", lui); // trả lại ngày cũ để so với biên bản đã xuất
         assertEquals(buoi1, bienBan(920), "biên bản buổi trước không đổi vì buổi sau");
         assertEquals(buoi2, bienBan(hd), "biên bản buổi trước không đổi vì buổi sau");
-        send(tbm, 409, "/councils", hoiDong(60 + 46)); // không có lần ba
+        send(tbm, 409, "/councils", hoiDong(46)); // không có lần ba
         send(bcn, 200, "/grades/sign", Map.of());
         // A đạt ở lần 2 (4,2 điểm) nên bản chỉnh sửa phải được xác nhận lại
         send(gvu, 409, "/topics/920/lock-grades", Map.of());
@@ -188,6 +199,7 @@ class LuongHoanBaoVeTest {
         db.update("UPDATE hoi_dong SET trang_thai = 'DA_CONG_BO' WHERE ma_hd = ?", hd);
         assertTrue(send(a, 409, "/councils/" + hd + "/topics/920/postpone-request", Map.of("ly_do", "Lai om")).contains("một lần"));
         Map<String, Object> d = Map.of("GV_NAM", 8, "GV_HA", 8, "GV_TUAN", 8);
+        denNgay(hd);
         send(tk, 200, "/councils/" + hd + "/topics/920/scores", Map.of("scores", Map.of(A, d, B, d)));
         assertEquals("DAT|DAT", row(A, "ket_qua_bao_ve") + "|" + row(B, "ket_qua_bao_ve"));
     }
@@ -224,6 +236,7 @@ class LuongHoanBaoVeTest {
         db.update("UPDATE hoi_dong SET trang_thai = 'DA_CONG_BO' WHERE ma_hd = ?", hd);
         Map<String, Object> in = new HashMap<>(diem(A, 8));
         in.put("yeu_cau_chinh_sua", "Bo sung chuong 3");
+        denNgay(hd);
         send(tk, 200, "/councils/" + hd + "/topics/920/scores", in);
         send(ct, 200, "/councils/" + hd + "/topics/920/chair-sign", Map.of());
         send(bcn, 200, "/grades/sign", Map.of());
@@ -266,7 +279,7 @@ class LuongHoanBaoVeTest {
         byte[] zip = mvc.perform(get("/api/councils/" + maHd + "/forms.zip").header("Authorization", "Bearer " + gvu)).andReturn().getResponse().getContentAsByteArray();
         try (var z = new ZipInputStream(new ByteArrayInputStream(zip))) {
             for (var e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
-                if (!e.getName().endsWith("BM-10c.docx")) continue;
+                if (!e.getName().endsWith("Biên bản họp hội đồng bảo vệ.docx")) continue;
                 var d = new ZipInputStream(new ByteArrayInputStream(z.readAllBytes()));
                 for (var x = d.getNextEntry(); x != null; x = d.getNextEntry()) {
                     if (x.getName().equals("word/document.xml")) return new String(d.readAllBytes(), StandardCharsets.UTF_8);
@@ -274,5 +287,50 @@ class LuongHoanBaoVeTest {
             }
         }
         return fail("không có BM-10c");
+    }
+
+    /** Giờ kết thúc không cố định nên trùng lịch được xét theo ngày và buổi, cho cả giảng viên lẫn phòng. */
+    @Test
+    void motBuoiMotHoiDong() throws Exception {
+        // hội đồng không còn đề tài thì không giữ chỗ, nên hai hội đồng có sẵn cần đề tài riêng
+        for (int id : List.of(921, 922)) {
+            db.update("INSERT INTO nhom_sv (ma_nhom, ma_dot, ma_bo_mon, ten_nhom, ma_gvhd, trang_thai_nhom) VALUES (?,'DOT-2026-1','CNPM','Nhom khac','GV_DUNG','DA_PHAN_GVHD')", id);
+            db.update("INSERT INTO de_tai (ma_de_tai, ma_nhom, loai_hoc_phan, ten_de_tai, de_cuong_duyet, trang_thai_de_tai) VALUES (?,?,'DATN','De tai khac',true,'DU_DK_BAO_VE')", id, id);
+        }
+        db.update("INSERT INTO phan_bo_de_tai_hoi_dong (ma_hd, ma_de_tai, thu_tu_bao_cao) VALUES (920,921,1)");
+        db.update("DELETE FROM phan_bo_de_tai_hoi_dong WHERE ma_de_tai = 920");
+        LocalDate ngay = LocalDate.now().plusDays(5);
+        db.update("UPDATE hoi_dong SET ca_hop = ?::timestamp, phong_hoc = 'P101' WHERE ma_hd = 920", ngay + " 08:00");
+        Map<String, Object> moi = new HashMap<>(hoiDong(5));
+        for (String gio : List.of("T08:00", "T08:30", "T00:00", "T11:59")) {
+            moi.put("ca_hop", ngay + gio);
+            assertTrue(send(tbm, 409, "/councils", moi).contains("cùng buổi sáng"), gio);
+        }
+        // Cùng thành viên vẫn họp được buổi chiều, từ đúng 12:00.
+        moi.put("ca_hop", ngay + "T12:00");
+        long chieu = json.readTree(send(tbm, 200, "/councils", moi)).at("/data/ma_hd").asLong();
+        send(gvu, 200, "/councils/" + chieu + "/room", Map.of("phong_hoc", "P101"));
+
+        // Hội đồng thứ ba cũng buổi chiều nhưng khác giờ: trùng phòng thì chặn, thay thành viên thành người đang bận cũng chặn.
+        db.update("INSERT INTO hoi_dong (ma_hd, ma_dot, ma_bo_mon, ten_hd, loai_hd, ca_hop, trang_thai) VALUES (921,'DOT-2026-1','CNPM','HD ba','BAO_VE',?::timestamp,'CHO_XEP_PHONG')", ngay + " 14:30");
+        db.update("INSERT INTO phan_bo_de_tai_hoi_dong (ma_hd, ma_de_tai, thu_tu_bao_cao) VALUES (921,922,1)");
+        assertTrue(send(gvu, 409, "/councils/921/room", Map.of("phong_hoc", "p101")).contains("cùng buổi chiều"));
+        send(gvu, 200, "/councils/921/room", Map.of("phong_hoc", "P102"));
+        Map<String, Object> thay = Map.of("ly_do", "Ban viec", "thanh_vien", moi.get("thanh_vien"));
+        send(bcn, 409, "/councils/921/members", thay);
+        // Sang ngày khác thì không còn trùng.
+        db.update("UPDATE hoi_dong SET ca_hop = ?::timestamp WHERE ma_hd = 921", ngay.plusDays(1) + " 14:30");
+        send(bcn, 200, "/councils/921/members", thay);
+        for (String t : List.of("phan_bo_de_tai_hoi_dong WHERE ma_de_tai", "de_tai WHERE ma_de_tai", "nhom_sv WHERE ma_nhom")) db.update("DELETE FROM " + t + " IN (921, 922)");
+    }
+
+    @Test
+    void motNguyenVongVaMotTruongBoMon() {
+        db.update("DELETE FROM nguyen_vong_gvhd WHERE ma_nhom = 920");
+        db.update("INSERT INTO nguyen_vong_gvhd (ma_nhom, ma_gv) VALUES (920,'GV_NAM')");
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> db.update("INSERT INTO nguyen_vong_gvhd (ma_nhom, ma_gv, thu_tu_uu_tien) VALUES (920,'GV_HA',2)"));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> db.update("UPDATE bo_mon SET ma_truong_bm = 'GV_TBM' WHERE ma_bo_mon = 'HTTT'"));
     }
 }

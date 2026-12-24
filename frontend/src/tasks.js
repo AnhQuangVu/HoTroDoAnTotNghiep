@@ -8,28 +8,30 @@ const groupOf = (s, t) => s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)
 const topicName = (s, id) => s.de_tai?.find((t) => t.ma_de_tai === id)?.ten_de_tai || ''
 const submitted = (s, t, moc) => s.nop_san_pham_dot?.some((n) => n.ma_de_tai === t.ma_de_tai && n.moc_tien_do === moc)
 const reviewed = (s, t, type) => s.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai === t.ma_de_tai && n.loai_phieu === type)
-const scored = (s, p) => s.bien_ban_hoi_dong?.some((b) => b.ma_hd === p.ma_hd && b.ma_de_tai === p.ma_de_tai)
+const scored = (s, p) => s.bien_ban_hoi_dong?.some((b) => b.ma_hd === p.ma_hd && b.ma_de_tai === p.ma_de_tai && !b.sai_lech)
 
 // [phân hệ, thao tác, việc, dữ liệu, điều kiện chưa làm, cột hạn]
 const RULES = [
   ['Đăng ký đề tài', 'Rà soát điều kiện tham gia', 'Rà soát điều kiện tham gia', 'nguoi_dung', (s, u) => u.dk_trang_thai === 'CHO_RA_SOAT', null],
   ['Đăng ký đề tài', 'Duyệt sinh viên đủ điều kiện', 'Duyệt sinh viên đủ điều kiện', 'nguoi_dung', null, null],
   ['Đăng ký đề tài', 'Phê duyệt đề tài', 'Phê duyệt đề tài', 'de_tai', null, 'han_nop_de_cuong'],
-  ['Đăng ký đề tài', 'Phê duyệt đơn xét riêng (BM-01)', 'Phê duyệt đơn xét riêng (BM-01)', 'don_bm01', null, 'han_nop_don_bm01'],
+  ['Đăng ký đề tài', 'Phê duyệt đơn xét riêng', 'Phê duyệt đơn xét riêng', 'don_bm01', null, 'han_nop_don_bm01'],
   ['Đăng ký đề tài', 'Phân công giảng viên hướng dẫn', 'Phân công giảng viên hướng dẫn', 'nhom_sv', (s, g) => !g.ma_gvhd && !g.ma_gvhd_de_xuat, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt phân công GVHD', 'Duyệt phân công GVHD', 'nhom_sv', null, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt đề cương', 'Duyệt đề cương', 'de_tai', null, 'han_nop_de_cuong'],
+  ['Đăng ký đề tài', 'Chấm điểm đề cương', 'Chấm điểm đề cương', 'de_tai', (s, t) => groupOf(s, t)?.thanh_vien.some((m) => s.diem_hoc_phan_sv?.find((d) => d.ma_de_tai === t.ma_de_tai && d.ma_sv === m.ma_sv)?.a12_10 == null), null],
   ['Đăng ký đề tài', 'Nộp lại đề cương', 'Sửa và nộp lại đề cương', 'de_tai', null, 'han_nop_de_cuong'],
   ['Thực hiện đề tài', 'Duyệt đổi tên đề tài', 'Duyệt đổi tên đề tài', 'yeu_cau_doi_de_tai', null, 'han_doi_de_tai'],
   ['Thực hiện đề tài', 'Xét điều kiện dự báo cáo BC1, BC2', 'Xét điều kiện dự BC1', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DANG_THUC_HIEN', 'han_nop_bc1'],
   ['Thực hiện đề tài', 'Xét điều kiện dự báo cáo BC1, BC2', 'Xét điều kiện dự BC2', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DA_CHAM_BC1', 'han_nop_bc2'],
-  ['Thực hiện đề tài', 'Nộp nhật ký tiến độ và báo cáo BC1, BC2', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && !submitted(s, t, 'BC1'), 'han_nop_bc1'],
-  ['Thực hiện đề tài', 'Nộp nhật ký tiến độ và báo cáo BC1, BC2', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && !submitted(s, t, 'BC2'), 'han_nop_bc2'],
+  ['Thực hiện đề tài', 'Nộp nhật ký tiến độ và báo cáo BC1, BC2', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && (!submitted(s, t, 'BC1') || t.yeu_cau_bo_sung_bc), 'han_nop_bc1'],
+  ['Thực hiện đề tài', 'Nộp nhật ký tiến độ và báo cáo BC1, BC2', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && (!submitted(s, t, 'BC2') || t.yeu_cau_bo_sung_bc), 'han_nop_bc2'],
   ['Thực hiện đề tài', 'Tiếp nhận đăng ký báo cáo', 'Tiếp nhận đăng ký báo cáo', 'de_tai', null, null],
   ['Xét bảo vệ', 'Đăng ký bảo vệ', 'Đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Duyệt đơn đăng ký bảo vệ', 'Duyệt đơn đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Kiểm tra hồ sơ bảo vệ', 'Kiểm tra hồ sơ bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
+  ['Xét bảo vệ', 'Kết luận không đủ điều kiện bảo vệ', 'Kết luận không đủ điều kiện bảo vệ', 'de_tai', null, null],
   ['Xét bảo vệ', 'Phân công phản biện', 'Phân công phản biện', 'de_tai', (s, t) => !t.ma_gvpb && !t.ma_gvpb_de_xuat, 'han_bao_ve'],
   ['Xét bảo vệ', 'Duyệt phân công phản biện', 'Duyệt phân công phản biện', 'de_tai', null, 'han_bao_ve'],
   ['Xét bảo vệ', 'Nộp bản sửa theo góp ý phản biện', 'Nộp bản sửa theo góp ý phản biện', 'de_tai', (s, t) => !t.pb_phan_hoi, 'han_bao_ve'],

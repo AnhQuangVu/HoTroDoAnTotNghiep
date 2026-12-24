@@ -64,12 +64,12 @@ class LuongXetBaoVeTest {
     void seed() throws Exception {
         db.update("INSERT INTO nhom_sv (ma_nhom, ma_dot, ma_bo_mon, ten_nhom, ma_gvhd, trang_thai_nhom) "
                 + "VALUES (900,'DOT-2026-1','CNPM','Nhom kiem thu','GV_DUNG','DA_PHAN_GVHD') ON CONFLICT DO NOTHING");
-        db.update("INSERT INTO thanh_vien_nhom (ma_nhom, ma_dot, ma_sv, la_truong_nhom) VALUES (900,'DOT-2026-1','2021600101',true) ON CONFLICT DO NOTHING");
+        db.update("INSERT INTO thanh_vien_nhom (ma_nhom, ma_dot, ma_sv, la_truong_nhom) VALUES (900,'DOT-2026-1','22A1001D0101',true) ON CONFLICT DO NOTHING");
         db.update("INSERT INTO de_tai (ma_de_tai, ma_nhom, loai_hoc_phan, ten_de_tai, de_cuong_duyet, trang_thai_de_tai) "
                 + "VALUES (900,900,'DATN','De tai kiem thu',true,'DA_CHAM_BC2') ON CONFLICT DO NOTHING");
         db.update("UPDATE de_tai SET dk_bao_ve_qt10 = 0, ma_gvpb = NULL, ma_gvpb_de_xuat = NULL WHERE ma_de_tai = 900");
         db.update("INSERT INTO ho_so_bao_ve_bm09 (ma_de_tai, du_dieu_kien_ho_so) VALUES (900,true) ON CONFLICT DO NOTHING");
-        sv = login("2021600101", "SV");
+        sv = login("22A1001D0101", "SV");
         gv = login("GV_DUNG", "GV");
         tbm = login("GV_TBM", "TBM");
         bcn = login("BCN01", "BCN");

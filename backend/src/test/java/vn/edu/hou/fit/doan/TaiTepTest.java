@@ -39,7 +39,7 @@ class TaiTepTest {
         var body = json.writeValueAsString(Map.of("identity", id, "password", "123456", "role", role));
         var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
         String token = json.readTree(res.getContentAsString()).at("/data/token").asText();
-        return mvc.perform(get("/api/files/20260101_000000_2021600101_abcd1234_bai.pdf").header("Authorization", "Bearer " + token))
+        return mvc.perform(get("/api/files/20260101_000000_22A1001D0101_abcd1234_bai.pdf").header("Authorization", "Bearer " + token))
                 .andReturn().getResponse().getStatus();
     }
 
@@ -47,15 +47,15 @@ class TaiTepTest {
     void giangVienChiTaiBaiMinhPhuTrach() throws Exception {
         db.update("INSERT INTO nhom_sv (ma_nhom, ma_dot, ma_bo_mon, ten_nhom, ma_gvhd, trang_thai_nhom) "
                 + "VALUES (900,'DOT-2026-1','CNPM','Nhom kiem thu','GV_DUNG','DA_PHAN_GVHD') ON CONFLICT DO NOTHING");
-        db.update("INSERT INTO thanh_vien_nhom (ma_nhom, ma_dot, ma_sv, la_truong_nhom) VALUES (900,'DOT-2026-1','2021600101',true) ON CONFLICT DO NOTHING");
+        db.update("INSERT INTO thanh_vien_nhom (ma_nhom, ma_dot, ma_sv, la_truong_nhom) VALUES (900,'DOT-2026-1','22A1001D0101',true) ON CONFLICT DO NOTHING");
         assertEquals(404, download("GV_DUNG", "GV"), "có quyền, tệp không tồn tại");
-        assertEquals(403, download("GV_NAM", "GV"));
+        assertEquals(403, download("GV_TUAN", "GV"), "không liên quan đến nhóm");
         assertEquals(404, download("BCN01", "BCN"));
     }
 
     @Test
     void chanTepSaiDinhDang() throws Exception {
-        var body = json.writeValueAsString(Map.of("identity", "2021600101", "password", "123456", "role", "SV"));
+        var body = json.writeValueAsString(Map.of("identity", "22A1001D0101", "password", "123456", "role", "SV"));
         var res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
         String token = json.readTree(res.getContentAsString()).at("/data/token").asText();
         assertEquals(200, upload(token, "bao-cao.pdf", "%PDF-1.7"));

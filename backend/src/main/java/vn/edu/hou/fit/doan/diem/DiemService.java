@@ -46,7 +46,7 @@ public class DiemService {
         var deadline = rules.cohortOf(t.nhom()).hanChinhSuaBm11;
         // bị yêu cầu sửa tiếp thì vẫn được nộp lại sau hạn, nếu không cả hai bên cùng bị chặn
         // hạn của đợt tính cho lần 1, nên nhóm bảo vệ lần 2 hoặc được hoãn sang buổi khác không bị khóa theo hạn này
-        if (x.yeuCauSuaTiep == null && defense.defenses(id).size() < 2 && !logs.existsByHanhDongAndMaBanGhiEndingWith("HOAN_BAO_VE", ":" + id) && deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa BM-11.");
+        if (x.yeuCauSuaTiep == null && defense.defenses(id).size() < 2 && !logs.existsByHanhDongAndMaBanGhiEndingWith("HOAN_BAO_VE", ":" + id) && deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa.");
         String content = in.str("noi_dung_da_sua"), url = in.tep("tep_bao_cao_luu_chieu_url", "pdf");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.");
         x.maDeTai = id;
@@ -62,7 +62,7 @@ public class DiemService {
         h.phienBan = history.findByMaDeTaiAndLoaiTaiLieu(id, "BAO_CAO_BM11").stream().mapToInt(v -> v.phienBan).max().orElse(0) + 1;
         history.save(h);
         audit.log("NOP_BM11_QT15", "xac_nhan_chinh_sua_bm11", id, null, Map.of("url", url));
-        return Res.ok("Đã nộp bản chỉnh sửa sau bảo vệ BM-11.");
+        return Res.ok("Đã nộp bản chỉnh sửa sau bảo vệ.");
     }
 
     private static void clearSignatures(XacNhanChinhSua x) {
@@ -77,7 +77,7 @@ public class DiemService {
      */
     public Res sign(long id, Body in) {
         me.require("GV", "GVU");
-        XacNhanChinhSua x = corrections.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy hồ sơ BM-11."));
+        XacNhanChinhSua x = corrections.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy bản chỉnh sửa."));
         var t = rules.topic(x.maDeTai);
         String who = in.str("who");
         boolean advisor = who.equals("gvhd") && me.is("GV"), secretary = who.equals("tk") && me.is("GV");
@@ -95,7 +95,7 @@ public class DiemService {
 
         if (who.equals("gvu")) {
             if (!x.xacNhanGvhd || !x.xacNhanThuKyHd) {
-                throw ApiException.xungDot("Chưa nhận được lưu chiểu: BM-11 cần đủ chữ ký của giảng viên hướng dẫn và Thư ký hội đồng.");
+                throw ApiException.xungDot("Chưa nhận được lưu chiểu: giấy xác nhận chỉnh sửa cần đủ chữ ký của giảng viên hướng dẫn và Thư ký hội đồng.");
             }
             x.giaoVuNhanLuuChieu = true;
             audit.log("NHAN_LUU_CHIEU", "xac_nhan_chinh_sua_bm11", id, null, null);
@@ -113,7 +113,7 @@ public class DiemService {
         if (advisor) x.xacNhanGvhd = true;
         else x.xacNhanThuKyHd = true;
         audit.log(advisor ? "KY_BM11_GVHD" : "KY_BM11_TK", "xac_nhan_chinh_sua_bm11", id, null, null);
-        return Res.ok("Đã ghi nhận xác nhận BM-11.");
+        return Res.ok("Đã ghi nhận xác nhận chỉnh sửa.");
     }
 
     /** Đề tài đã có kết quả cuối: bảo vệ xong, bảo vệ không đạt, hoặc không được bảo vệ. */
@@ -133,7 +133,8 @@ public class DiemService {
             var list = scores.findByMaDeTai(dt.maDeTai);
             // Sinh viên được hoãn chưa có điểm; các bạn cùng nhóm không phải chờ.
             list = list.stream().filter(d -> !defense.choSauHoan(dt.maDeTai, d.maSv)).toList();
-            if (list.stream().anyMatch(d -> d.diemTongKet == null)) continue;
+            // Không đủ điều kiện bảo vệ theo kết luận của Giáo vụ thì không có điểm tổng kết, vẫn ký để khóa sổ được.
+            if (!dt.trangThaiDeTai.equals("KHONG_DU_DK") && list.stream().anyMatch(d -> d.diemTongKet == null)) continue;
             for (var d : list) {
                 if (d.bcnKyDuyet || d.daKhoaSoHocPhan) continue;
                 d.bcnKyDuyet = true;

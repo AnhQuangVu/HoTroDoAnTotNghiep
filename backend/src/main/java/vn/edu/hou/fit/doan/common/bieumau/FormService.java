@@ -165,7 +165,7 @@ public class FormService {
         try (var zip = new java.util.zip.ZipOutputStream(bytes, java.nio.charset.StandardCharsets.UTF_8)) {
             for (var p : assigned) {
                 for (var form : list(p.maDeTai, only)) {
-                    zip.putNextEntry(new java.util.zip.ZipEntry("de-tai-" + p.maDeTai + "/" + form.get("ma") + ".docx"));
+                    zip.putNextEntry(new java.util.zip.ZipEntry("de-tai-" + p.maDeTai + "/" + form.get("ten") + ".docx"));
                     zip.write(document(p.maDeTai, form.get("ma"), only).build());
                     zip.closeEntry();
                 }
@@ -353,10 +353,10 @@ public class FormService {
         d.center("BỘ HỒ SƠ ĐĂNG KÝ BẢO VỆ ĐỒ ÁN/KHÓA LUẬN");
         students(d, t);
         List<List<String>> rows = new ArrayList<>(List.of(List.of("Thành phần hồ sơ", "Tình trạng")));
-        String[][] items = {{"Phiếu thông tin đề tài (BM-02)", h.bm02Url}, {"Báo cáo toàn văn", h.baoCaoUrl},
+        String[][] items = {{"Phiếu thông tin đề tài", h.bm02Url}, {"Báo cáo toàn văn", h.baoCaoUrl},
                 {"Bản tóm tắt", h.tomTatUrl}, {"Slide", h.slideUrl}, {"Mã nguồn", h.sourceCodeUrl}};
         for (String[] x : items) rows.add(List.of(x[0], x[1] == null || x[1].isBlank() ? "Chưa nộp" : "Đã nộp trên hệ thống"));
-        for (String paper : List.of("Biên lai học phí", "Sổ theo dõi tiến độ (BM-04)", "03 quyển tóm tắt A5", "02 quyển báo cáo bìa mềm có chữ ký GVHD")) {
+        for (String paper : List.of("Biên lai học phí", "Sổ theo dõi tiến độ", "03 quyển tóm tắt A5", "02 quyển báo cáo bìa mềm có chữ ký GVHD")) {
             rows.add(List.of(paper + " (bản giấy)", "☐"));
         }
         d.table(rows).p("Giáo vụ Khoa: " + (h.duDieuKienHoSo ? "Hồ sơ đủ." : "Chưa xác nhận.")).signatures("Sinh viên", "Giáo vụ Khoa");

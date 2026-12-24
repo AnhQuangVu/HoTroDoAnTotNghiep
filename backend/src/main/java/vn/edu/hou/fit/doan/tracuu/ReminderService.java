@@ -142,24 +142,24 @@ public class ReminderService {
             if (left > 0) userRoles.findByMaVaiTro("GVU").forEach(r -> add.accept(r.maNd, "Lập nhóm cho " + left + " sinh viên chưa có nhóm – hạn " + h));
         });
         if (chuaXong == null) due(d.hanNopDeCuong, daysLeft).ifPresent(h -> tv.stream().filter(m -> !withTopic.contains(m.maNhom))
-                .forEach(m -> add.accept(m.maSv, "Đăng ký đề tài, nộp đề cương BM-03 – hạn " + h)));
+                .forEach(m -> add.accept(m.maSv, "Đăng ký đề tài, nộp đề cương – hạn " + h)));
         for (DeTai t : list) {
             List<String> team = members.findByMaNhom(t.maNhom).stream().map(m -> m.maSv).toList();
             int rank = TopicRules.rank(t);
             BiConsumer<Optional<String>, String> teamTask = (h, what) -> h.ifPresent(x -> team.forEach(sv -> add.accept(sv, what + " – hạn " + x)));
             if (rank == 2 && !submitted1.contains(t.maDeTai)) teamTask.accept(due(d.hanNopBc1, daysLeft), "Nộp báo cáo giữa kỳ (BC1)");
             if (rank == 3 && !submitted2.contains(t.maDeTai)) teamTask.accept(due(d.hanNopBc2, daysLeft), "Nộp báo cáo chuyên môn (BC2)");
-            if (rank == 4 && dossiers.findByMaDeTai(t.maDeTai).isEmpty()) teamTask.accept(due(d.hanNopHoSoBv, daysLeft), "Nộp hồ sơ bảo vệ BM-09");
+            if (rank == 4 && dossiers.findByMaDeTai(t.maDeTai).isEmpty()) teamTask.accept(due(d.hanNopHoSoBv, daysLeft), "Nộp hồ sơ bảo vệ");
             if ("DA_BAO_VE_CHO_SUA".equals(t.trangThaiDeTai) && corrections.findByMaDeTai(t.maDeTai).isEmpty()) {
-                teamTask.accept(due(d.hanChinhSuaBm11, daysLeft), "Nộp bản chỉnh sửa và BM-11");
+                teamTask.accept(due(d.hanChinhSuaBm11, daysLeft), "Nộp bản chỉnh sửa và giấy xác nhận chỉnh sửa");
             }
-            if (rank >= 4 && rank <= 5) {
+            if (rank >= 4 && rank <= 5 && !"KHONG_DU_DK".equals(t.trangThaiDeTai)) {
                 due(d.hanBaoVe, daysLeft).ifPresent(h -> {
                     if (t.maGvpb != null && reviews.findByMaDeTaiAndLoaiPhieu(t.maDeTai, "BM08_GVPB").isEmpty()) {
-                        add.accept(t.maGvpb, "Phiếu phản biện BM-08 cho đề tài \"" + t.tenDeTai + "\" – hạn bảo vệ " + h);
+                        add.accept(t.maGvpb, "Phiếu nhận xét phản biện cho đề tài \"" + t.tenDeTai + "\" – hạn bảo vệ " + h);
                     }
                     if (reviews.findByMaDeTaiAndLoaiPhieu(t.maDeTai, "BM07_GVHD").isEmpty()) {
-                        add.accept(byId.get(t.maNhom).maGvhd, "Phiếu hướng dẫn BM-07 cho đề tài \"" + t.tenDeTai + "\" – hạn bảo vệ " + h);
+                        add.accept(byId.get(t.maNhom).maGvhd, "Phiếu nhận xét hướng dẫn cho đề tài \"" + t.tenDeTai + "\" – hạn bảo vệ " + h);
                     }
                 });
             }
@@ -171,6 +171,7 @@ public class ReminderService {
                     || h.caHop.isBefore(LocalDateTime.now())
                     || !daysLeft.test((int) ChronoUnit.DAYS.between(LocalDate.now(), h.caHop.toLocalDate()))) continue;
             if (chuaXong != null && slots.findByMaHd(h.maHd).stream().noneMatch(p -> list.stream().anyMatch(t -> t.maDeTai.equals(p.maDeTai)))) continue;
+            if (slots.findByMaHd(h.maHd).isEmpty()) continue;
             String when = h.caHop.format(time) + (h.phongHoc == null ? "" : ", phòng " + h.phongHoc);
             String label = "BAO_VE".equals(h.loaiHd) ? "Lịch bảo vệ" : "Lịch báo cáo " + h.loaiHd;
             for (PhanBoDeTai p : slots.findByMaHd(h.maHd)) {

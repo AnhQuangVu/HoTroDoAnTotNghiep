@@ -27,7 +27,6 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-mail</artifactId></dependency>
     <dependency><groupId>org.apache.pdfbox</groupId><artifactId>pdfbox</artifactId><version>3.0.5</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
-    <!-- Báo cáo còn dùng MinIO SDK, Apache POI, PDFBox, Spring AI, Resilience4j: thêm khi code tới chức năng đó. -->
   </dependencies>
 
   <build>

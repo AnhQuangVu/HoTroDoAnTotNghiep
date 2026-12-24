@@ -2,6 +2,7 @@ package vn.edu.hou.fit.doan.diem;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,7 +62,12 @@ public class ChamDiemService {
         }
         PhanBoDeTai slot = slots.findByMaHdAndMaDeTai(h.maHd, maDeTai)
                 .orElseThrow(() -> ApiException.khongThay("Đề tài này không thuộc hội đồng đang chọn."));
-        if (!CON_CHAM.get(h.loaiHd).contains(rules.topic(maDeTai).dt().trangThaiDeTai)) {
+        if (h.caHop.toLocalDate().isAfter(LocalDate.now())) throw ApiException.xungDot("Chưa đến ngày họp của hội đồng nên chưa nhập điểm được.");
+        DeTai dt = rules.topic(maDeTai).dt();
+        // Biên bản BC1, BC2 bị trả lại để sửa thì vẫn sửa được khi đề tài đã sang bước sau, miễn là chưa bảo vệ.
+        boolean suaLai = !h.loaiHd.equals("BAO_VE") && TopicRules.rank(dt) < 6
+                && minutes.findByMaHdAndMaDeTai(h.maHd, maDeTai).map(x -> !x.kyChuTich).orElse(false);
+        if (!suaLai && !CON_CHAM.get(h.loaiHd).contains(dt.trangThaiDeTai)) {
             throw ApiException.xungDot("Đề tài không còn ở giai đoạn chấm của hội đồng này.");
         }
         if (h.loaiHd.equals("BAO_VE") && hoiDong.defenses(maDeTai).stream().anyMatch(x -> x.caHop.isAfter(h.caHop))) {
@@ -150,12 +156,15 @@ public class ChamDiemService {
         boolean defense = h.loaiHd.equals("BAO_VE");
         Map<String, Object> w = rules.cohortOf(t.nhom()).cauHinhTrongSoJson; // trọng số của đợt mà đề tài thuộc về
         int passed = 0;
+        boolean lapLan2 = minutes.findByMaHdAndMaDeTai(maHd, maDeTai).isPresent(); // sửa biên bản đã lập thì nhật ký ghi cả điểm cũ
+        Map<String, Object> diemCu = new LinkedHashMap<>(), diemMoi = new LinkedHashMap<>();
 
         for (String sv : team) {
             boolean vang = Boolean.parseBoolean(Body.text(absent.get(sv)));
             boolean ok = !defense || TopicRules.eligible(users.findById(sv).orElseThrow());
             DiemHocPhan d = rules.editableScore(maDeTai, sv);
             BigDecimal avg = BigDecimal.ZERO;
+            diemCu.put(sv, tomTat(h.loaiHd, d));
             // Người vắng (sinh viên hoặc thành viên) và người không đủ điều kiện không có phiếu chấm: bỏ phiếu đã ghi trước đó.
             for (var m : board) {
                 if (vang || !ok || !scorers.contains(m.maGv)) sheets.findByMaHdAndMaGvAndMaDeTaiAndMaSv(maHd, m.maGv, maDeTai, sv).ifPresent(sheets::delete);
@@ -172,8 +181,8 @@ public class ChamDiemService {
                 }
                 avg = TopicRules.round1(sum.divide(BigDecimal.valueOf(scorers.size()), 4, RoundingMode.HALF_UP));
             }
-            if (h.loaiHd.equals("BC1")) { d.a13_15 = avg; continue; }
-            if (h.loaiHd.equals("BC2")) { d.a14_15 = avg; continue; }
+            if (h.loaiHd.equals("BC1")) { d.a13_15 = avg; diemMoi.put(sv, tomTat("BC1", d)); continue; }
+            if (h.loaiHd.equals("BC2")) { d.a14_15 = avg; diemMoi.put(sv, tomTat("BC2", d)); continue; }
 
             BigDecimal pb = reviews.findByMaDeTaiAndLoaiPhieu(maDeTai, "BM08_GVPB")
                     .flatMap(n -> reviewScores.findByMaNxAndMaSv(n.maNx, sv)).map(x -> x.diemPhanBien).orElse(avg);
@@ -189,6 +198,7 @@ public class ChamDiemService {
             BigDecimal passScore = new BigDecimal(Body.text(w.getOrDefault("pass_score", "4.0")));
             d.ketQuaBaoVe = vang || !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) || d.diemTongKet.compareTo(passScore) < 0 ? "KHONG_DAT" : "DAT";
             if (d.ketQuaBaoVe.equals("DAT")) passed++;
+            diemMoi.put(sv, tomTat("BAO_VE", d));
             KetQuaBuoi k = sessions.findByMaHdAndMaDeTaiAndMaSv(maHd, maDeTai, sv).orElseGet(KetQuaBuoi::new);
             k.maHd = maHd;
             k.maDeTai = maDeTai;
@@ -229,11 +239,23 @@ public class ChamDiemService {
             boolean anyPassed = rules.memberIds(t.dt().maNhom).stream()
                     .anyMatch(sv -> "DAT".equals(rules.score(maDeTai, sv).ketQuaBaoVe));
             t.dt().trangThaiDeTai = anyPassed ? "DA_BAO_VE_CHO_SUA" : hoiDong.conLanBaoVe(maDeTai) ? "CHO_BAO_VE_LAI" : "KHONG_DAT";
-        } else {
+        } else if (t.dt().trangThaiDeTai.equals("DU_DK_" + h.loaiHd)) {
             t.dt().trangThaiDeTai = "DA_CHAM_" + h.loaiHd;
         }
-        audit.log("NHAP_DIEM_HOI_DONG", "phieu_cham_hoi_dong", maHd + "-" + maDeTai, null, Map.of("so_sv", team.size(), "loai_hd", h.loaiHd));
+        audit.log("NHAP_DIEM_HOI_DONG", "phieu_cham_hoi_dong", maHd + "-" + maDeTai, lapLan2 ? Map.of("diem", diemCu) : null,
+                Map.of("so_sv", team.size(), "loai_hd", h.loaiHd, "diem", diemMoi, "vang_thanh_vien", List.copyOf(away)));
         return Res.ok("Đã lưu điểm và biên bản, chờ Chủ tịch ký chốt.");
+    }
+
+    private static String tomTat(String loai, DiemHocPhan d) {
+        if (loai.equals("BC1")) return "A13: " + d.a13_15;
+        if (loai.equals("BC2")) return "A14: " + d.a14_15;
+        return "A22: " + d.a22_55 + ", tổng kết: " + d.diemTongKet + ", " + d.ketQuaBaoVe;
+    }
+
+    /** Sai lệch với biên bản giấy mà Thư ký chưa sửa; null khi không có. */
+    public String saiLech(long maHd, long maDeTai) {
+        return audit.lyDoDangCho("GHI_NHAN_SAI_LECH", maDeTai + "-" + maHd, "NHAP_DIEM_HOI_DONG", maHd + "-" + maDeTai);
     }
 
     private static BigDecimal part(BigDecimal score, Map<String, Object> weights, String key, String def) {
@@ -250,17 +272,34 @@ public class ChamDiemService {
         BienBanHoiDong b = minutes.findByMaHdAndMaDeTai(maHd, maDeTai)
                 .orElseThrow(() -> ApiException.xungDot("Thư ký hội đồng chưa lập biên bản cho đề tài này."));
         if (b.kyChuTich) throw ApiException.xungDot("Biên bản này đã được ký chốt.");
+        if (saiLech(maHd, maDeTai) != null) throw ApiException.xungDot("Giáo vụ ghi nhận biên bản lệch với bản giấy, chờ Thư ký sửa rồi mới ký lại.");
         b.kyChuTich = true;
         audit.log("CHU_TICH_KY_BIEN_BAN", "bien_ban_hoi_dong", maHd + "-" + maDeTai, null, Map.of("ky_chu_tich", true));
         return Res.ok("Đã ký chốt biên bản.");
     }
 
-    public Res verifyMinutes(long maHd, long maDeTai) {
+    /** Giáo vụ xác nhận khớp bản giấy, hoặc {approve: false, ly_do} ghi nhận sai lệch để Thư ký sửa và Chủ tịch ký lại (6.6). */
+    public Res verifyMinutes(long maHd, long maDeTai, Body in) {
         me.require("GVU");
         BienBanHoiDong b = minutes.findByMaHdAndMaDeTai(maHd, maDeTai)
                 .orElseThrow(() -> ApiException.xungDot("Thư ký hội đồng chưa lập biên bản cho đề tài này."));
         HoiDong h = hoiDong.council(maHd);
         if (!b.kyChuTich) throw ApiException.xungDot("Chủ tịch hội đồng chưa ký chốt biên bản này.");
+        if (Boolean.FALSE.equals(in.bool("approve"))) {
+            if (b.giaoVuDoiChieuBanCung) throw ApiException.xungDot("Biên bản này đã được xác nhận khớp với bản giấy.");
+            if (h.loaiHd.equals("BAO_VE") ? hoiDong.defenses(maDeTai).stream().anyMatch(x -> x.caHop.isAfter(h.caHop)) : TopicRules.rank(rules.topic(maDeTai).dt()) >= 6) {
+                throw ApiException.xungDot("Đề tài đã được xếp hoặc đã qua buổi bảo vệ sau, không sửa điểm buổi này được nữa.");
+            }
+            if (hoiDong.examinees(h, maDeTai).stream().anyMatch(sv -> Boolean.TRUE.equals(rules.score(maDeTai, sv).daKhoaSoHocPhan))) {
+                throw ApiException.xungDot("Điểm đã khóa sổ, không sửa được nữa.");
+            }
+            String lyDo = in.lyDoTraLai("Thư ký biết chỗ cần sửa");
+            b.kyChuTich = false;
+            // Điểm sắp đổi thì chữ ký bảng điểm của Khoa (nếu có) không còn đúng, Khoa ký lại sau.
+            hoiDong.examinees(h, maDeTai).forEach(sv -> rules.score(maDeTai, sv).bcnKyDuyet = false);
+            audit.log("GHI_NHAN_SAI_LECH", "hoi_dong", maDeTai + "-" + maHd, null, Map.of("ly_do", lyDo, "ten_de_tai", rules.topic(maDeTai).dt().tenDeTai));
+            return Res.ok("Đã ghi nhận sai lệch. Thư ký sửa lại rồi Chủ tịch ký lại.");
+        }
         b.giaoVuDoiChieuBanCung = true;
         // Hội đồng chỉ khóa nhập điểm khi mọi đề tài đã có biên bản và đã đối chiếu.
         boolean all = slots.findByMaHd(maHd).stream()

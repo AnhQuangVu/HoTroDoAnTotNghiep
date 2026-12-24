@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.*;
 
 public interface NhatKyRepo extends JpaRepository<NhatKy, Long> {
     List<NhatKy> findTop120ByOrderByMaLogDesc();
+    List<NhatKy> findTop120ByMaLogLessThanOrderByMaLogDesc(long truoc);
     /** Nhật ký về đúng các bản ghi đã cho, mới nhất trước, từ mốc truoc trở về trước. ma_ban_ghi có thể là "hội đồng-đề tài" nên so phần số cuối. */
     @Query(nativeQuery = true, value = """
             SELECT * FROM nhat_ky_he_thong

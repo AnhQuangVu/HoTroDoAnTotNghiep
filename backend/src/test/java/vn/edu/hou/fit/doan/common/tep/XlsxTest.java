@@ -14,8 +14,8 @@ class XlsxTest {
     void writeWithTitleGeneratesStylesMergeAndAutoFilter() throws Exception {
         byte[] bytes = Xlsx.write(List.of(
                 List.of("Mã SV", "Họ tên", "Điểm"),
-                List.of("2021600101", "Nguyễn Minh Khôi", "9.25"),
-                List.of("2021600102", "Trần Thảo Vy", "8.5")
+                List.of("22A1001D0101", "Nguyễn Minh Khôi", "9.25"),
+                List.of("22A1001D0102", "Trần Thảo Vy", "8.5")
         ), "Bảng điểm đồ án");
 
         Map<String, String> entries = new HashMap<>();
@@ -37,7 +37,7 @@ class XlsxTest {
     void writeWithoutTitleRoundTripsThroughRead() {
         List<List<String>> input = List.of(
                 List.of("ma_nd", "ho_ten", "vai_tro"),
-                List.of("2021600101", "Nguyễn Minh Khôi", "SV")
+                List.of("22A1001D0101", "Nguyễn Minh Khôi", "SV")
         );
         byte[] bytes = Xlsx.write(input);
         List<List<String>> parsed = Xlsx.read(new ByteArrayInputStream(bytes));

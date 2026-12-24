@@ -24,6 +24,7 @@ public class ThongBaoService {
             m("DANG_KY_BM03", "Nhóm đã đăng ký đề tài và nộp đề cương", "SV HD"),
             m("NOP_LAI_DE_CUONG_BM03", "Nhóm đã nộp lại đề cương", "HD"),
             m("DUYET_BM03_CHAM_A12", "Giảng viên hướng dẫn đã xử lý đề cương", "SV"),
+            m("CHAM_DIEM_DE_CUONG", "Giảng viên hướng dẫn đã chấm điểm đề cương", "SV"),
             m("TU_CHOI_YEU_CAU_SUA_BM03", "Đề cương bị yêu cầu sửa", "SV HD"),
             m("PHE_DUYET_DE_TAI", "Khoa đã xét duyệt đề tài", "SV HD"),
             m("XIN_DOI_TEN_DE_TAI", "Có yêu cầu đổi tên đề tài", "HD"),
@@ -53,6 +54,12 @@ public class ThongBaoService {
             m("HOAN_BAO_VE", "Đề tài bị hoãn bảo vệ", "SV HD PB"),
             m("CHU_TICH_KY_BIEN_BAN", "Chủ tịch hội đồng đã ký chốt biên bản", "SV HD"),
             m("YEU_CAU_SUA_TIEP_BM11", "Bản chỉnh sửa sau bảo vệ cần sửa tiếp", "SV"),
+            m("KET_LUAN_KHONG_CHO_BAO_VE", "Giảng viên kết luận không cho nhóm bảo vệ", "SV HD"),
+            m("KET_LUAN_KHONG_DU_DK", "Giáo vụ kết luận nhóm không đủ điều kiện bảo vệ", "SV HD"),
+            m("YEU_CAU_BO_SUNG_HO_SO", "Giáo vụ yêu cầu bổ sung hồ sơ bảo vệ", "SV"),
+            m("YEU_CAU_BO_SUNG_BC1", "Giáo vụ yêu cầu bổ sung báo cáo BC1", "SV"),
+            m("YEU_CAU_BO_SUNG_BC2", "Giáo vụ yêu cầu bổ sung báo cáo BC2", "SV"),
+            m("GHI_NHAN_SAI_LECH", "Giáo vụ thấy biên bản lệch với bản giấy, Thư ký sửa rồi Chủ tịch ký lại", "TV"),
             m("TRAO_DOI", "Có trao đổi mới trong đề tài", "SV HD PB"));
 
     private static Map.Entry<String, Mau> m(String action, String text, String to) {
@@ -170,12 +177,14 @@ public class ThongBaoService {
                 + (nhanXet.isBlank() ? "" : ". Nhận xét: " + nhanXet);
     }
 
-    private static final Set<String> SV_XEM_LY_DO = Set.of("TU_CHOI_YEU_CAU_SUA_BM03", "GVHD_KHONG_CHO_DANG_KY_BV");
+    private static final Set<String> SV_XEM_LY_DO = Set.of("TU_CHOI_YEU_CAU_SUA_BM03", "GVHD_KHONG_CHO_DANG_KY_BV",
+            "KET_LUAN_KHONG_CHO_BAO_VE", "KET_LUAN_KHONG_DU_DK", "YEU_CAU_BO_SUNG_HO_SO", "YEU_CAU_BO_SUNG_BC1", "YEU_CAU_BO_SUNG_BC2", "GHI_NHAN_SAI_LECH");
 
     /** Lý do trả lại, chỉ cho người phải làm lại: Trưởng bộ môn đã đề xuất, hoặc nhóm khi đề cương hay đăng ký bảo vệ bị trả. */
     private String lyDo(NhatKy log) {
         if (!me.is("TBM") && !SV_XEM_LY_DO.contains(log.hanhDong)) return "";
         Object v = log.duLieuMoiJson == null ? null : log.duLieuMoiJson.get("ly_do");
+        if (log.hanhDong.equals("GHI_NHAN_SAI_LECH")) return ". Đề tài: " + log.duLieuMoiJson.get("ten_de_tai") + ". Lý do: " + v;
         return v == null || v.toString().isBlank() ? "" : ". Lý do: " + v;
     }
 }

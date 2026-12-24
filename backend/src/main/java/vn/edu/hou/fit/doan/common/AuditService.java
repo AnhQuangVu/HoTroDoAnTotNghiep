@@ -34,6 +34,13 @@ public class AuditService {
         repo.save(n);
     }
 
+    /** Lý do của lần trả lại gần nhất nếu người nhận chưa làm lại (chưa có việc "xong" nào sau đó), không thì null. */
+    public String lyDoDangCho(String tra, String maTra, String xong, String maXong) {
+        NhatKy n = repo.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc(tra, maTra).orElse(null);
+        if (n == null || repo.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc(xong, maXong).map(x -> x.maLog > n.maLog).orElse(false)) return null;
+        return String.valueOf(n.duLieuMoiJson.get("ly_do"));
+    }
+
     /** Ghi lại thao tác bị chặn; giao dịch riêng để không bị hủy cùng lỗi trả về. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void logBlocked(String action, String table, Object recordId) {

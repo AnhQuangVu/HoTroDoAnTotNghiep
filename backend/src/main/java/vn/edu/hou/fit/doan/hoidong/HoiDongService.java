@@ -147,6 +147,35 @@ public class HoiDongService {
         return lecturers;
     }
 
+    /**
+     * Các hội đồng khác họp cùng ngày, cùng buổi (trước 12:00 là sáng, từ 12:00 là chiều).
+     * So theo buổi vì giờ bắt đầu, kết thúc của mỗi hội đồng không cố định.
+     */
+    private List<HoiDong> cungBuoi(LocalDateTime caHop, Long tru) {
+        LocalDateTime dau = caHop.toLocalDate().atStartOfDay(), trua = dau.plusHours(12);
+        boolean sang = caHop.isBefore(trua);
+        return councils.findByCaHopGreaterThanEqualAndCaHopLessThan(sang ? dau : trua, sang ? trua : dau.plusDays(1)).stream()
+                .filter(x -> !x.maHd.equals(tru) && !x.trangThai.equals("YEU_CAU_SUA")
+                        && !slots.findByMaHd(x.maHd).isEmpty()).toList(); // mọi đề tài đã được hoãn thì không giữ chỗ nữa
+    }
+
+    private void conDeTai(HoiDong h) {
+        if (slots.findByMaHd(h.maHd).isEmpty()) throw ApiException.xungDot("Hội đồng không còn đề tài nào nên không họp nữa.");
+    }
+
+    private static String tenBuoi(LocalDateTime caHop) {
+        return caHop.getHour() < 12 ? "sáng" : "chiều";
+    }
+
+    /** Trong một buổi, một giảng viên chỉ ngồi một hội đồng. */
+    private void kiemTraTrungBuoi(LocalDateTime caHop, Long tru, Set<String> lecturers) {
+        for (HoiDong other : cungBuoi(caHop, tru)) {
+            if (seats.findByMaHd(other.maHd).stream().anyMatch(x -> lecturers.contains(x.maGv))) {
+                throw ApiException.xungDot("Có giảng viên đã thuộc hội đồng \"" + other.tenHd + "\" trong cùng buổi " + tenBuoi(caHop) + " này.");
+            }
+        }
+    }
+
     /** Thay đổi, bổ sung thành viên khi có lý do khách quan (FR-06.3, Phụ lục 20.1, mục 3b). */
     public Res changeMembers(long id, Body in) {
         me.require("BCN");
@@ -160,12 +189,7 @@ public class HoiDongService {
         List<Map<String, Object>> list = in.list("thanh_vien").stream().map(Body::asMap).toList();
         if (list.size() < 3 || list.size() % 2 == 0) throw ApiException.sai("Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.");
         Set<String> lecturers = validateMembers(list);
-        for (HoiDong other : councils.findByCaHop(h.caHop)) {
-            if (other.maHd.equals(h.maHd) || other.trangThai.equals("YEU_CAU_SUA")) continue;
-            if (seats.findByMaHd(other.maHd).stream().anyMatch(x -> lecturers.contains(x.maGv))) {
-                throw ApiException.xungDot("Có giảng viên đã thuộc hội đồng \"" + other.tenHd + "\" trong cùng ca họp này.");
-            }
-        }
+        kiemTraTrungBuoi(h.caHop, h.maHd, lecturers);
         for (PhanBoDeTai x : assigned) {
             var t = rules.topic(x.maDeTai);
             boolean uyVien = h.loaiHd.equals("BAO_VE") && list.size() > 3 && list.stream()
@@ -211,13 +235,7 @@ public class HoiDongService {
         if (!List.of("BAO_VE", "BC1", "BC2").contains(kind)) throw ApiException.sai("Loại hội đồng không hợp lệ.");
         Set<String> lecturers = validateMembers(list);
 
-        // Một giảng viên không ngồi hai hội đồng trong cùng ca họp.
-        for (HoiDong other : councils.findByCaHop(time)) {
-            if (other.trangThai.equals("YEU_CAU_SUA")) continue;
-            if (seats.findByMaHd(other.maHd).stream().anyMatch(s -> lecturers.contains(s.maGv))) {
-                throw ApiException.xungDot("Có giảng viên đã thuộc hội đồng \"" + other.tenHd + "\" trong cùng ca họp này.");
-            }
-        }
+        kiemTraTrungBuoi(time, null, lecturers);
 
         // Đề tài đúng giai đoạn, chưa thuộc hội đồng cùng loại; GVHD không chấm nhóm của mình.
         String dept = users.findById(me.id()).orElseThrow().maBoMon;
@@ -241,6 +259,9 @@ public class HoiDongService {
                 }
             }
             if (!retake && !need.equals(t.dt().trangThaiDeTai)) throw ApiException.xungDot(title + " chưa ở giai đoạn phù hợp để xếp vào hội đồng này.");
+            if (!kind.equals("BAO_VE") && !Boolean.TRUE.equals(kind.equals("BC1") ? t.dt().kyNhanBc1 : t.dt().kyNhanBc2)) {
+                throw ApiException.xungDot(title + " chưa được Giáo vụ tiếp nhận báo cáo " + kind + ".");
+            }
             // GVHD chỉ được ngồi hội đồng bảo vệ nhóm mình khi hội đồng hơn 3 người, làm Ủy viên không chấm (Phụ lục 20.1, 1a).
             boolean gvhdUyVien = kind.equals("BAO_VE") && list.size() > 3 && list.stream()
                     .anyMatch(m -> Body.text(m.get("ma_gv")).equals(t.nhom().maGvhd) && Body.text(m.get("vai_tro_hd")).equals("UY_VIEN"));
@@ -292,6 +313,7 @@ public class HoiDongService {
         boolean ok = in.requireBool("approve", "Thiếu quyết định phê duyệt hoặc yêu cầu sửa.");
         HoiDong h = council(id);
         if (!h.trangThai.equals("CHO_PHE_DUYET")) throw ApiException.xungDot("Hội đồng này không ở trạng thái chờ phê duyệt.");
+        conDeTai(h);
         String lyDo = ok ? "" : in.lyDoTraLai("Trưởng bộ môn lập lại hội đồng");
         h.trangThai = ok ? "DA_DUYET_CHO_CONG_BO" : "YEU_CAU_SUA";
         audit.log(ok ? "PHE_DUYET_HOI_DONG_UC11" : "YEU_CAU_SUA_HOI_DONG", "hoi_dong", id, null, Map.of("trang_thai", h.trangThai, "ly_do", lyDo));
@@ -306,8 +328,11 @@ public class HoiDongService {
         if (h.trangThai.equals("YEU_CAU_SUA") || h.trangThai.equals("DA_NHAP_BIEN_BAN") || h.trangThai.equals("DA_DOI_CHIEU_BAN_CUNG")) {
             throw ApiException.xungDot("Hội đồng đang ở trạng thái không xếp phòng được.");
         }
-        if (councils.findByCaHopAndPhongHoc(h.caHop, room).stream().anyMatch(x -> x.maHd != id && !x.trangThai.equals("YEU_CAU_SUA"))) {
-            throw ApiException.xungDot("Phòng " + room + " đã được sử dụng trong ca họp này.");
+        conDeTai(h);
+        for (HoiDong other : cungBuoi(h.caHop, h.maHd)) {
+            if (other.phongHoc != null && room.equalsIgnoreCase(other.phongHoc.trim())) {
+                throw ApiException.xungDot("Phòng " + room + " đã xếp cho hội đồng \"" + other.tenHd + "\" trong cùng buổi " + tenBuoi(h.caHop) + ".");
+            }
         }
         audit.log("XEP_PHONG_UC12", "hoi_dong", id, Collections.singletonMap("phong_hoc", h.phongHoc), Map.of("phong_hoc", room));
         h.phongHoc = room;
@@ -320,6 +345,7 @@ public class HoiDongService {
         me.require("GVU");
         HoiDong h = council(id);
         if (!h.trangThai.equals("DA_DUYET_CHO_CONG_BO")) throw ApiException.xungDot("Chỉ công bố được hội đồng đã được phê duyệt và chưa công bố.");
+        conDeTai(h);
         h.trangThai = "DA_CONG_BO";
         audit.log("CONG_BO_LICH_HOI_DONG", "hoi_dong", id, null, Map.of("trang_thai", h.trangThai));
         return Res.ok("Đã công bố lịch hội đồng.");

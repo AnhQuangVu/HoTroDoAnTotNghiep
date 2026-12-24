@@ -9,7 +9,7 @@ const BADGES = {
   DA_BAO_VE_CHO_SUA: ['Đã bảo vệ, chờ sửa', 'amber'], CHO_BAO_VE_LAI: ['Chờ bảo vệ lần 2', 'amber'], HOAN_THANH_LUU_CHIEU: ['Hoàn thành', 'green'],
   CHO_PHE_DUYET: ['Chờ phê duyệt', 'amber'], YEU_CAU_SUA: ['Yêu cầu sửa', 'red'], CHO_XEP_PHONG: ['Chờ xếp phòng', 'blue'], DA_DUYET_CHO_CONG_BO: ['Đã duyệt, chờ công bố', 'blue'],
   DA_CONG_BO: ['Đã công bố', 'green'], DA_NHAP_BIEN_BAN: ['Đã có biên bản', 'purple'], DA_DOI_CHIEU_BAN_CUNG: ['Đã đối chiếu', 'green'],
-  CHO_KHOA_DUYET: ['Chờ Khoa duyệt đề tài', 'amber'], KHONG_DU_DK: ['Không đủ điều kiện', 'red'], KHONG_DAT: ['Không đạt', 'red'],
+  HET_DE_TAI: ['Không còn đề tài', 'slate'], CHO_KHOA_DUYET: ['Chờ Khoa duyệt đề tài', 'amber'], KHONG_DU_DK: ['Không đủ điều kiện', 'red'], KHONG_DAT: ['Không đạt', 'red'],
   CHO_RA_SOAT: ['Chờ rà soát', 'amber'], DU_DK: ['Đủ điều kiện', 'blue'], DAT: ['Đạt', 'green'],
   BM07_GVHD: ['Nhận xét hướng dẫn', 'slate'], BM08_GVPB: ['Nhận xét phản biện', 'slate'], TUAN_BM04: ['Tiến độ tuần', 'slate'],
   BC1: ['Báo cáo giữa kỳ (BC1)', 'blue'], BC2: ['Báo cáo chuyên môn (BC2)', 'purple'],
@@ -21,7 +21,7 @@ const BADGES = {
 const AUDIT_LABELS = {
   CHAN_SUA_SAU_KHOA_SO: 'Chặn sửa điểm sau khóa sổ', GV_Y_KIEN_BM01: 'Giảng viên cho ý kiến đơn xét riêng', DUYET_BM01: 'Duyệt đơn xét riêng',
   TU_CHOI_BM01: 'Từ chối đơn xét riêng', TBM_PHAN_CONG_GVHD: 'Đề xuất giảng viên hướng dẫn', BCN_KHONG_DUYET_GVHD: 'Trả lại đề xuất giảng viên hướng dẫn',
-  RUT_KHOI_NHOM: 'Rời nhóm hoặc gỡ thành viên', THEM_THANH_VIEN_NHOM: 'Thêm thành viên nhóm', DUYET_BM03_CHAM_A12: 'Duyệt và chấm đề cương',
+  RUT_KHOI_NHOM: 'Rời nhóm hoặc gỡ thành viên', THEM_THANH_VIEN_NHOM: 'Thêm thành viên nhóm', DUYET_BM03_CHAM_A12: 'Duyệt đề cương', CHAM_DIEM_DE_CUONG: 'Chấm điểm đề cương',
   TU_CHOI_YEU_CAU_SUA_BM03: 'Yêu cầu sửa đề cương', BCN_DUYET_SV: 'Duyệt sinh viên đủ điều kiện', BCN_DUYET_DS_DU_DIEU_KIEN: 'Duyệt tất cả đủ điều kiện',
   DOI_CHIEU_TU_DONG: 'Đối chiếu tự động 4 điều kiện', NOP_LAI_DE_CUONG_BM03: 'Nộp lại đề cương', GHI_PHIEU_CHAM_CA_NHAN: 'Ghi phiếu chấm cá nhân',
   NHAP_DIEM_HOI_DONG: 'Nhập điểm hội đồng và biên bản', CHU_TICH_KY_BIEN_BAN: 'Chủ tịch ký biên bản', DOI_CHIEU_BAN_CUNG: 'Đối chiếu biên bản bản cứng',
@@ -64,6 +64,9 @@ const AUDIT_LABELS = {
   KY_CHOT_BIEN_BAN: 'Ký xác nhận biên bản hội đồng', DOI_CHIEU_BIEN_BAN: 'Đối chiếu biên bản cứng',
   NOP_CHINH_SUA_BM11: 'Nộp bản chỉnh sửa sau bảo vệ', KY_XAC_NHAN_BM11: 'Ký xác nhận chỉnh sửa',
   KY_BANG_DIEM: 'Ký duyệt bảng điểm', KHOA_SO_HOC_PHAN: 'Khóa sổ học phần',
+  KET_LUAN_KHONG_DU_DK: 'Kết luận không đủ điều kiện bảo vệ', KET_LUAN_KHONG_CHO_BAO_VE: 'Kết luận không cho bảo vệ',
+  YEU_CAU_BO_SUNG_HO_SO: 'Yêu cầu bổ sung hồ sơ bảo vệ', YEU_CAU_BO_SUNG_BC1: 'Yêu cầu bổ sung báo cáo BC1', YEU_CAU_BO_SUNG_BC2: 'Yêu cầu bổ sung báo cáo BC2',
+  GHI_NHAN_SAI_LECH: 'Ghi nhận sai lệch biên bản giấy', GIAI_THE_NHOM: 'Giải thể nhóm',
   CHUYEN_VAI_TRO: 'Chuyển vai trò', LAP_HOI_DONG_UC10A: 'Lập hội đồng',
   PHE_DUYET_HOI_DONG_UC10B: 'Phê duyệt hội đồng', XEP_PHONG_CONG_BO: 'Xếp phòng & công bố lịch',
 }

@@ -29,7 +29,11 @@ public class XetBaoVeController {
 
     @Operation(summary = "Kiểm tra hồ sơ BM-09")
     @PostMapping("/bm09/verify")
-    public Res verify(@PathVariable long id) { return s.verifyBm09(id); }
+    public Res verify(@PathVariable long id, @RequestBody(required = false) Map<String, Object> in) { return s.verifyBm09(id, new Body(in)); }
+
+    @Operation(summary = "Kết luận không đủ điều kiện bảo vệ")
+    @PostMapping("/ineligible")
+    public Res ineligible(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.concludeIneligible(id, new Body(in)); }
 
     @Operation(summary = "Phân công giảng viên phản biện")
     @PostMapping("/gvpb")

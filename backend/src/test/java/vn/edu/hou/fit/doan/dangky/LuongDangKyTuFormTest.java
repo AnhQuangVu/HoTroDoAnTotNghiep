@@ -61,7 +61,7 @@ class LuongDangKyTuFormTest {
 
     @Test
     void nhapFormRoiLapNhom() throws Exception {
-        String gvu = login("GVU01", "GVU"), bcn = login("BCN01", "BCN"), sv = login("2021600101", "SV");
+        String gvu = login("GVU01", "GVU"), bcn = login("BCN01", "BCN"), sv = login("22A1001D0101", "SV");
         List<List<String>> rows = new ArrayList<>(List.of(FormDangKyTest.TIEU_DE));
         for (int i = 1; i <= 3; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Đủ " + i, "2310A01", i == 1 ? "ĐA_ABC" : "DA-abc", "Trần Tiến Dũng"));
         for (int i = 4; i <= 5; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Thiếu " + i, "2310A01", "ĐA_XY", "0"));

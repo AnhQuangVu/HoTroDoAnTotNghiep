@@ -77,7 +77,7 @@ pm.test("Đúng dạng phản hồi {ok, message}", () => pm.expect(pm.response.
 |---|---|---|
 | Tài khoản hai vai trò | BCN01 / 123456 | TC01, TC04–TC14, TC16 |
 | Email sinh viên | khoi.nm@sv.edu.vn / 123456 | TC02 |
-| Tài khoản thử khóa | 2021600102 / saimatkhau | TC15 |
+| Tài khoản thử khóa | 22A1001D0102 / saimatkhau | TC15 |
 | Tệp tải lên | mau.txt | TC16 (upload) |
 
 Đưa CSDL về ban đầu: `docker compose down -v` rồi `docker compose up -d` (xóa toàn bộ dữ liệu cục bộ).
@@ -99,7 +99,7 @@ pm.test("Đúng dạng phản hồi {ok, message}", () => pm.expect(pm.response.
 | TC12 | Đăng xuất | TC01 đạt | POST `/api/auth/logout` | — | 200 |
 | TC13 | Dùng token sau khi đăng xuất | TC12 đạt | GET `/api/auth/me` | — | 401 |
 | TC14 | Refresh token sau khi đăng xuất | TC12 đạt | POST `/api/auth/refresh` | `{"refreshToken":"{{refreshToken}}"}` (không token) | 401 |
-| TC15 | Khóa đăng nhập khi sai nhiều lần | Chưa sai lần nào trong 15 phút | POST `/api/auth/login` ×6 | 2021600102 / saimatkhau | Lần 1–5: 401; lần 6: 429 |
+| TC15 | Khóa đăng nhập khi sai nhiều lần | Chưa sai lần nào trong 15 phút | POST `/api/auth/login` ×6 | 22A1001D0102 / saimatkhau | Lần 1–5: 401; lần 6: 429 |
 | TC16 | Kiểm thử khói API nghiệp vụ | Đăng nhập BCN01 | Mọi API ngoài `/api/auth` | Body `{}` | 501, `ok=false` |
 
 ### 4.1 Đợt đồ án (chạy theo thứ tự)

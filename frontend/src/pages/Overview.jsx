@@ -20,10 +20,13 @@ export default function Overview({ state, todo, open, editDeadlines }) {
   const today = new Date().toLocaleDateString('sv-SE') // dạng năm-tháng-ngày theo giờ máy
   const next = DEADLINES.find(([k]) => dot[k] && dot[k] >= today)?.[0]
   // sinh viên không có việc thì cần biết đang chờ ai
-  const [group, topic] = [state.nhom_sv?.[0], state.de_tai?.[0]]
+  // đề tài đợt trước đã xong chỉ để xem lại, không tính là việc đang làm
+  const running = state.de_tai?.filter((t) => !t.da_xong)
+  const done = new Set(state.de_tai?.filter((t) => t.da_xong).map((t) => t.ma_nhom))
+  const [group, topic] = [state.nhom_sv?.find((g) => !done.has(g.ma_nhom)), running?.[0]]
   const waiting = state.activeRole !== 'SV' ? '' : topic ? waitingFor(state, topic)
     : !group ? 'Giáo vụ Khoa lập nhóm' : !group.ma_gvhd ? 'Khoa phân công giảng viên hướng dẫn' : ''
-  const carried = (state.nhom_sv || []).filter((g) => state.dot_cu?.some((d) => d.ma_dot === g.ma_dot)).length
+  const carried = (state.nhom_sv || []).filter((g) => !done.has(g.ma_nhom) && state.dot_cu?.some((d) => d.ma_dot === g.ma_dot)).length
   const stats = [
     ['Nhóm sinh viên', state.nhom_sv?.length],
     ['Đề tài', state.de_tai?.length],
