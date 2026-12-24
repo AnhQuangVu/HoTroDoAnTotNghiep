@@ -23,6 +23,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); o
 label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
 label em, legend em, .req-note em { color: #b91c1c; font-style: normal; }
 .about { margin: -8px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.reading { display: grid; gap: 4px; padding: 10px 12px; background: #f5f7fb; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.reading p { margin: 0; white-space: pre-line; }
+.reading .file, .reading .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.reading .file { justify-content: space-between; margin-top: 4px; }
 .req-note { color: var(--muted); font-size: 12px; margin-top: -8px; }
 .pw-field { display: flex; gap: 6px; align-items: center; }
 .pw-field input { flex: 1; }
@@ -301,3 +305,16 @@ dialog.wide { width: min(920px, 94vw); }
   .btn, .btn.small, .workspace-header .btn, .workspace-sidebar nav a { min-height: 44px; }
 }
 dialog.wide li { white-space: pre-line; }
+.score-table { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
+.score-table .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.score-table table { width: 100%; border-collapse: collapse; }
+.score-table th, .score-table td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.score-table tbody tr:last-child > * { border-bottom: 0; }
+.score-table th { text-transform: none; letter-spacing: normal; font-size: 13px; color: inherit; }
+.score-table thead th { background: #f5f7fb; font-weight: 400; }
+.score-table thead th b, .score-table thead th small { display: block; }
+.score-table thead th small { font-size: 12px; }
+.score-table small.done { color: #166534; }
+.score-table small.wait { color: #92400e; }
+.score-table tbody th { vertical-align: middle; font-weight: 600; }
+.score-table td input { width: 100%; min-width: 68px; }

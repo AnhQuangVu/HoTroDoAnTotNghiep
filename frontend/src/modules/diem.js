@@ -17,6 +17,10 @@ const pendingPostpone = (s, v) => {
 }
 const sheetsOf = (s, v) => (s.phieu_cham_hoi_dong || []).filter((p) => String(p.ma_hd) === v.hd && String(p.ma_de_tai) === v.topic)
 
+// điểm các thành viên đã ghi, điền sẵn vào bảng của Thư ký
+const savedScores = (s, v) => Object.fromEntries(sheetsOf(s, v).map((p) => [`d:${p.ma_sv}|${p.ma_gv}`, p.diem_ca_nhan]))
+const SEAT = { CHU_TICH: 'Chủ tịch', THU_KY: 'Thư ký', UY_VIEN: 'Ủy viên' }
+
 // biên bản đã lưu, điền sẵn khi Thư ký mở lại để sửa; người không có phiếu chấm nào là người vắng
 const savedMinutes = (s, v) => {
   const b = minutesOf(s, v)
@@ -77,21 +81,22 @@ export const diem = {
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/scores`,
       warn: (s, v) => { const x = minutesOf(s, v)?.sai_lech; return x ? `Giáo vụ Khoa thấy biên bản lệch với bản giấy: ${x}. Sửa xong thì Chủ tịch ký lại.` : pendingPostpone(s, v) },
       validate: (v, s) => pendingPostpone(s, v),
-      initial: savedMinutes,
+      initial: (s, v) => ({ ...savedScores(s, v), ...savedMinutes(s, v) }),
       fields: (s, typed) => {
         const v = { ...savedMinutes(s, typed), ...typed }
         const seats = board(s, v).filter((m) => !v.away?.includes(m.ma_gv))
         const present = examinees(s, v).filter((sv) => !v.vang?.includes(sv))
-        // điểm đã ghi: để trống ô thì máy chủ giữ điểm này
-        const own = (sv, gv) => sheetsOf(s, v).find((p) => p.ma_sv === sv && p.ma_gv === gv)?.diem_ca_nhan
+        const scored = (gv) => present.every((sv) => sheetsOf(s, v).some((p) => p.ma_sv === sv && p.ma_gv === gv))
         return [
           Sel('hd', 'Hội đồng', councils),
           Sel('topic', 'Đề tài', councilTopics),
           Opt('away', 'Thành viên hội đồng vắng họp', { type: 'multi', options: () => councilOf(s, v).map((m) => [m.ma_gv, person(s, m.ma_gv)]) }),
           Opt('vang', 'Sinh viên vắng', { type: 'multi', options: () => studentList(s, v) }),
-          ...present.flatMap((sv) => seats.map((m) => (own(sv, m.ma_gv) != null
-            ? Opt(`d:${sv}|${m.ma_gv}`, `${person(s, sv)} · ${person(s, m.ma_gv)} (0–10, đã ghi ${own(sv, m.ma_gv)}, để trống là giữ nguyên)`, { type: 'number', min: 0, max: 10, decimals: 1 })
-            : F(`d:${sv}|${m.ma_gv}`, `${person(s, sv)} · ${person(s, m.ma_gv)} (0–10)`, { type: 'number', min: 0, max: 10, decimals: 1 })))),
+          // mỗi sinh viên một dòng, mỗi thành viên một cột
+          ...present.flatMap((sv) => seats.map((m) => F(`d:${sv}|${m.ma_gv}`, `${person(s, sv)} · ${person(s, m.ma_gv)} (0–10)`, {
+            type: 'number', min: 0, max: 10, decimals: 1,
+            cell: { row: sv, rowName: person(s, sv), col: m.ma_gv, colName: person(s, m.ma_gv), seat: SEAT[m.vai_tro_hd], note: scored(m.ma_gv) ? 'đã chấm' : m.ma_gv === s.currentUserId ? 'bạn nhập' : 'chưa chấm' },
+          }))),
           ...(isDefense(s, v) ? [Opt('failed', 'Sinh viên bảo vệ không đạt', { type: 'multi', options: () => studentList(s, v) })] : []),
           Opt('noi_dung_hoi_dap', 'Nội dung hỏi đáp (ghi lý do nếu có sinh viên không đạt)', { type: 'textarea' }),
           Opt('yeu_cau_chinh_sua', 'Yêu cầu chỉnh sửa', { type: 'textarea' }),
@@ -100,7 +105,8 @@ export const diem = {
       body: (typed, s) => {
         const v = { ...savedMinutes(s, typed), ...typed }
         const scores = {}
-        Object.entries(collect(v, 'd:')).forEach(([k, x]) => { const [sv, gv] = k.split('|'); (scores[sv] ||= {})[gv] = x })
+        // chỉ gửi ô Thư ký đã gõ; ô còn lại máy chủ lấy phiếu mới nhất của thành viên
+        Object.entries(collect(typed, 'd:')).forEach(([k, x]) => { const [sv, gv] = k.split('|'); (scores[sv] ||= {})[gv] = x })
         const flags = (list) => Object.fromEntries((list || []).map((sv) => [sv, true]))
         return { scores, vang_bao_ve: flags(v.vang), khong_dat: flags(v.failed), vang_thanh_vien: v.away || [], noi_dung_hoi_dap: v.noi_dung_hoi_dap, yeu_cau_chinh_sua: v.yeu_cau_chinh_sua }
       },

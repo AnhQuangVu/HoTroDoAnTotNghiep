@@ -157,7 +157,7 @@ class LuongDuyetVaTraLaiTest {
         send(bcn, 409, "/quota", duyet);
         send(bcn, 422, "/quota", Map.of("ma_bo_mon", "CNPM", "value", 2)); // Khoa không tự đặt số
         send(tbm, 422, "/quota", Map.of("ma_bo_mon", "CNPM", "value", 4));
-        send(tbm, 403, "/quota", Map.of("ma_bo_mon", "HTTT", "value", 2));
+        send(tbm, 403, "/quota", Map.of("ma_bo_mon", "DPT", "value", 2));
         send(tbm, 200, "/quota", Map.of("ma_bo_mon", "CNPM", "value", 2));
         String dangDung = "SELECT dinh_muc_duyet FROM bo_mon WHERE ma_bo_mon = 'CNPM'";
         assertEquals(3, db.queryForObject(dangDung, Integer.class), "chưa duyệt thì chưa áp dụng");

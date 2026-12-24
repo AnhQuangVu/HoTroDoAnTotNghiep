@@ -331,6 +331,6 @@ class LuongHoanBaoVeTest {
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
                 () -> db.update("INSERT INTO nguyen_vong_gvhd (ma_nhom, ma_gv, thu_tu_uu_tien) VALUES (920,'GV_HA',2)"));
         assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
-                () -> db.update("UPDATE bo_mon SET ma_truong_bm = 'GV_TBM' WHERE ma_bo_mon = 'HTTT'"));
+                () -> db.update("UPDATE bo_mon SET ma_truong_bm = 'GV_TBM' WHERE ma_bo_mon = 'DPT'"));
     }
 }

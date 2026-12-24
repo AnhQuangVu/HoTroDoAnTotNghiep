@@ -223,9 +223,34 @@ function NumberInput({ f, value, set }) {
     const ok = x === '' || (/^\d+(\.\d+)?$/.test(x) && Number(x) >= (f.min ?? 0) && Number(x) <= (f.max ?? Infinity) && !(f.decimals && (x.split('.')[1] || '').length > f.decimals))
     input.current.setCustomValidity(ok ? '' : `“${f.label}” phải là số${f.max != null ? ` từ ${f.min ?? 0} đến ${f.max}` : ' không âm'}${f.decimals ? `, lẻ tối đa ${f.decimals} chữ số thập phân` : ''}.`)
   })
-  return <input ref={input} type="text" inputMode="decimal" autoComplete="off" value={x} required={f.required}
+  return <input ref={input} type="text" inputMode="decimal" autoComplete="off" aria-label={f.cell && f.label} value={x} required={f.required}
     onInvalid={(e) => { if (e.target.validity.valueMissing) e.target.setCustomValidity(`Vui lòng nhập “${f.label}”.`) }}
     onChange={(e) => { const n = e.target.value.trim().replace(',', '.'); if (/^\d*\.?\d*$/.test(n)) set(n) }} />
+}
+
+// Các ô điểm có `cell` xếp thành một bảng: sinh viên theo dòng, thành viên hội đồng theo cột.
+function ScoreTable({ cells, valueOf, set }) {
+  const uniq = (key) => [...new Map(cells.map((f) => [f.cell[key], f.cell])).values()]
+  const cols = uniq('col')
+  return (
+    <div className="span-full score-table">
+      <span>Điểm của từng thành viên hội đồng (0–10)<em> *</em></span>
+      <div className="scroll">
+        <table>
+          <thead><tr><th>Sinh viên</th>{cols.map((c) => <th key={c.col}>{c.seat}<b>{c.colName}</b><small className={c.note === 'đã chấm' ? 'done' : 'wait'}>{c.note}</small></th>)}</tr></thead>
+          <tbody>{uniq('row').map((r) => (
+            <tr key={r.row}>
+              <th scope="row">{r.rowName}</th>
+              {cols.map((c) => {
+                const f = cells.find((x) => x.cell.row === r.row && x.cell.col === c.col)
+                return <td key={c.col}><NumberInput f={f} value={valueOf(f)} set={(x) => set(f, x)} /></td>
+              })}
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </div>
+  )
 }
 
 // Mật khẩu vừa cấp: chỉ hiện một lần nên giữ lại tới khi người dùng bấm Đóng.
@@ -306,6 +331,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
 
   const current = action.initial?.(state, { ...values, ...preset }) || {}
   const warning = action.warn?.(state, { ...values, ...preset })
+  const reading = action.read?.(state, { ...values, ...preset }) // nội dung cần đọc trước khi quyết định
 
   // đã nhập gì mà chưa gửi
   const dirty = !result && !action.check && Object.entries(values).some(([k, x]) => String(x ?? '') !== String(current[k] ?? ''))
@@ -421,16 +447,25 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
   }
 
   const hasRequired = fields.some((f) => f.required)
+  const cells = fields.filter((f) => f.cell)
 
   return (
     <>
       <button className={(preset ? 'btn small' : 'btn') + (primary ? ' primary' : '')} onClick={open}>{label || action.title}</button>
       <dialog ref={dialog} onClose={closed} aria-label={action.title}
         onCancel={(e) => { if (e.target === dialog.current) { e.preventDefault(); close() } }}
-        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close() } }}>
+        onKeyDown={(e) => { if (e.key === 'Escape' && e.target.closest('dialog') === dialog.current) { e.preventDefault(); close() } }}>
         <form onSubmit={submit}>
           <h3>{action.title}</h3>
           {about && <p className="about">{about}</p>}
+          {!result && reading && (
+            <div className="reading">
+              {reading.lines.map(([k, x]) => <p key={k}><b>{k}:</b> {x || '—'}</p>)}
+              {reading.file
+                ? <div className="file"><b>{reading.file[0]}</b><span className="buttons"><FileLink url={reading.file[1]} /></span></div>
+                : <p>Chưa có tệp đề cương.</p>}
+            </div>
+          )}
           {result && (
             <div className="import-result" role="status">
               <p>{result.message}</p>
@@ -441,7 +476,9 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
           )}
           {!result && hasRequired && <small className="req-note">Các trường có dấu <em>*</em> là bắt buộc.</small>}
           {!result && <div className={'fields' + (action.grid ? ' grid-2' : '')}>
-            {fields.map((f) => (
+            {fields.map((f) => (f.cell ? f === cells[0] && (
+              <ScoreTable key="diem" cells={cells} valueOf={(x) => values[x.name] ?? current[x.name]} set={(x, n) => setValues((old) => ({ ...old, [x.name]: n }))} />
+            ) : (
               <Fragment key={f.name}>
                 <Field f={f} state={state} value={values[f.name] ?? current[f.name] ?? undefined} options={f.options?.(state, { ...values, ...preset }) || []}
                   set={(x) => setValues((old) => { const next = { ...old, [f.name]: x }; return action.onChange ? action.onChange(f.name, x, next, state, old) : next })} />
@@ -451,7 +488,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
                 )}
                 {f.name === 'ten_de_tai' && check?.checked === checked && <SimilarityResult result={check.data} />}
               </Fragment>
-            ))}
+            )))}
             {fields.length === 0 && <p>Xác nhận “{label || action.title}”?</p>}
             {action.confirm && <p className="danger span-full">{action.confirm}</p>}
           </div>}

@@ -89,8 +89,8 @@ class LuongDangKyTuFormTest {
         send(bcn, 200, "/course-registration/approve", Map.of());
 
         send(sv, 403, "/groups", ghep);
-        send(sv, 403, "/groups/from-form", Map.of("ma_bo_mon", "HTTT"));
-        r = send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "HTTT")).get("data");
+        send(sv, 403, "/groups/from-form", Map.of("ma_bo_mon", "DPT"));
+        r = send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "DPT")).get("data");
         assertEquals(1, r.get("created").asInt());
         assertEquals(0, db.queryForObject("SELECT count(*) FROM thanh_vien_nhom WHERE ma_sv = '23T0000006'", Integer.class), "khai 0 thì chờ Giáo vụ ghép");
         assertTrue(r.get("errors").get(0).asText().contains("ĐA_XY"), "mã nhóm có 2 bạn thì báo lại");
