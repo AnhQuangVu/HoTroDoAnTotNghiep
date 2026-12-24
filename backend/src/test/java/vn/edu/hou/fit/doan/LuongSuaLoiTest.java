@@ -171,6 +171,7 @@ class LuongSuaLoiTest {
         send(a, 200, T + "/progress", bai);
         send(a, 409, T + "/progress", bai); // đã bổ sung, quá hạn thì khóa như thường
         send(gvu, 200, T + "/gvu-bc", nhan);
+        assertTrue(send(a, 409, T + "/progress", bai).contains("đã tiếp nhận BC1")); // nhận rồi thì không thay tệp
         send(gvu, 409, T + "/gvu-bc", Map.of("bc", 1, "approve", false, "ly_do", "x"));
         send(tbm, 200, "/councils", lap("BC1", 3, 940));
         db.update("UPDATE de_tai SET ky_nhan_bc1 = false WHERE ma_de_tai = 940");
@@ -227,6 +228,26 @@ class LuongSuaLoiTest {
         send(ct, 200, slot + "/chair-sign", Map.of());
         send(bcn, 200, "/grades/sign", Map.of());
         assertEquals("true|9.00", diem("bcn_ky_duyet") + "|" + diem("a22_55"));
+    }
+
+    @Test
+    void tenQuaDaiBaoRoGioiHan() throws Exception {
+        trangThai("DU_DK_BAO_VE");
+        Map<String, Object> x = new HashMap<>(lap("BAO_VE", 3, 940));
+        x.put("ten_hd", "H".repeat(121));
+        assertTrue(send(tbm, 422, "/councils", x).contains("tối đa 120 ký tự"));
+    }
+
+    @Test
+    void hoiDongTienDoDungBaNguoi() throws Exception {
+        for (String loai : List.of("BC1", "BC2")) {
+            Map<String, Object> x = new HashMap<>(lap(loai, 3, 940));
+            List<Object> nam = new ArrayList<>((List<?>) x.get("thanh_vien"));
+            nam.add(Map.of("ma_gv", "GV_DUNG", "vai_tro_hd", "UY_VIEN"));
+            nam.add(Map.of("ma_gv", "GV_TBM", "vai_tro_hd", "UY_VIEN"));
+            x.put("thanh_vien", nam);
+            assertTrue(send(tbm, 422, "/councils", x).contains("đúng 3 giảng viên"));
+        }
     }
 
     @Test

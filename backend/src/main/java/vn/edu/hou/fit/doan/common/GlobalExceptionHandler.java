@@ -1,12 +1,16 @@
 package vn.edu.hou.fit.doan.common;
 
+import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -36,8 +40,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<Map<String, Object>> db(DataIntegrityViolationException e) {
         log.warn("Vi phạm ràng buộc dữ liệu: {}", e.getMostSpecificCause().getMessage());
+        if (e.getMostSpecificCause() instanceof SQLException x && "22001".equals(x.getSQLState())) { // vượt độ dài cột
+            Matcher m = Pattern.compile("\\((\\d+)\\)").matcher(String.valueOf(x.getMessage()));
+            return err(422, "Nội dung nhập quá dài" + (m.find() ? ", tối đa " + m.group(1) + " ký tự" : "") + ". Vui lòng rút gọn.", null);
+        }
         return err(409, "Dữ liệu bị trùng hoặc không hợp lệ. Vui lòng kiểm tra lại.", null);
     }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    ResponseEntity<Map<String, Object>> method(Exception e) { return err(405, "Địa chỉ này không hỗ trợ thao tác vừa gọi.", null); }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<Map<String, Object>> size(Exception e) { return err(422, "Kích thước tệp vượt quá giới hạn cho phép.", null); }

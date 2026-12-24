@@ -110,7 +110,8 @@ final class FormDangKy {
         Matcher m = Pattern.compile("\\d{1,4}").matcher(o.apply("tin_chi"));
         if (m.find() && Integer.parseInt(m.group()) <= 300) tc = Integer.valueOf(m.group());
         if (tc == null) canhBao.add("số tín chỉ không đọc được");
-        if (lop.equalsIgnoreCase(ma) || lop.length() > 30) { canhBao.add("lớp hành chính ghi sai (cần mã lớp như 2210A01)"); lop = ""; }
+        if (lop.equalsIgnoreCase(ma) || lop.length() > 30) { canhBao.add("lớp hành chính ghi sai (cần mã lớp như 2210A01 hoặc 2210A01KS)"); lop = ""; }
+        else if (loai != null && lechHe(lop, loai) != null) canhBao.add(lechHe(lop, loai));
         String chuaHoc = o.apply("chua_hoc");
         boolean hetMon = khongDau(chuaHoc).matches("0|khong|het.*|khong (con|co).*");
 
@@ -139,6 +140,21 @@ final class FormDangKy {
 
     /** Cùng nhóm nhưng gõ "ĐA_CAL", "DA-CAL" vẫn tính là một mã. */
     static String khoaNhom(String ma) { return khongDau(ma).replaceAll("[^a-z0-9]", ""); }
+
+    /** Lớp kỹ sư có đuôi KS (2310A03KS), lớp cử nhân thì không (2310A03). Chưa có lớp thì chưa biết hệ. */
+    static String heTheoLop(String lop) {
+        String t = lop == null ? "" : lop.toUpperCase().replaceAll("[^A-Z0-9]", "");
+        return t.isEmpty() ? null : t.endsWith("KS") ? "KY_SU_DATN" : "CU_NHAN_KLTN";
+    }
+
+    /** Vì sao chưa biết sinh viên thuộc hệ nào; null là lớp khớp với loại đăng ký. Kỹ sư làm đồ án, cử nhân làm khóa luận. */
+    static String lechHe(String lop, String loai) {
+        String he = heTheoLop(lop);
+        if (he == null) return "chưa có lớp nên chưa rõ hệ kỹ sư hay cử nhân";
+        boolean kySu = he.equals("KY_SU_DATN");
+        if (loai == null || kySu == loai.equals("DATN")) return null;
+        return "lớp " + lop + " là hệ " + (kySu ? "kỹ sư nhưng đăng ký khóa luận" : "cử nhân nhưng đăng ký đồ án");
+    }
 
     private static String loai(String s) {
         String t = khongDau(s);

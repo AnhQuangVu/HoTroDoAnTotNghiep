@@ -446,7 +446,7 @@ public class DangKyService {
         ThanhVienNhom m = members.findByMaDotAndMaSv(rules.currentCohort().maDot, me.id())
                 .orElseThrow(() -> ApiException.sai("Bạn chưa thuộc nhóm nào trong đợt này."));
         NhomSv g = groups.findById(m.maNhom).orElseThrow();
-        if (g.maGvhd == null) throw ApiException.sai("Nhóm phải được phân công GVHD trước khi đăng ký đề tài (QT-02 → QT-03).");
+        if (g.maGvhd == null) throw ApiException.sai("Nhóm chưa có giảng viên hướng dẫn nên chưa đăng ký đề tài được.");
         kiemTraDuNguoi(g);
         if (topics.findByMaNhom(g.maNhom).isPresent()) throw ApiException.xungDot("Nhóm này đã đăng ký đề tài rồi.");
         var deadline = rules.currentCohort().hanNopDeCuong; // quá hạn thì khóa nộp (FR-04.1)
@@ -591,16 +591,20 @@ public class DangKyService {
 
     /**
      * Đối chiếu tự động 4 điều kiện (FR-02.1) cho các form đang chờ: tín chỉ, môn bắt buộc, học phí, kỷ luật.
-     * Thiếu dữ liệu thì để Giáo vụ rà tay, không tự kết luận.
+     * Tín chỉ so theo hệ của sinh viên: {so_tc_ky_su, so_tc_cu_nhan}, hệ lấy theo đuôi KS của lớp.
+     * Thiếu dữ liệu hoặc lớp không khớp loại đăng ký thì để Giáo vụ rà tay, không tự kết luận.
      */
     public Res autoCheck(Body in) {
         me.require("GVU");
-        int min = in.intOr("so_tc_toi_thieu", 0);
-        if (min < 1) throw ApiException.sai("Vui lòng nhập số tín chỉ tối thiểu.");
+        int kySu = in.intOr("so_tc_ky_su", 0), cuNhan = in.intOr("so_tc_cu_nhan", 0);
+        if (kySu < 1 || cuNhan < 1) throw ApiException.sai("Vui lòng nhập số tín chỉ tối thiểu của cả hệ kỹ sư và hệ cử nhân.");
+        List<String> raTay = new ArrayList<>();
         int passed = 0, failed = 0, unknown = 0;
         for (NguoiDung u : users.findByDkMaDotAndDkTrangThai(rules.currentCohort().maDot, "CHO_RA_SOAT")) {
             List<String> missing = new ArrayList<>();
-            if (u.soTcTichLuy != null && u.soTcTichLuy < min) missing.add("mới tích lũy " + u.soTcTichLuy + "/" + min + " tín chỉ");
+            String lech = FormDangKy.lechHe(u.lopHanhChinh, u.dkLoaiHocPhan);
+            int min = "KY_SU_DATN".equals(FormDangKy.heTheoLop(u.lopHanhChinh)) ? kySu : cuNhan;
+            if (lech == null && u.soTcTichLuy != null && u.soTcTichLuy < min) missing.add("mới tích lũy " + u.soTcTichLuy + "/" + min + " tín chỉ");
             if (Boolean.FALSE.equals(u.monBatBuocOk)) missing.add("chưa học xong môn bắt buộc");
             if (Boolean.FALSE.equals(u.hocPhiOk)) missing.add("còn nợ học phí");
             if (Boolean.FALSE.equals(u.kyLuatOk)) missing.add("đang bị kỷ luật");
@@ -608,9 +612,13 @@ public class DangKyService {
                 u.dkTrangThai = "KHONG_DU_DK";
                 u.dkGhiChu = String.join("; ", missing);
                 failed++;
-            } else if (u.soTcTichLuy == null || u.monBatBuocOk == null) {
-                u.dkGhiChu = u.dkMonChuaHoc != null ? "Còn môn chưa học: " + u.dkMonChuaHoc + ". Cần rà tay."
-                        : "Chưa đủ dữ liệu tín chỉ hoặc môn bắt buộc, cần rà tay.";
+            } else if (lech != null || u.soTcTichLuy == null || u.monBatBuocOk == null) {
+                List<String> lyDo = new ArrayList<>();
+                if (lech != null) lyDo.add(lech);
+                if (u.soTcTichLuy == null) lyDo.add("chưa có số tín chỉ");
+                if (u.monBatBuocOk == null) lyDo.add(u.dkMonChuaHoc != null ? "còn môn chưa học: " + u.dkMonChuaHoc : "chưa có thông tin môn bắt buộc");
+                u.dkGhiChu = "Cần rà tay: " + String.join("; ", lyDo);
+                raTay.add(u.hoTen + " (" + u.maNd + "): " + String.join("; ", lyDo) + ".");
                 unknown++;
             } else {
                 u.dkTrangThai = "DU_DK";
@@ -618,8 +626,8 @@ public class DangKyService {
                 passed++;
             }
         }
-        audit.log("DOI_CHIEU_TU_DONG", "nguoi_dung", "", null, Map.of("du", passed, "khong_du", failed, "thieu_du_lieu", unknown));
-        return Res.ok("Đủ điều kiện: " + passed + ", không đủ: " + failed + ", thiếu dữ liệu: " + unknown + ".");
+        audit.log("DOI_CHIEU_TU_DONG", "nguoi_dung", "", null, Map.of("tc_ky_su", kySu, "tc_cu_nhan", cuNhan, "du", passed, "khong_du", failed, "ra_tay", unknown));
+        return Res.ok(Map.of("warnings", raTay), "Đủ điều kiện: " + passed + ", không đủ: " + failed + ", cần rà tay: " + unknown + ".");
     }
 
     public Res resubmitOutline(long id, Body in) {

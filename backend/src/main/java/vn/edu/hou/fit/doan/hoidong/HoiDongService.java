@@ -130,6 +130,12 @@ public class HoiDongService {
         });
     }
 
+    /** BC1, BC2: đúng 3 người. Bảo vệ: số lẻ, tối thiểu 3 (Phụ lục 20.1, mục 1a). */
+    private static void kiemTraSoNguoi(String loaiHd, int so) {
+        if (!loaiHd.equals("BAO_VE") && so != 3) throw ApiException.sai("Hội đồng " + loaiHd + " gồm đúng 3 giảng viên: Chủ tịch, Thư ký và Ủy viên.");
+        if (so < 3 || so % 2 == 0) throw ApiException.sai("Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.");
+    }
+
     /** Đúng một Chủ tịch, một Thư ký, không trùng người, đều là giảng viên. */
     private Set<String> validateMembers(List<Map<String, Object>> list) {
         Set<String> lecturers = new LinkedHashSet<>();
@@ -179,6 +185,7 @@ public class HoiDongService {
     /** Thay đổi, bổ sung thành viên khi có lý do khách quan (FR-06.3, Phụ lục 20.1, mục 3b). */
     public Res changeMembers(long id, Body in) {
         me.require("BCN");
+        councils.khoaXepLich();
         HoiDong h = council(id);
         String reason = in.str("ly_do");
         if (reason.isEmpty()) throw ApiException.sai("Vui lòng ghi lý do thay đổi.");
@@ -187,7 +194,7 @@ public class HoiDongService {
             throw ApiException.xungDot("Hội đồng đã có phiếu chấm hoặc biên bản, không thay thành viên được nữa.");
         }
         List<Map<String, Object>> list = in.list("thanh_vien").stream().map(Body::asMap).toList();
-        if (list.size() < 3 || list.size() % 2 == 0) throw ApiException.sai("Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.");
+        kiemTraSoNguoi(h.loaiHd, list.size());
         Set<String> lecturers = validateMembers(list);
         kiemTraTrungBuoi(h.caHop, h.maHd, lecturers);
         for (PhanBoDeTai x : assigned) {
@@ -215,6 +222,7 @@ public class HoiDongService {
 
     public Res create(Body in) {
         me.require("TBM");
+        councils.khoaXepLich();
         String name = in.str("ten_hd");
         String kind = in.strOr("loai_hd", "BAO_VE");
         LocalDateTime time;
@@ -231,8 +239,8 @@ public class HoiDongService {
         }
         List<Map<String, Object>> list = in.list("thanh_vien").stream().map(Body::asMap).toList();
         if (name.isEmpty() || topicIds.isEmpty()) throw ApiException.sai("Vui lòng nhập tên hội đồng và chọn ít nhất 1 đề tài.");
-        if (list.size() < 3 || list.size() % 2 == 0) throw ApiException.sai("Hội đồng phải có số thành viên lẻ và tối thiểu 3 giảng viên.");
         if (!List.of("BAO_VE", "BC1", "BC2").contains(kind)) throw ApiException.sai("Loại hội đồng không hợp lệ.");
+        kiemTraSoNguoi(kind, list.size());
         Set<String> lecturers = validateMembers(list);
 
         kiemTraTrungBuoi(time, null, lecturers);
@@ -322,6 +330,7 @@ public class HoiDongService {
 
     public Res assignRoom(long id, Body in) {
         me.require("GVU"); // Giáo vụ Khoa xếp lịch cho mọi đợt, kể cả BC2
+        councils.khoaXepLich();
         String room = in.str("phong_hoc");
         if (room.isEmpty()) throw ApiException.sai("Vui lòng nhập phòng học.");
         HoiDong h = council(id);

@@ -28,7 +28,7 @@ class FormDangKyTest {
 
     @Test
     void docDungCacCotCuaFormKhoa() {
-        var d = FormDangKy.doc(List.of(TIEU_DE, dong("23a1001d0901", "Sinh Viên Một", "2310A01", "ĐA_ABC", "ThS. Trần Tiến Dũng"))).get(0);
+        var d = FormDangKy.doc(List.of(TIEU_DE, dong("23a1001d0901", "Sinh Viên Một", "2310A01KS", "ĐA_ABC", "ThS. Trần Tiến Dũng"))).get(0);
         assertNull(d.loi());
         assertEquals("23A1001D0901", d.maSv());
         assertEquals(LocalDate.of(2005, 6, 21), d.ngaySinh());
@@ -53,6 +53,19 @@ class FormDangKyTest {
         assertNull(d.giangVien());
         assertNull(d.lop(), "điền mã sinh viên vào ô lớp thì không lưu");
         assertEquals(1, d.canhBao().size());
+    }
+
+    @Test
+    void duoiKsCuaLopLaHeKySu() {
+        assertEquals("KY_SU_DATN", FormDangKy.heTheoLop("2310A03KS"));
+        assertEquals("KY_SU_DATN", FormDangKy.heTheoLop("2310a03 - ks"));
+        assertEquals("CU_NHAN_KLTN", FormDangKy.heTheoLop("2310A03"));
+        assertNull(FormDangKy.heTheoLop(null));
+        assertNull(FormDangKy.lechHe("2310A03KS", "DATN"));
+        assertNull(FormDangKy.lechHe("2310A03", "KLTN"));
+        assertNotNull(FormDangKy.lechHe("2310A03KS", "KLTN"));
+        assertNotNull(FormDangKy.lechHe("2310A03", "DATN"));
+        assertNotNull(FormDangKy.lechHe("", "DATN"));
     }
 
     @Test

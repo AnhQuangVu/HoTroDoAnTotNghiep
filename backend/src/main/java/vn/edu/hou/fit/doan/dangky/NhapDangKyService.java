@@ -125,7 +125,8 @@ public class NhapDangKyService {
         u.chuyenNganh = d.chuyenNganh();
         if (d.lop() != null) u.lopHanhChinh = d.lop();
         if (d.tinChi() != null) u.soTcTichLuy = d.tinChi();
-        u.heDaoTao = d.loai().equals("KLTN") ? "CU_NHAN_KLTN" : "KY_SU_DATN";
+        String he = FormDangKy.heTheoLop(u.lopHanhChinh);
+        u.heDaoTao = he != null ? he : d.loai().equals("KLTN") ? "CU_NHAN_KLTN" : "KY_SU_DATN";
         u.monBatBuocOk = d.hetMon() ? Boolean.TRUE : null; // còn môn thì Giáo vụ xem rồi mới kết luận
         u.dkMonChuaHoc = d.monChuaHoc();
         u.dkMonDangKy = d.monDangKy();

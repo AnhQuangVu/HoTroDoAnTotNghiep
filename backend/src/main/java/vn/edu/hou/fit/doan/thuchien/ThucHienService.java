@@ -46,6 +46,8 @@ public class ThucHienService {
             if (!t.dt().trangThaiDeTai.equals("DU_DK_" + moc)) {
                 throw ApiException.xungDot("Cần được giảng viên hướng dẫn đồng ý cho dự " + moc + " trước khi đăng ký và nộp hồ sơ.");
             }
+            // Hội đồng chấm đúng bản Giáo vụ đã nhận, nên nhận rồi thì không thay tệp nữa.
+            if (Boolean.TRUE.equals(moc.equals("BC2") ? t.dt().kyNhanBc2 : t.dt().kyNhanBc1)) throw ApiException.xungDot("Giáo vụ đã tiếp nhận " + moc + " của nhóm nên không nộp lại được.");
             DotDoAn dot = rules.cohortOf(t.nhom());
             LocalDate han = moc.equals("BC1") ? dot.hanNopBc1 : dot.hanNopBc2;
             // Giáo vụ đã yêu cầu bổ sung thì vẫn nộp lại được sau hạn, nếu không nhóm bị kẹt.

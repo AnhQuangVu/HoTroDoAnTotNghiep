@@ -1,5 +1,5 @@
 import { inMyDepartment, missingFor, unsigned, waitingDefense } from '../rows.js'
-import { person, topic, lecturers, councils, councilTopics, F, Opt, Sel, fixed, approve, without, slotTable, postponeTable } from './chung.js'
+import { person, topic, lecturers, councils, councilTopics, F, Sel, fixed, approve, without, slotTable, postponeTable } from './chung.js'
 
 // còn sinh viên chưa đạt lần 1 hoặc được hoãn, và chưa có buổi nào đang chờ; máy chủ kiểm tra tiếp hạn 45 ngày
 const canRetake = (s, t) => t.sv_cho_bao_ve?.length > 0 && !waitingDefense(s, t)
@@ -23,17 +23,51 @@ const councilSeats = (s, id) => {
     uy_vien: uvs[0] || '',
     uv2: uvs[1] || '',
     uv3: uvs[2] || '',
+    so_tv: h.thanh_vien.length > 3 ? '5' : '3',
   }
 }
+
+// BC1, BC2 luôn 3 người; hội đồng bảo vệ thường 3 người, cho phép 5 (Phụ lục 20.1: số lẻ, tối thiểu 3)
+const SEATS = [['chu_tich', 'CHU_TICH'], ['thu_ky', 'THU_KY'], ['uy_vien', 'UY_VIEN'], ['uv2', 'UY_VIEN'], ['uv3', 'UY_VIEN']]
+const isFive = (v) => v.loai_hd === 'BAO_VE' && v.so_tv === '5'
+const seatsOf = (v) => (isFive(v) ? SEATS : SEATS.slice(0, 3))
+const pickedOf = (v) => seatsOf(v).map(([k]) => v[k]).filter(Boolean)
+const membersOf = (v) => seatsOf(v).filter(([k]) => v[k]).map(([k, vai_tro_hd]) => ({ ma_gv: v[k], vai_tro_hd }))
+const supervisorsOf = (s, ids) => (ids || []).map((id) => s.nhom_sv?.find((g) => g.ma_nhom === topic(s, id)?.ma_nhom)?.ma_gvhd).filter(Boolean)
+// Ẩn người đã ngồi ghế khác và giảng viên hướng dẫn của đề tài (chỉ được làm Ủy viên hội đồng bảo vệ 5 người).
+// Người đang chọn ở chính ô này luôn còn trong danh sách để không mất lựa chọn.
+const candidatesFor = (s, v, key) => {
+  const gvhd = isFive(v) && !['chu_tich', 'thu_ky'].includes(key) ? [] : supervisorsOf(s, v.de_tai_ids)
+  const taken = seatsOf(v).filter(([k]) => k !== key).map(([k]) => v[k])
+  return lecturers(s).filter(([id]) => id === v[key] || (!taken.includes(id) && !gvhd.includes(id)))
+}
+/** Các ô chọn thành viên; full(s, v) trả về giá trị đầy đủ của hộp thoại, gồm cả phần lấy từ hội đồng cũ. */
+const seatFields = (s, v, full = (_s, x) => x) => {
+  const now = full(s, v)
+  const five = isFive(now)
+  const seat = (key, text) => Sel(key, text, (st, x) => candidatesFor(st, full(st, { ...v, ...x }), key))
+  return [
+    ...(now.loai_hd === 'BAO_VE' ? [Sel('so_tv', 'Số thành viên', fixed([['3', '3 người'], ['5', '5 người']]))] : []),
+    seat('chu_tich', 'Chủ tịch'), seat('thu_ky', 'Thư ký'), seat('uy_vien', five ? 'Ủy viên 1' : 'Ủy viên'),
+    ...(five ? [seat('uv2', 'Ủy viên 2'), seat('uv3', 'Ủy viên 3')] : []),
+  ]
+}
+const seatError = (v) => {
+  const picked = pickedOf(v)
+  if (new Set(picked).size < picked.length) return 'Một giảng viên không thể giữ nhiều vị trí trong cùng hội đồng.'
+  return picked.length < seatsOf(v).length ? `Vui lòng chọn đủ ${seatsOf(v).length} thành viên.` : ''
+}
+
+const BASE = [F('ten_hd', 'Tên hội đồng'), Sel('loai_hd', 'Loại', fixed([['BAO_VE', 'Bảo vệ'], ['BC1', 'BC1'], ['BC2', 'BC2']])), F('ca_hop', 'Ngày giờ họp', { type: 'datetime-local' }), F('de_tai_ids', 'Đề tài đủ điều kiện (chọn loại hội đồng trước)', { type: 'multi', options: (s, v) => (s.de_tai || []).filter((t) => !missingFor(s, t, v.loai_hd) && (t.trang_thai_de_tai === `DU_DK_${v.loai_hd}` || (v.loai_hd === 'BAO_VE' && canRetake(s, t))) && inMyDepartment(s, t)).map((t) => [String(t.ma_de_tai), v.loai_hd === 'BAO_VE' && t.ma_gvpb ? `${t.ten_de_tai} (phản biện: ${person(s, t.ma_gvpb)}, nên mời vào hội đồng)` : t.ten_de_tai]) })]
 
 const LAP = {
   title: 'Lập hội đồng', submitLabel: 'Lập hội đồng',
   grid: true,
+  initial: () => ({ so_tv: '3' }),
   warn: (s, v) => {
-    const picked = [v.chu_tich, v.thu_ky, v.uy_vien, v.uv2, v.uv3].filter(Boolean)
+    const picked = pickedOf(v)
     if (new Set(picked).size < picked.length) return 'Một giảng viên đang được chọn trùng ở nhiều vị trí trong cùng hội đồng.'
-    if (picked.length >= 3 && picked.length % 2 === 0) return 'Hội đồng cần số thành viên lẻ (3 hoặc 5 giảng viên).'
-    const topicGvhds = (v.de_tai_ids || []).map((tid) => s.nhom_sv?.find((g) => g.ma_nhom === topic(s, tid)?.ma_nhom)?.ma_gvhd).filter(Boolean)
+    const topicGvhds = supervisorsOf(s, v.de_tai_ids)
     if (v.chu_tich && topicGvhds.includes(v.chu_tich)) return `Chủ tịch (${person(s, v.chu_tich)}) đang là GVHD của đề tài được chọn — phải đổi Chủ tịch.`
     const busy = (s.hoi_dong || []).filter((h) => sameSession(h, v.ca_hop) && h.thanh_vien.some((m) => picked.includes(m.ma_gv)))
     if (busy.length) return `Có giảng viên đã ở hội đồng “${busy[0].ten_hd}” trong cùng buổi này.`
@@ -43,14 +77,12 @@ const LAP = {
   },
   validate: (v) => {
     if (v.ca_hop?.slice(0, 10) < today()) return 'Ngày họp đã qua, vui lòng chọn lại.'
-    const picked = [v.chu_tich, v.thu_ky, v.uy_vien, v.uv2, v.uv3].filter(Boolean)
-    if (new Set(picked).size < picked.length) return 'Một giảng viên không thể giữ nhiều vị trí trong cùng hội đồng.'
-    return picked.length % 2 === 0 ? 'Hội đồng phải có số thành viên lẻ (3 hoặc 5 giảng viên).' : ''
+    return seatError(v)
   },
   roles: ['TBM'],
   path: () => '/councils',
-  fields: [F('ten_hd', 'Tên hội đồng'), Sel('loai_hd', 'Loại', fixed([['BAO_VE', 'Bảo vệ'], ['BC1', 'BC1'], ['BC2', 'BC2']])), F('ca_hop', 'Ngày giờ họp', { type: 'datetime-local' }), F('de_tai_ids', 'Đề tài đủ điều kiện (chọn loại hội đồng trước)', { type: 'multi', options: (s, v) => (s.de_tai || []).filter((t) => !missingFor(s, t, v.loai_hd) && (t.trang_thai_de_tai === `DU_DK_${v.loai_hd}` || (v.loai_hd === 'BAO_VE' && canRetake(s, t))) && inMyDepartment(s, t)).map((t) => [String(t.ma_de_tai), v.loai_hd === 'BAO_VE' && t.ma_gvpb ? `${t.ten_de_tai} (phản biện: ${person(s, t.ma_gvpb)}, nên mời vào hội đồng)` : t.ten_de_tai]) }), Sel('chu_tich', 'Chủ tịch', lecturers), Sel('thu_ky', 'Thư ký', lecturers), Sel('uy_vien', 'Ủy viên 1', lecturers), Opt('uv2', 'Ủy viên 2', { type: 'select', options: lecturers }), Opt('uv3', 'Ủy viên 3', { type: 'select', options: lecturers })],
-  body: (v) => ({ ten_hd: v.ten_hd, loai_hd: v.loai_hd, ca_hop: v.ca_hop, de_tai_ids: v.de_tai_ids, thanh_vien: [['CHU_TICH', v.chu_tich], ['THU_KY', v.thu_ky], ['UY_VIEN', v.uy_vien], ['UY_VIEN', v.uv2], ['UY_VIEN', v.uv3]].filter(([, gv]) => gv).map(([vai_tro_hd, ma_gv]) => ({ ma_gv, vai_tro_hd })) }),
+  fields: (s, v) => [...BASE, ...seatFields(s, v)],
+  body: (v) => ({ ten_hd: v.ten_hd, loai_hd: v.loai_hd, ca_hop: v.ca_hop, de_tai_ids: v.de_tai_ids, thanh_vien: membersOf(v) }),
 }
 
 // hội đồng bị yêu cầu sửa: mở lại bản cũ, chỉ sửa chỗ cần sửa
@@ -74,7 +106,7 @@ const LAP_LAI = {
     return [why && `Khoa yêu cầu sửa: ${why}.`, LAP.warn(s, withDraft(s, v))].filter(Boolean).join(' ')
   },
   validate: (v, s) => LAP.validate(withDraft(s, v)),
-  fields: (s, v) => [Sel('id', 'Hội đồng', councils), ...LAP.fields.map((f) => (f.name === 'de_tai_ids' ? { ...f, options: (st, x) => f.options(st, withDraft(st, { id: v.id, ...x })) } : f))],
+  fields: (s, v) => [Sel('id', 'Hội đồng', councils), ...BASE.map((f) => (f.name === 'de_tai_ids' ? { ...f, options: (st, x) => f.options(st, withDraft(st, { id: v.id, ...x })) } : f)), ...seatFields(s, v, withDraft)],
   body: (v, s) => LAP.body(withDraft(s, v)),
 }
 
@@ -94,26 +126,15 @@ export const hoiDong = {
       initial: (s, v) => councilSeats(s, v.id),
       onChange: (name, val, v, s) => (name === 'id' ? { id: val, ly_do: v.ly_do, ...councilSeats(s, val) } : v),
       warn: (s, v) => {
-        const cur = councilSeats(s, v.id)
-        const picked = ['chu_tich', 'thu_ky', 'uy_vien', 'uv2', 'uv3'].map((k) => v[k] ?? cur[k]).filter(Boolean)
+        const picked = pickedOf(withDraft(s, v))
         if (new Set(picked).size < picked.length) return 'Một giảng viên đang được chọn trùng ở nhiều vị trí trong cùng hội đồng.'
-        if (picked.length >= 3 && picked.length % 2 === 0) return 'Hội đồng cần số thành viên lẻ (3 hoặc 5 giảng viên).'
         const mine = s.hoi_dong?.find((h) => String(h.ma_hd) === String(v.id))
         const busy = mine && (s.hoi_dong || []).filter((h) => h.ma_hd !== mine.ma_hd && sameSession(h, mine.ca_hop) && h.thanh_vien.some((m) => picked.includes(m.ma_gv)))
         return busy?.length ? `Có giảng viên đã ngồi hội đồng “${busy[0].ten_hd}” trong cùng buổi này.` : ''
       },
-      validate: (v, s) => {
-        const cur = councilSeats(s, v.id)
-        const picked = ['chu_tich', 'thu_ky', 'uy_vien', 'uv2', 'uv3'].map((k) => v[k] ?? cur[k]).filter(Boolean)
-        if (new Set(picked).size < picked.length) return 'Một giảng viên không thể giữ nhiều vị trí trong cùng hội đồng.'
-        return picked.length % 2 === 0 ? 'Hội đồng phải có số thành viên lẻ (3 hoặc 5 giảng viên).' : ''
-      },
-      fields: [Sel('id', 'Hội đồng', (s) => (s.hoi_dong || []).map((h) => [String(h.ma_hd), h.ten_hd])), Sel('chu_tich', 'Chủ tịch', lecturers), Sel('thu_ky', 'Thư ký', lecturers), Sel('uy_vien', 'Ủy viên 1', lecturers), Opt('uv2', 'Ủy viên 2', { type: 'select', options: lecturers }), Opt('uv3', 'Ủy viên 3', { type: 'select', options: lecturers }), F('ly_do', 'Lý do thay đổi', { type: 'textarea' })],
-      body: (v, s) => {
-        const cur = councilSeats(s, v.id)
-        const get = (k) => v[k] ?? cur[k]
-        return { ly_do: v.ly_do, thanh_vien: [['CHU_TICH', get('chu_tich')], ['THU_KY', get('thu_ky')], ['UY_VIEN', get('uy_vien')], ['UY_VIEN', get('uv2')], ['UY_VIEN', get('uv3')]].filter(([, gv]) => gv).map(([vai_tro_hd, ma_gv]) => ({ ma_gv, vai_tro_hd })) }
-      },
+      validate: (v, s) => seatError(withDraft(s, v)),
+      fields: (s, v) => [Sel('id', 'Hội đồng', (st) => (st.hoi_dong || []).map((h) => [String(h.ma_hd), h.ten_hd])), ...seatFields(s, v, withDraft), F('ly_do', 'Lý do thay đổi', { type: 'textarea' })],
+      body: (v, s) => ({ ly_do: v.ly_do, thanh_vien: membersOf(withDraft(s, v)) }),
     },
     LAP,
     LAP_LAI,

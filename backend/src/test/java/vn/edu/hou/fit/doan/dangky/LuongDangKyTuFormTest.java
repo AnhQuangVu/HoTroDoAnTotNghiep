@@ -63,10 +63,10 @@ class LuongDangKyTuFormTest {
     void nhapFormRoiLapNhom() throws Exception {
         String gvu = login("GVU01", "GVU"), bcn = login("BCN01", "BCN"), sv = login("22A1001D0101", "SV");
         List<List<String>> rows = new ArrayList<>(List.of(FormDangKyTest.TIEU_DE));
-        for (int i = 1; i <= 3; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Đủ " + i, "2310A01", i == 1 ? "ĐA_ABC" : "DA-abc", "Trần Tiến Dũng"));
-        for (int i = 4; i <= 5; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Thiếu " + i, "2310A01", "ĐA_XY", "0"));
-        rows.add(FormDangKyTest.dong("23T0000006", "Chưa Có Nhóm", "2310A01", "0", "0"));
-        rows.add(FormDangKyTest.dong("GV_HA", "Không Phải Sinh Viên", "2310A01", "0", "0"));
+        for (int i = 1; i <= 3; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Đủ " + i, "2310A01KS", i == 1 ? "ĐA_ABC" : "DA-abc", "Trần Tiến Dũng"));
+        for (int i = 4; i <= 5; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Thiếu " + i, "2310A01KS", "ĐA_XY", "0"));
+        rows.add(FormDangKyTest.dong("23T0000006", "Chưa Có Nhóm", "2310A01KS", "0", "0"));
+        rows.add(FormDangKyTest.dong("GV_HA", "Không Phải Sinh Viên", "2310A01KS", "0", "0"));
         Map<String, Object> file = Map.of("rows", rows);
 
         send(sv, 403, "/course-registration/import", file);
@@ -85,7 +85,7 @@ class LuongDangKyTuFormTest {
         List<String> thieu = List.of("23T0000004", "23T0000005", "23T0000006");
         Map<String, Object> ghep = Map.of("members", thieu, "ma_truong_nhom", "23T0000005", "ma_bo_mon", "CNPM");
         send(gvu, 409, "/groups", ghep); // Khoa chưa duyệt danh sách
-        send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_toi_thieu", 120));
+        send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_ky_su", 130, "so_tc_cu_nhan", 110));
         send(bcn, 200, "/course-registration/approve", Map.of());
 
         send(sv, 403, "/groups", ghep);
@@ -105,5 +105,27 @@ class LuongDangKyTuFormTest {
         send(gvu, 200, "/groups/" + g.get("ma_nhom") + "/leader", Map.of("ma_sv", "23T0000003"));
         assertEquals(List.of("23T0000003"), db.queryForList("SELECT ma_sv FROM thanh_vien_nhom WHERE la_truong_nhom AND ma_nhom = ?", String.class, g.get("ma_nhom")));
         send(gvu, 422, "/groups/" + g.get("ma_nhom") + "/leader", Map.of("ma_sv", "23T0000006"));
+    }
+
+    /** Mỗi hệ một mức tín chỉ, hệ theo đuôi KS của lớp; lớp không khớp loại đăng ký hoặc thiếu lớp thì để rà tay. */
+    @Test
+    void doiChieuTinChiTheoHe() throws Exception {
+        String gvu = login("GVU01", "GVU");
+        String[][] sv = {{"1", "2310A01KS", "140", "1"}, {"2", "2310A01KS", "139", "1"}, {"3", "2310A01", "115", "2"}, {"4", "2310A01", "114", "2"},
+                {"5", "2310A01", "148", "1"}, {"6", "2310A01KS", "148", "2"}, {"7", "", "148", "1"}};
+        List<List<String>> rows = new ArrayList<>(List.of(FormDangKyTest.TIEU_DE));
+        for (String[] x : sv) {
+            List<String> d = new ArrayList<>(FormDangKyTest.dong("23T000000" + x[0], "Sinh Viên " + x[0], x[1], "0", "0"));
+            d.set(7, x[2]);
+            d.set(12, x[3]);
+            rows.add(d);
+        }
+        assertEquals(3, send(gvu, 200, "/course-registration/import", Map.of("rows", rows)).at("/data/warnings").size());
+        send(gvu, 422, "/course-registration/auto-check", Map.of("so_tc_ky_su", 140));
+        assertEquals(3, send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_ky_su", 140, "so_tc_cu_nhan", 115)).at("/data/warnings").size());
+        assertEquals(List.of("DU_DK", "KHONG_DU_DK", "DU_DK", "KHONG_DU_DK", "CHO_RA_SOAT", "CHO_RA_SOAT", "CHO_RA_SOAT"),
+                db.queryForList("SELECT dk_trang_thai FROM nguoi_dung WHERE ma_nd LIKE '23T%' ORDER BY ma_nd", String.class));
+        assertEquals("mới tích lũy 139/140 tín chỉ", db.queryForObject("SELECT dk_ghi_chu FROM nguoi_dung WHERE ma_nd = '23T0000002'", String.class));
+        send(gvu, 200, "/course-registration/23T0000005/review", Map.of("eligible", true));
     }
 }

@@ -144,6 +144,7 @@ public class XetBaoVeService {
     public Res submitBm09(long id, Body in) {
         var t = rules.memberTopic(id, 4, 4, "Chưa thể nộp hồ sơ bảo vệ ở giai đoạn hiện tại.");
         if (t.dt().dkBaoVeQt10 != 2) throw ApiException.xungDot("Cần được giảng viên hướng dẫn cho phép đăng ký bảo vệ trước khi nộp hồ sơ.");
+        if (verified(id)) throw ApiException.xungDot("Giáo vụ đã xác nhận hồ sơ bảo vệ của nhóm nên không nộp lại được.");
         LocalDate han = rules.cohortOf(t.nhom()).hanNopHoSoBv;
         if (han != null && LocalDate.now().isAfter(han) && yeuCauBoSung(id) == null) throw ApiException.xungDot("Đã quá hạn nộp hồ sơ bảo vệ.");
         // Đủ các bản mềm trong checklist BM-09 (FR-05.3).

@@ -11,7 +11,9 @@ const REPORTS = [['BC1', 'Báo cáo giữa kỳ (BC1)'], ['BC2', 'Báo cáo chuy
 const dueReport = (s, id) => ({ DU_DK_BC1: 'BC1', DU_DK_BC2: 'BC2' })[topic(s, id)?.trang_thai_de_tai]
 // mốc báo cáo tiếp theo giảng viên hướng dẫn cần xét
 const nextReport = (s, id) => (topic(s, id)?.trang_thai_de_tai === 'DA_CHAM_BC1' ? 'BC2' : 'BC1')
-const openReport = (s, id) => { const moc = dueReport(s, id); return moc && !closedOn(s, moc, topic(s, id)) ? moc : undefined }
+// Giáo vụ đã nhận báo cáo thì chỉ còn nộp nhật ký tuần
+const received = (s, id, moc) => topic(s, id)?.[moc === 'BC2' ? 'ky_nhan_bc2' : 'ky_nhan_bc1']
+const openReport = (s, id) => { const moc = dueReport(s, id); return moc && !received(s, id, moc) && !closedOn(s, moc, topic(s, id)) ? moc : undefined }
 
 export const thucHien = {
   name: 'Thực hiện đề tài',
@@ -33,7 +35,7 @@ export const thucHien = {
         const closed = moc && closedOn(s, moc, topic(s, v.id))
         const more = topic(s, v.id)?.yeu_cau_bo_sung_bc
         if (more) return `Giáo vụ Khoa yêu cầu bổ sung ${moc}: ${more}`
-        return closed ? `Đã hết hạn nộp ${moc} từ ${closed}. Muốn nộp ${moc}, hãy liên hệ Giáo vụ Khoa; ở đây chỉ còn nộp được tiến độ tuần.` : ''
+        return closed && !received(s, v.id, moc) ? `Đã hết hạn nộp ${moc} từ ${closed}. Muốn nộp ${moc}, hãy liên hệ Giáo vụ Khoa; ở đây chỉ còn nộp được tiến độ tuần.` : ''
       },
       fields: (s, v) => {
         const moc = openReport(s, v.id)
