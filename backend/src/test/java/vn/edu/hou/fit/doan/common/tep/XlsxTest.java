@@ -29,6 +29,7 @@ class XlsxTest {
         assertNotNull(sheet);
         assertTrue(sheet.contains("<mergeCell ref=\"A1:C1\"/>"));
         assertTrue(sheet.contains("<autoFilter ref=\"A3:C5\"/>"));
+        assertTrue(sheet.indexOf("<autoFilter") < sheet.indexOf("<mergeCells"), "sai thứ tự thì Excel không mở được tệp");
         assertTrue(sheet.contains("state=\"frozen\""));
         assertTrue(sheet.contains("Bảng điểm đồ án"));
     }

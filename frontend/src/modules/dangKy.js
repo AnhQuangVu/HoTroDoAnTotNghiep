@@ -1,3 +1,4 @@
+import { api } from '../api.js'
 import { date } from '../labels.js'
 import { closedOn } from '../rows.js'
 import { person, topic, label, lecturers, departments, candidates, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, perStudent, cohortTable, candidateTable, eligible, ineligible } from './chung.js'
@@ -28,7 +29,9 @@ export const ungrouped = (s) => {
   const petition = new Set((s.don_bm01 || []).filter((d) => d.trang_thai === 'DA_DUYET').map((d) => d.ma_sv))
   return (s.nguoi_dung || []).filter((u) => u.roles.includes('SV') && !grouped.has(u.ma_nd) && ((u.dk_trang_thai === 'DA_DUYET' && u.dk_ma_dot === s.dot_do_an?.ma_dot) || petition.has(u.ma_nd)))
 }
-const ungroupedLabel = (u) => [u.ma_nd, `${u.ho_ten} (${u.ma_nd}) · ${[u.dk_loai_hoc_phan === 'KLTN' ? 'Khóa luận' : 'Đồ án', u.dk_ma_nhom ? 'mã nhóm ' + u.dk_ma_nhom : 'chưa có nhóm',
+// tài khoản không qua form thì chưa có chuyên ngành: hiện bộ môn của tài khoản
+const major = (s, u) => u.chuyen_nganh || (u.ma_bo_mon ? `bộ môn ${s.bo_mon?.find((b) => b.ma_bo_mon === u.ma_bo_mon)?.ten_bo_mon || u.ma_bo_mon}` : 'chưa khai chuyên ngành')
+const ungroupedLabel = (s) => (u) => [u.ma_nd, `${u.ho_ten} (${u.ma_nd}) · ${major(s, u)} · ${[u.dk_loai_hoc_phan === 'KLTN' ? 'Khóa luận' : 'Đồ án', u.dk_ma_nhom ? 'mã nhóm ' + u.dk_ma_nhom : 'chưa có nhóm',
   u.dk_gvhd_nguyen_vong && 'muốn ' + u.dk_gvhd_nguyen_vong].filter(Boolean).join(', ')}`]
 /** Nhóm của sinh viên ở đợt hiện tại đã có giảng viên hướng dẫn mà chưa đăng ký đề tài. */
 export const canRegister = (s) => {
@@ -91,6 +94,17 @@ const pickedCohort = (s, v) => s.dot?.find((d) => d.ma_dot === v.ma_dot) || s.do
 const isCurrent = (s, d) => d.ma_dot === s.dot_do_an?.ma_dot
 const SPAN = [['ngay_bat_dau', 'Ngày bắt đầu đợt'], ['ngay_ket_thuc', 'Ngày kết thúc đợt']]
 const DATES = [...SPAN, ...DEADLINES]
+
+// Nhập tay một sinh viên: gửi như tệp form có một dòng để máy chủ kiểm tra cùng một cách
+async function addStudent(v, s) {
+  const cols = [['Mã sinh viên', v.ma_sv], ['Họ và tên', v.ho_ten], ['Email', v.email], ['Đăng ký làm', v.loai], ['Lớp', v.lop], ['Số tín chỉ', v.tin_chi],
+    ['Môn chưa học', v.het_mon === '1' ? '0' : v.mon_chua_hoc], ['Ngày sinh', v.ngay_sinh], ['Số điện thoại', v.dien_thoai], ['Chuyên ngành', v.chuyen_nganh],
+    ['Mã nhóm', v.ma_nhom], ['Giảng viên', v.ma_gv ? person(s, v.ma_gv) : ''], ['Tên đề tài', v.ten_de_tai_du_kien]]
+  const { data } = await api('/course-registration/import', { rows: [cols.map(([h]) => h), cols.map(([, x]) => String(x ?? ''))] })
+  const plain = (x) => { const t = x.replace(/^Dòng \d+( \(.*?\))?: /, ''); return t[0].toUpperCase() + t.slice(1) }
+  if (data.errors.length) throw new Error(plain(data.errors[0]))
+  return { message: `Đã thêm sinh viên ${v.ho_ten.trim()} vào danh sách đăng ký.`, data: { warnings: data.warnings.map(plain) } }
+}
 
 export const dangKy = {
   name: 'Đăng ký đề tài',
@@ -172,6 +186,22 @@ export const dangKy = {
       ],
     },
     { title: 'Nhập danh sách đăng ký và tạo tài khoản', roles: ['GVU'], submitLabel: 'Nhập danh sách', path: () => '/course-registration/import', fields: [F('rows', 'Tệp Excel xuất từ form đăng ký', { type: 'xlsx' })], confirm: 'Học phí và kỷ luật của sinh viên mới được để là đạt. Ai còn nợ học phí hoặc đang bị kỷ luật thì ghi nhận lại trước khi rà soát.' },
+    {
+      title: 'Thêm sinh viên vào danh sách đăng ký', roles: ['GVU'], submitLabel: 'Thêm sinh viên', grid: true, send: addStudent,
+      confirm: 'Học phí và kỷ luật được để là đạt; nếu bạn này còn nợ hoặc đang bị kỷ luật thì ghi nhận lại trước khi rà soát. Mật khẩu được gửi qua email ở bước “Gửi tài khoản cho sinh viên”.',
+      validate: (v, s) => {
+        const ma = v.ma_sv.trim().toUpperCase()
+        return candidates(s).some((u) => u.ma_nd.toUpperCase() === ma) ? `Mã ${ma} đã có trong danh sách đăng ký của đợt này.` : ''
+      },
+      fields: (_s, v) => [
+        F('ma_sv', 'Mã sinh viên'), F('ho_ten', 'Họ và tên'), F('email', 'Email', { type: 'email' }), F('lop', 'Lớp (ví dụ 2210A01 hoặc 2210A01KS)'),
+        Sel('loai', 'Đăng ký làm', fixed([['DATN', 'Đồ án (kỹ sư)'], ['KLTN', 'Khóa luận (cử nhân)']])), F('tin_chi', 'Số tín chỉ đã tích lũy', { type: 'number', min: 0, max: 300 }),
+        Sel('het_mon', 'Môn bắt buộc', fixed([['1', 'Đã học hết'], ['0', 'Còn môn chưa học']])),
+        ...(v?.het_mon === '0' ? [F('mon_chua_hoc', 'Các môn chưa học')] : []),
+        Opt('ngay_sinh', 'Ngày sinh', { type: 'date' }), Opt('dien_thoai', 'Số điện thoại'), Opt('chuyen_nganh', 'Chuyên ngành'),
+        Opt('ma_nhom', 'Mã nhóm (để trống nếu chưa có nhóm)'), Opt('ma_gv', 'Giảng viên mong muốn', { type: 'select', options: lecturers }), Opt('ten_de_tai_du_kien', 'Tên đề tài dự kiến'),
+      ],
+    },
     { title: 'Gửi tài khoản cho sinh viên', roles: ['GVU'], submitLabel: 'Gửi email', initial: () => ({ ma_sv: 'TAT_CA' }), confirm: 'Mỗi sinh viên nhận tên đăng nhập và mật khẩu tạm mới qua email. Mật khẩu tạm gửi trước đó (nếu có) hết hiệu lực.',
       warn: (s) => (ineligible(s).length ? `${ineligible(s).length} sinh viên chưa đủ điều kiện không được gửi. Xem ở thẻ “Chưa đủ điều kiện”.` : ''),
       path: () => '/course-registration/send-accounts',
@@ -200,7 +230,7 @@ export const dangKy = {
       fields: (s, v) => {
         const [min, max] = groupSize(s)
         return [
-          F('members', `Thành viên (${min}–${max} sinh viên)`, { type: 'multi', max, options: (st) => ungrouped(st).map(ungroupedLabel) }),
+          F('members', `Thành viên (${min}–${max} sinh viên)`, { type: 'multi', max, options: (st) => ungrouped(st).map(ungroupedLabel(st)) }),
           Sel('ma_truong_nhom', 'Nhóm trưởng', (st) => (v.members || []).map((id) => [id, person(st, id)])),
           Opt('ten_nhom', 'Tên nhóm (để trống: đánh số tự động)'),
           Sel('ma_bo_mon', 'Bộ môn chủ quản (phụ trách phân công GVHD)', departments),
@@ -215,7 +245,7 @@ export const dangKy = {
       path: (v) => `/groups/${v.id}/add-member`,
       fields: [
         Sel('id', 'Nhóm', groups),
-        Sel('ma_sv', 'Sinh viên chưa có nhóm', (s) => ungrouped(s).map(ungroupedLabel)),
+        Sel('ma_sv', 'Sinh viên chưa có nhóm', (s) => ungrouped(s).map(ungroupedLabel(s))),
       ],
       body: without('id'),
     },

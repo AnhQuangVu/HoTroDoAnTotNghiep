@@ -87,14 +87,15 @@ final class Xlsx {
         }
         sheet.append("</sheetData>");
 
+        // chuẩn .xlsx bắt autoFilter đứng trước mergeCells; ngược lại thì Excel không mở được tệp
+        if (!rows.isEmpty() && totalRows >= headerRowNum) {
+            sheet.append("<autoFilter ref=\"A").append(headerRowNum).append(":").append(lastCol).append(totalRows).append("\"/>");
+        }
         if (hasTitle && colCount > 1) {
             sheet.append("<mergeCells count=\"2\">")
                     .append("<mergeCell ref=\"A1:").append(lastCol).append("1\"/>")
                     .append("<mergeCell ref=\"A2:").append(lastCol).append("2\"/>")
                     .append("</mergeCells>");
-        }
-        if (!rows.isEmpty() && totalRows >= headerRowNum) {
-            sheet.append("<autoFilter ref=\"A").append(headerRowNum).append(":").append(lastCol).append(totalRows).append("\"/>");
         }
         sheet.append("<pageSetup orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"0\"/></worksheet>");
 
