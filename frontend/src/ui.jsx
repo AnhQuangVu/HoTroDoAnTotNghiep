@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState, useEffect } from 'react'
-import { api, readXlsx } from './api.js'
+import { api, download, readXlsx } from './api.js'
 import Due from './due.jsx'
 import { saveXlsx } from './exports.js'
 import BusyButton from './busy.jsx'
@@ -8,6 +8,8 @@ import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
 import { nextDays, oldCohort, waitingFor } from './rows.js'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
+import Icon, { IconButton } from './icon.jsx'
+import { Panel, PanelSlot, usePanel } from './panel.jsx'
 
 // cột ghi một bước sẽ làm sau: chưa có thì là “Chưa”, không phải “Không” (dễ đọc thành bị từ chối)
 const STEPS = new Set(['xac_nhan_gvhd', 'xac_nhan_thu_ky_hd', 'giao_vu_nhan_luu_chieu', 'bcn_ky_duyet', 'da_khoa_so_hoc_phan', 'ky_chu_tich',
@@ -16,10 +18,15 @@ const yesNo = (v, f) => (v ? 'Có' : STEPS.has(f) ? 'Chưa' : 'Không')
 // tìm không phân biệt dấu và hoa thường
 const fold = (x) => String(x ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
 
+// phiếu do hệ thống lập từ dữ liệu đã nhập, không phải tệp sinh viên nộp
+const FORM = /^\/api\/topics\/\d+\/forms\//
+
 function cell(v, f) {
   if (typeof v === 'boolean') return <span className={'badge ' + (v ? 'green' : 'slate')}>{yesNo(v, f)}</span>
   if (v == null || v === '') return <span className="muted">—</span>
+  if (Array.isArray(v)) return v.length ? <ul className="lines">{v.map((x, i) => <li key={i}>{x}</li>)}</ul> : <span className="muted">—</span>
   if (typeof v === 'string' && /^(https?:\/\/|\/api\/files\/)/i.test(v)) return <FileLink url={v} />
+  if (FORM.test(v)) return <><span className="badge green">Đã có</span> <BusyButton icon="pdf" label="Tải phiếu PDF" run={() => download(v, 'Phiếu nhận xét hướng dẫn.pdf').catch((e) => alert(e.message))} /></>
   const b = badge(v)
   if (b) return <span className={'badge ' + b[1]}>{b[0]}</span>
   return date(String(text(v)))
@@ -35,7 +42,7 @@ function named(state, header, field, v) {
 }
 
 // chữ ngắn giữ một dòng (phòng, mã, ngày); chữ dài có bề rộng tối thiểu để không bị bẻ từng từ
-const size = (v) => (typeof v !== 'string' ? undefined : v.length > 24 ? 'long' : 'short')
+const size = (v) => (typeof v === 'number' ? 'num' : Array.isArray(v) ? 'long' : typeof v !== 'string' ? undefined : v.length > 24 && v.includes(' ') ? 'long' : 'short')
 
 const PAGE_SIZE = 15
 
@@ -50,16 +57,17 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
   const status = statuses.includes(picked) ? picked : '' // làm xong hết dòng của trạng thái đang lọc thì bỏ lọc
   const [page, setPage] = useState(() => (focus ? Math.max(0, Math.floor(all.filter((r) => !status || r[statusKey] === status).findIndex(focus.match) / PAGE_SIZE)) : 0))
   useEffect(() => { card.current.querySelector('tr.focus')?.scrollIntoView({ block: 'center' }) }, []) // mở từ “Việc cần làm”
-  const plain = (v, f) => (typeof v === 'boolean' ? yesNo(v, f) : v == null ? '' : badge(v)?.[0] || date(String(text(v))))
-  const exportRows = () => saveXlsx(title, [cols.map(([h]) => h), ...shown.map((r) => cols.map(([h, f]) => plain(value(r, f, h), f)))], title)
+  const plain = (v, f) => (Array.isArray(v) ? v.join('; ') : FORM.test(v) ? 'Đã có' : typeof v === 'boolean' ? yesNo(v, f) : v == null ? '' : badge(v)?.[0] || date(String(text(v))))
+  const exportRows = () => saveXlsx(title, [cols.map(([h, , sub]) => (sub ? `${h} (${sub})` : h)), ...shown.map((r) => cols.map(([h, f]) => plain(value(r, f, h), f)))], title)
   const shown = all.filter((r) => !status || r[statusKey] === status).filter((r) => cols.some(([h, f]) => fold(plain(value(r, f, h), f)).includes(fold(query.trim()))))
   const totalPages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages - 1)
   const acting = !!rowActions && all.some((r) => rowActions(r)) // không dòng nào có việc thì bỏ hẳn cột Thao tác
   const paged = shown.length > PAGE_SIZE ? shown.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE) : shown
   // bảng chưa có gì và không có hướng dẫn: chỉ chiếm một dòng
-  if (!all.length && !empty) return <section className="card none" ref={card}><div className="card-head"><h2>{title}</h2><span className="muted">Chưa có dữ liệu</span></div></section>
+  if (!all.length && !empty) return <><section className="card none" ref={card}><div className="card-head"><h2>{title}</h2><span className="muted">Chưa có dữ liệu</span></div></section><PanelSlot /></>
   return (
+    <>
     <section className="card" ref={card}>
       <div className="card-head">
         <h2>{title} <span className="count">{all.length}</span></h2>
@@ -70,7 +78,7 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
             {statuses.map((v) => <option key={v} value={v}>{plain(v)}</option>)}
           </select>
         )}
-        {['ADMIN', 'BCN', 'GVU', 'TBM'].includes(state.activeRole) && shown.length > 0 && <BusyButton run={() => exportRows().catch((e) => alert(e.message))}>Xuất Excel</BusyButton>}
+        {['ADMIN', 'BCN', 'GVU', 'TBM'].includes(state.activeRole) && shown.length > 0 && <BusyButton icon="excel" label={'Xuất Excel: ' + title} run={() => exportRows().catch((e) => alert(e.message))} />}
         {(search || all.length > 5) && <input type="search" placeholder="Tìm trong bảng…" aria-label={'Tìm trong ' + title} value={query} onChange={(e) => { setQuery(e.target.value); setPage(0) }} />}
         </span>
       </div>
@@ -80,10 +88,11 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
         <>
         <div className="scroll">
           <table className={'data' + (cols.length + (acting ? 1 : 0) >= 6 ? ' wide' : '')}>
-            <thead><tr>{cols.map(([h]) => <th key={h}>{h}</th>)}{acting && <th className="row-actions">Thao tác</th>}</tr></thead>
+            <thead><tr>{cols.map(([h, , sub]) => <th key={h}>{h}{sub && <small>{sub}</small>}</th>)}{acting && <th className="row-actions">Thao tác</th>}</tr></thead>
             <tbody>
               {paged.map((r, i) => (
-                <tr key={JSON.stringify(r) + i} className={focus?.match(r) ? 'focus' : undefined}>
+                <Fragment key={JSON.stringify(r) + i}>
+                <tr className={focus?.match(r) ? 'focus' : undefined}>
                   {cols.map(([h, f]) => {
                     const v = value(r, f, h)
                     return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} state={state} />
@@ -94,6 +103,8 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
                   })}
                   {acting && <td data-label="Thao tác" className="row-actions">{rowActions(r) || <span className="muted">—</span>}</td>}
                 </tr>
+                <tr className="panel-row"><td colSpan={cols.length + (acting ? 1 : 0)} /></tr>
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -102,15 +113,17 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
           <div className="pager">
             <span className="muted">Hiển thị {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, shown.length)} / {shown.length} dòng</span>
             <div className="pager-btns">
-              <button type="button" className="btn small" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>← Trước</button>
+              <IconButton name="sangtrai" label="Trang trước" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} />
               <span className="pager-info">Trang {safePage + 1} / {totalPages}</span>
-              <button type="button" className="btn small" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>Sau →</button>
+              <IconButton name="sangphai" label="Trang sau" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))} />
             </div>
           </div>
         )}
         </>
       )}
     </section>
+    <PanelSlot />
+    </>
   )
 }
 
@@ -134,7 +147,7 @@ function ExcelImport({ header, sample, set }) {
   return (
     <div className="excel">
       <label className="btn small">Chọn tệp Excel<input type="file" accept=".xlsx" onChange={pick} hidden /></label>
-      <BusyButton run={() => saveXlsx('mau-danh-sach', [header, sample]).catch((e) => setError(e.message))}>Tải tệp mẫu</BusyButton>
+      <BusyButton icon="tai" label="Tải tệp mẫu" run={() => saveXlsx('mau-danh-sach', [header, sample]).catch((e) => setError(e.message))} />
       {error && <span role="alert" className="file-error">{error}</span>}
     </div>
   )
@@ -243,25 +256,40 @@ function NumberInput({ f, value, set }) {
     onChange={(e) => { const n = e.target.value.trim().replace(',', '.'); if (/^\d*\.?\d*$/.test(n)) set(n) }} />
 }
 
-// Các ô điểm có `cell` xếp thành một bảng: sinh viên theo dòng, thành viên hội đồng theo cột.
+// Các ô có `cell` xếp thành một bảng: mỗi sinh viên một dòng. Cột là thành viên hội đồng hoặc loại điểm.
 function ScoreTable({ cells, valueOf, set }) {
   const uniq = (key) => [...new Map(cells.map((f) => [f.cell[key], f.cell])).values()]
   const cols = uniq('col')
   return (
     <div className="span-full score-table">
-      <span>Điểm của từng thành viên hội đồng (0–10)<em> *</em></span>
+      <span>{cells[0].cell.title || 'Điểm của từng thành viên hội đồng (0–10)'}{cells[0].required && <em> *</em>}</span>
       <div className="scroll">
         <table>
-          <thead><tr><th>Sinh viên</th>{cols.map((c) => <th key={c.col}>{c.seat}<b>{c.colName}</b><small className={c.note === 'đã chấm' ? 'done' : 'wait'}>{c.note}</small></th>)}</tr></thead>
+          <thead><tr><th>Sinh viên</th>{cols.map((c) => <th key={c.col}>{c.seat}<b>{c.colName}</b>{c.note && <small className={c.note === 'đã chấm' ? 'done' : c.note.includes('chấm') || c.note === 'bạn nhập' ? 'wait' : ''}>{c.note}</small>}</th>)}</tr></thead>
           <tbody>{uniq('row').map((r) => (
             <tr key={r.row}>
-              <th scope="row">{r.rowName}</th>
+              <th scope="row">{r.rowName}<small>{r.row}</small></th>
               {cols.map((c) => {
                 const f = cells.find((x) => x.cell.row === r.row && x.cell.col === c.col)
-                return <td key={c.col}><NumberInput f={f} value={valueOf(f)} set={(x) => set(f, x)} /></td>
+                return <td key={c.col}>{f && <NumberInput f={f} value={valueOf(f)} set={(x) => set(f, x)} />}</td>
               })}
             </tr>
           ))}</tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/** Bảng chỉ xem trong khung: { title, head, rows }. Đầu cột có thể là [tên, chú thích]. */
+export function MiniTable({ title, head, rows }) {
+  return (
+    <div className="score-table">
+      {title && <span>{title}</span>}
+      <div className="scroll">
+        <table>
+          <thead><tr>{head.map((h, i) => <th key={i}>{Array.isArray(h) ? <><b>{h[0]}</b><small>{h[1]}</small></> : <b>{h}</b>}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}>{r.map((x, j) => (j ? <td key={j} className={typeof x === 'number' ? 'num' : undefined}>{x ?? '—'}</td> : <th key={j} scope="row">{x}</th>))}</tr>)}</tbody>
         </table>
       </div>
     </div>
@@ -280,7 +308,7 @@ function NewAccounts({ list }) {
           <tbody>{list.map((a) => <tr key={a.ma_nd}>{cols.map(([h, k]) => <td key={h}>{a[k]}</td>)}</tr>)}</tbody>
         </table>
       </div>
-      <BusyButton run={() => saveXlsx('tai-khoan-moi', [cols.map(([h]) => h), ...list.map((a) => cols.map(([, k]) => a[k]))]).catch((e) => alert(e.message))}>Tải danh sách (Excel)</BusyButton>
+      <BusyButton icon="excel" label="Tải danh sách Excel" run={() => saveXlsx('tai-khoan-moi', [cols.map(([h]) => h), ...list.map((a) => cols.map(([, k]) => a[k]))]).catch((e) => alert(e.message))} />
     </>
   )
 }
@@ -328,18 +356,19 @@ function Field({ f, value, set, options, state }) {
       </div>
     )
   } else if (f.type === 'number') input = <NumberInput f={f} value={value} set={set} />
+  else if (f.suggest) input = <><input type="text" list={'goi-y-' + f.name} {...props} /><datalist id={'goi-y-' + f.name}>{f.suggest(state).map((x) => <option key={x} value={x} />)}</datalist></>
   else input = <input type={f.type || 'text'} {...props} />
   return <label className={f.type === 'textarea' ? 'span-full' : undefined}><span>{f.label}{f.required && <em> *</em>}</span>{input}</label>
 }
 
-// Nút thao tác mở hộp thoại nhập liệu: gửi đúng một API, hiện thông báo của máy chủ.
-export function Action({ action, state, reload, notify, preset, label, autoOpen, primary, about }) {
-  const dialog = useRef(null)
-  const confirmDialog = useRef(null)
-  const discardDialog = useRef(null)
+// Nút thao tác mở khung nhập liệu ngay dưới dòng hoặc dưới nút: gửi đúng một API, hiện thông báo của máy chủ.
+// icon: hình đứng trước chữ; iconOnly: chỉ có hình, chữ thành tên khi rê chuột.
+export function Action({ action, state, reload, notify, preset, label, autoOpen, primary, about, icon, iconOnly }) {
+  const button = useRef(null)
   const [values, setValues] = useState({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false) // đang hỏi lại trước khi gửi (confirmSubmit)
   const [result, setResult] = useState(null) // các dòng máy chủ báo lỗi hoặc cần xem lại
   const [check, setCheck] = useState(null) // kết quả kiểm tra trùng và tên đã kiểm tra
   const all = typeof action.fields === 'function' ? action.fields(state, { ...values, ...preset }) : action.fields || []
@@ -351,53 +380,20 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
 
   // đã nhập gì mà chưa gửi
   const dirty = !result && !action.check && Object.entries(values).some(([k, x]) => String(x ?? '') !== String(current[k] ?? ''))
-  const [opened, setOpened] = useState(false)
-  const live = useRef(null)
-  live.current = { dirty, locked: busy || !!result?.accounts, close }
-
-  // Mở thì thêm một mục vào lịch sử: Back chỉ đóng hộp thoại, đang nhập dở thì hỏi lại. F5 cũng được hỏi.
-  useEffect(() => {
-    if (!opened) return
-    const back = () => {
-      if (!dialog.current?.open) return
-      confirmDialog.current?.close()
-      if (!live.current.dirty && !live.current.locked) return dialog.current.close()
-      history.pushState({ dialog: true }, '')
-      if (!discardDialog.current.open) live.current.close()
-    }
-    const unload = (e) => { if (live.current.dirty) e.preventDefault() }
-    window.addEventListener('popstate', back)
-    window.addEventListener('beforeunload', unload)
-    return () => { window.removeEventListener('popstate', back); window.removeEventListener('beforeunload', unload) }
-  }, [opened])
-
-  function closed(e) {
-    if (e.target !== dialog.current) return
-    if (result?.accounts) return dialog.current.showModal() // Chrome vẫn đóng khi bấm Esc lần hai
-    setOpened(false)
-    if (result) reload() // đã ghi dữ liệu: người dùng đọc xong kết quả mới tải lại
-    if (history.state?.dialog) history.back() // đóng bằng nút hoặc Esc: bỏ mục đã thêm
-  }
+  // mật khẩu chỉ hiện một lần và lúc đang gửi thì không đóng được
+  const locked = busy || !!result?.accounts
+  const panel = usePanel({ dirty, locked, onClose: () => { if (result) reload() } }) // đã ghi dữ liệu: đọc xong kết quả mới tải lại
 
   function open() {
-    history.pushState({ dialog: true }, '')
-    setOpened(true)
+    if (!panel.open(button.current)) return
     setValues({})
     setError('')
     setCheck(null)
     setResult(null)
-    dialog.current.showModal()
+    setAsking(false)
   }
 
-  // đã nhập gì thì hỏi lại trước khi đóng, để lỡ bấm Esc hoặc Hủy không mất dữ liệu
-  function close() {
-    if (busy) return // đang gửi, không hủy được nữa
-    if (result?.accounts) return // mật khẩu chỉ hiện một lần: phải bấm Đóng
-    if (dirty) { discardDialog.current.showModal(); discardDialog.current.querySelector('.primary').focus() } // Enter là nhập tiếp
-    else dialog.current.close()
-  }
-
-  // mật khẩu được cấp: bật hộp thoại đổi mật khẩu ngay
+  // mật khẩu được cấp: mở khung đổi mật khẩu ngay
   useEffect(() => { if (autoOpen) open() }, [autoOpen])
 
   const title = (values.ten_de_tai ?? current.ten_de_tai)?.trim() || ''
@@ -421,18 +417,18 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
     fields.forEach((f) => { if (f.type === 'bool' && v[f.name]) v[f.name] = v[f.name] === '1' })
     try {
       const res = action.send ? await action.send(v, state) : await api(action.path(v), action.body ? action.body(v, state) : v)
-      confirmDialog.current?.close()
+      setAsking(false)
       const accounts = res.data?.accounts?.length ? res.data.accounts : res.data?.password ? [{ ma_nd: v.id, password: res.data.password }] : null
       if (accounts || res.data?.errors?.length || res.data?.warnings?.length) {
         setResult({ message: res.message, errors: res.data.errors || [], warnings: res.data.warnings || [], accounts })
         setBusy(false)
         return
       }
-      dialog.current.close()
+      panel.finish()
       notify(res.message)
       reload()
     } catch (err) {
-      confirmDialog.current?.close()
+      setAsking(false)
       setError(err.message)
     }
     setBusy(false)
@@ -440,8 +436,9 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
 
   async function submit(e) {
     e.preventDefault()
-    if (result) { setResult(null); dialog.current.close(); reload(); return }
-    if (action.check) return checkTitle() // chỉ xem kết quả, hộp thoại giữ nguyên
+    if (result) return panel.finish()
+    if (action.check) return checkTitle() // chỉ xem kết quả, khung giữ nguyên
+    if (asking) return sendRequest()
     const v = { ...values, ...preset }
     for (const f of fields) {
       if (f.type === 'xlsx' && f.required && !v[f.name]) { setError(`Vui lòng chọn tệp cho “${f.label}”.`); return }
@@ -456,7 +453,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
     }
     if (action.confirmSubmit) {
       setError('')
-      confirmDialog.current.showModal()
+      setAsking(true)
       return
     }
     await sendRequest()
@@ -464,22 +461,22 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
 
   const hasRequired = fields.some((f) => f.required)
   const cells = fields.filter((f) => f.cell)
+  const name = label || action.title
 
   return (
     <>
-      <button className={(preset ? 'btn small' : 'btn') + (primary ? ' primary' : '')} onClick={open}>{label || action.title}</button>
-      <dialog ref={dialog} onClose={closed} aria-label={action.title}
-        onCancel={(e) => { if (e.target === dialog.current) { e.preventDefault(); close() } }}
-        onKeyDown={(e) => { if (e.key === 'Escape' && e.target.closest('dialog') === dialog.current) { e.preventDefault(); close() } }}>
+      <button ref={button} type="button" className={(preset ? 'btn small' : 'btn') + (iconOnly ? ' icon-btn' : '') + (primary ? ' primary' : '')} aria-expanded={!!panel.host}
+        title={iconOnly ? name : undefined} aria-label={iconOnly ? name : undefined} onClick={open}>{icon && <Icon name={icon} />}{!iconOnly && name}</button>
+      <Panel p={panel} title={action.title} about={about} fixed={!!result?.accounts}>
         <form onSubmit={submit}>
-          <h3>{action.title}</h3>
-          {about && <p className="about">{about}</p>}
           {!result && reading && (
             <div className="reading">
-              {reading.lines.map(([k, x]) => <p key={k}><b>{k}:</b> {x || '—'}</p>)}
+              {reading.lines?.map(([k, x]) => <p key={k}><b>{k}:</b> {x || '—'}</p>)}
+              {reading.tables?.map((x, i) => <MiniTable key={i} {...x} />)}
               {reading.file
                 ? <div className="file"><b>{reading.file[0]}</b><span className="buttons"><FileLink url={reading.file[1]} /></span></div>
                 : reading.empty && <p>{reading.empty}</p>}
+              {reading.files?.map(([l, url]) => <div key={l} className="file"><b>{l}</b><span className="buttons">{url ? <FileLink url={url} /> : 'Chưa có'}</span></div>)}
             </div>
           )}
           {result && (
@@ -490,8 +487,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
               {result.warnings.length > 0 && <><b>Cần xem lại</b><ul>{result.warnings.map((x) => <li key={x}>{x}</li>)}</ul></>}
             </div>
           )}
-          {!result && hasRequired && <small className="req-note">Các trường có dấu <em>*</em> là bắt buộc.</small>}
-          {!result && <div className={'fields' + (action.grid ? ' grid-2' : '')}>
+          {!result && <fieldset className={'fields plain' + (action.grid ? ' grid-2' : '')} disabled={asking}>
             {fields.map((f) => (f.cell ? f === cells[0] && (
               <ScoreTable key="diem" cells={cells} valueOf={(x) => values[x.name] ?? current[x.name]} set={(x, n) => setValues((old) => ({ ...old, [x.name]: n }))} />
             ) : (
@@ -500,44 +496,24 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
                   set={(x) => setValues((old) => { const next = { ...old, [f.name]: x }; return action.onChange ? action.onChange(f.name, x, next, state, old) : next })} />
                 {f.excel && <ExcelImport {...f.excel} set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />}
                 {f.name === 'ten_de_tai' && !action.check && (
-                  <button type="button" className="btn small" disabled={!title} onClick={checkTitle}>Kiểm tra trùng</button>
+                  <button type="button" className="btn small" disabled={!title} onClick={checkTitle}><Icon name="tim" />Kiểm tra trùng</button>
                 )}
                 {f.name === 'ten_de_tai' && check?.checked === checked && <SimilarityResult result={check.data} state={state} />}
               </Fragment>
             )))}
-            {fields.length === 0 && !reading && <p>Xác nhận “{label || action.title}”?</p>}
+            {fields.length === 0 && !reading && <p>Xác nhận “{name}”?</p>}
             {action.confirm && <p className="danger span-full">{action.confirm}</p>}
-          </div>}
+          </fieldset>}
           {!result && warning && <p role="status" className="warning">{warning}</p>}
+          {asking && <p role="alert" className="warning">{typeof action.confirmSubmit === 'function' ? action.confirmSubmit({ ...values, ...preset }, state) : action.confirmSubmit}</p>}
           {error && <p role="alert" className="alert">{error}</p>}
           <div className="dialog-foot">
-            {!result && <button type="button" className="btn ghost" disabled={busy} onClick={close}>{action.check ? 'Đóng' : 'Hủy'}</button>}
-            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : result ? 'Đóng' : action.check ? 'Kiểm tra' : ((typeof action.submitLabel === 'function' ? action.submitLabel(state, { ...values, ...preset }) : action.submitLabel) || 'Thực hiện')}</button>
+            {!result && hasRequired && !asking && <small className="req-note"><em>*</em> bắt buộc</small>}
+            {!result && <button type="button" className="btn ghost" disabled={busy} onClick={() => (asking ? setAsking(false) : panel.close())}>{asking ? 'Quay lại' : action.check ? 'Đóng' : 'Hủy'}</button>}
+            <button className="btn primary" disabled={busy}>{busy ? 'Đang gửi…' : result ? 'Đóng' : asking ? 'Xác nhận' : action.check ? 'Kiểm tra' : ((typeof action.submitLabel === 'function' ? action.submitLabel(state, { ...values, ...preset }) : action.submitLabel) || 'Thực hiện')}</button>
           </div>
         </form>
-      </dialog>
-      <dialog ref={discardDialog}>
-        <div className="assistant">
-          <h3>Bỏ nội dung đang nhập?</h3>
-          <p>Nội dung bạn vừa nhập chưa được gửi. Nếu đóng, bạn sẽ phải nhập lại từ đầu.</p>
-          <div className="dialog-foot">
-            <button type="button" className="btn ghost" onClick={() => { discardDialog.current.close(); dialog.current.close() }}>Bỏ và đóng</button>
-            <button type="button" className="btn primary" onClick={() => discardDialog.current.close()}>Nhập tiếp</button>
-          </div>
-        </div>
-      </dialog>
-      {action.confirmSubmit && (
-        <dialog ref={confirmDialog}>
-          <div className="assistant">
-            <h3>Xác nhận thao tác</h3>
-            <p>{typeof action.confirmSubmit === 'function' ? action.confirmSubmit({ ...values, ...preset }, state) : action.confirmSubmit}</p>
-            <div className="dialog-foot">
-              <button type="button" className="btn ghost" disabled={busy} onClick={() => confirmDialog.current.close()}>Quay lại</button>
-              <button type="button" className="btn primary" disabled={busy} onClick={sendRequest}>{busy ? 'Đang gửi…' : 'Xác nhận'}</button>
-            </div>
-          </div>
-        </dialog>
-      )}
+      </Panel>
     </>
   )
 }

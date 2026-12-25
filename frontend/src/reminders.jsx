@@ -1,14 +1,16 @@
 // Xem danh sách người sắp đến hạn hoặc trễ hạn và gửi email nhắc (FR-09.4).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from './api.js'
 import { saveXlsx } from './exports.js'
+import BusyButton from './busy.jsx'
+import Icon, { IconButton } from './icon.jsx'
 
 export default function Reminders({ notify }) {
   const [data, setData] = useState(null)
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ask = useRef(null)
+  const [asking, setAsking] = useState(false)
 
   async function load() {
     setError('')
@@ -25,7 +27,7 @@ export default function Reminders({ notify }) {
   useEffect(() => { load() }, [])
 
   async function send() {
-    ask.current.close()
+    setAsking(false)
     setError('')
     setBusy(true)
     try {
@@ -47,28 +49,25 @@ export default function Reminders({ notify }) {
       <div className="card-head">
         <h2>Danh sách nhắc hạn và cảnh báo chậm <span className="count">{list.length}</span></h2>
         <div className="excel">
-          <button type="button" className="btn small" disabled={busy} onClick={load}>Tải lại</button>
+          <IconButton name="tailai" label="Tải lại danh sách" disabled={busy} onClick={load} />
           {list.length > 0 && (
-            <button type="button" className="btn small" onClick={() => saveXlsx('danh-sach-nhac-han', [
+            <BusyButton icon="excel" label="Xuất Excel" run={() => saveXlsx('danh-sach-nhac-han', [
               ['Mã', 'Họ tên', 'Email', 'Việc cần làm'],
               ...list.map((r) => [r.ma_nd, r.ho_ten, r.email || '', r.viec.join('; ')]),
-            ], 'Danh sách nhắc hạn và cảnh báo chậm').catch((e) => setError(e.message))}>Xuất Excel</button>
+            ], 'Danh sách nhắc hạn và cảnh báo chậm').catch((e) => setError(e.message))} />
           )}
-          <button type="button" className="btn small primary" disabled={busy || !list.length} onClick={() => ask.current.showModal()}>
+          <button type="button" className="btn small primary" disabled={busy || !list.length} onClick={() => setAsking(true)}><Icon name="gui" />
             {busy ? 'Đang xử lý…' : 'Gửi email nhắc hạn'}
           </button>
         </div>
       </div>
-      <dialog ref={ask} aria-label="Xác nhận gửi email nhắc hạn">
-        <div className="assistant">
-          <h3>Gửi email nhắc hạn</h3>
-          <p>Gửi email nhắc cho {list.length} người trong danh sách?</p>
-          <div className="dialog-foot">
-            <button type="button" className="btn ghost" onClick={() => ask.current.close()}>Hủy</button>
-            <button type="button" className="btn primary" onClick={send}>Gửi email</button>
-          </div>
+      {asking && (
+        <div className="ask" role="alert">
+          <span>Gửi email nhắc cho {list.length} người trong danh sách?</span>
+          <button type="button" className="btn small" onClick={() => setAsking(false)}>Hủy</button>
+          <button type="button" className="btn small primary" autoFocus onClick={send}>Gửi email</button>
         </div>
-      </dialog>
+      )}
       <div className="reminders-body">
         {error && <p role="alert" className="alert">{error}</p>}
         {data && (

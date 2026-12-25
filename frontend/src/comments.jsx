@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api.js'
 import { date } from './labels.js'
+import Icon, { IconButton } from './icon.jsx'
 
 export default function Comments({ id }) {
   const [list, setList] = useState(null)
@@ -36,8 +37,8 @@ export default function Comments({ id }) {
       <form onSubmit={send}>
         <textarea rows="2" maxLength="1000" aria-label="Nội dung trao đổi" placeholder="Hỏi hoặc trả lời ngắn…" value={text} onChange={(e) => setText(e.target.value)} />
         <div className="chat-foot">
-          <button type="button" className="btn ghost small" onClick={load}>Tải tin mới</button>
-          <button className="btn primary small" disabled={busy || !text.trim()}>Gửi</button>
+          <IconButton name="tailai" label="Tải tin mới" className="ghost" onClick={load} />
+          <button className="btn primary small" disabled={busy || !text.trim()}><Icon name="gui" />Gửi</button>
         </div>
       </form>
     </section>

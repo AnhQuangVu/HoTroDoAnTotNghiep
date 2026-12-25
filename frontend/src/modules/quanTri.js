@@ -16,17 +16,11 @@ const rulesNow = (s) => ({
 })
 const WEIGHTS = ['a11', 'a12', 'a13', 'a14', 'a22']
 
-// dữ liệu trong nhật ký là đối tượng lồng nhau: viết gọn thành một dòng để đọc trong bảng
-const logText = (x) => (x == null || x === '' ? '' : Array.isArray(x) ? x.map(logText).join(', ')
-  : typeof x === 'object' ? Object.entries(x).map(([k, v]) => `${LOG_KEYS[k] || k}: ${logText(v)}`).join('; ') : String(x))
-const LOG_KEYS = { ly_do: 'Lý do', diem: 'Điểm', so_sv: 'Số sinh viên', loai_hd: 'Loại hội đồng', trang_thai: 'Trạng thái', ten_de_tai: 'Đề tài', thanh_vien: 'Thành viên', vang_thanh_vien: 'Thành viên vắng', a12: 'Điểm đề cương' }
-
 export const quanTri = {
   name: 'Quản trị hệ thống',
   tables: [
     { title: 'Tài khoản', kind: 'user', roles: ['ADMIN'], rows: (s) => s.nguoi_dung, cols: [['Mã', 'ma_nd'], ['Họ tên', 'ho_ten'], ['Vai trò', (r) => r.roles.join(', ')], ['Bộ môn', 'ma_bo_mon'], ['Khóa', 'trang_thai_khoa']] },
     { ...cohortTable, roles: ['ADMIN'] },
-    { title: 'Nhật ký hệ thống', roles: ['ADMIN'], rows: (s) => s.nhat_ky_he_thong, cols: [['Thời gian', 'thoi_gian'], ['Người dùng', 'ma_nd'], ['Hành động', 'hanh_dong'], ['Bản ghi', 'ma_ban_ghi'], ['Trước khi sửa', (r) => logText(r.du_lieu_cu_json)], ['Nội dung', (r) => logText(r.du_lieu_moi_json)]] },
   ],
   actions: [
     {

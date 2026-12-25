@@ -3,6 +3,8 @@
 import { useRef, useState } from 'react'
 import { api } from './api.js'
 import { FileLink } from './files.jsx'
+import Icon from './icon.jsx'
+import { Panel, usePanel } from './panel.jsx'
 
 // Chỉ để xem bố cục màn hình khi máy chủ chưa có. Luôn hiện kèm cảnh báo "dữ liệu minh họa".
 const SAMPLE = {
@@ -23,12 +25,13 @@ const SAMPLE = {
 }
 
 export default function Assistant({ topic, reportUrl, notify }) {
-  const dialog = useRef(null)
+  const button = useRef(null)
   const [result, setResult] = useState(null)
   const [sample, setSample] = useState(false)
   const [picked, setPicked] = useState([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const panel = usePanel()
 
   function show(data, isSample) {
     setResult(data)
@@ -57,31 +60,29 @@ export default function Assistant({ topic, reportUrl, notify }) {
     } catch {
       return setError('Trình duyệt không cho sao chép. Hãy bôi đen câu hỏi để chép tay.')
     }
-    dialog.current.close()
+    panel.close()
     notify(`Đã sao chép ${picked.length} câu hỏi. Dán vào ô câu hỏi của phiếu nhận xét phản biện.`)
   }
 
   return (
     <>
-      <button className="btn small" onClick={() => { show(null, false); dialog.current.showModal(); dialog.current.querySelector('h3').focus() }}>Trợ lý phản biện</button>
-      <dialog ref={dialog} className="wide">
-        <div className="assistant">
-          <h3 tabIndex={-1}>Trợ lý phản biện</h3>
-          <p><b>{topic.ten_de_tai}</b></p>
+      <button ref={button} type="button" className="btn small" aria-expanded={!!panel.host} onClick={() => { if (panel.open(button.current)) show(null, false) }}><Icon name="troly" />Trợ lý phản biện</button>
+      <Panel p={panel} title="Trợ lý phản biện" about={topic.ten_de_tai}>
+        <div className="panel-body">
           <p>Báo cáo: {reportUrl ? <FileLink url={reportUrl} /> : 'chưa nộp'}</p>
           <p className="muted">Họ tên, mã sinh viên và email được ẩn trước khi phân tích. Kết quả chỉ để tham khảo, giảng viên phản biện tự đánh giá và quyết định.</p>
           <div className="actions">
             <button className="btn primary" disabled={busy || !reportUrl} onClick={analyze}>{busy ? 'Đang phân tích…' : 'Phân tích báo cáo'}</button>
             <button className="btn" onClick={() => show(SAMPLE, true)}>Xem bố cục mẫu</button>
           </div>
-          {busy && <p role="status" className="muted">AI đang đọc báo cáo, có thể mất một đến hai phút. Bạn cứ để cửa sổ này mở.</p>}
+          {busy && <p role="status" className="muted">AI đang đọc báo cáo, có thể mất một đến hai phút. Bạn cứ để khung này mở.</p>}
           {error && <p role="alert" className="alert">{error}</p>}
           {result && (
             <div>
               {sample && <p className="warning">DỮ LIỆU MINH HỌA, không phải kết quả phân tích báo cáo này.</p>}
               <p>Đã ẩn {result.da_an} thông tin cá nhân.</p>
               <h4>Rà bố cục (không dùng AI)</h4>
-              <table>
+              <table className="grid">
                 <thead><tr><th>Mục</th><th>Kết quả</th><th>Ghi chú</th></tr></thead>
                 <tbody>
                   {result.bo_cuc.map((r) => (
@@ -103,11 +104,10 @@ export default function Assistant({ topic, reportUrl, notify }) {
             </div>
           )}
           <div className="dialog-foot">
-            <button className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button>
-            <button className="btn primary" disabled={!picked.length || sample} onClick={copy}>Sao chép câu đã chọn</button>
+            <button className="btn primary" disabled={!picked.length || sample} onClick={copy}><Icon name="chep" />Sao chép câu đã chọn</button>
           </div>
         </div>
-      </dialog>
+      </Panel>
     </>
   )
 }

@@ -8,19 +8,22 @@ import { saveIcs } from './exports.js'
 import Login from './pages/Login.jsx'
 import Overview from './pages/Overview.jsx'
 import { Action, Table } from './ui.jsx'
+import Calendar from './calendar.jsx'
+import Icon, { IconButton } from './icon.jsx'
+import { leavePanel, panelOpen, PanelSlot } from './panel.jsx'
 import Assistant from './assistant.jsx'
 import Forms from './forms.jsx'
 import { MODULES } from './modules/index.js'
 import { ineligible } from './modules/chung.js'
-import { about, closedOn, labelOf, ownTopic, ROW_ACTIONS } from './rows.js'
-import { ROLE_NAMES } from './labels.js'
+import { about, closedOn, iconOf, labelOf, ownTopic, ROW_ACTIONS } from './rows.js'
+import { badge, date, ROLE_NAMES } from './labels.js'
 import { tasks } from './tasks.js'
 import { api, download } from './api.js'
 
 const HOME = 'Tổng quan'
 const NAV_ICONS = {
-  [HOME]: '⌂', 'Đăng ký đề tài': '▤', 'Thực hiện đề tài': '✓', 'Xét bảo vệ': '◇',
-  'Hội đồng': '▦', 'Điểm': '≡', 'Hỗ trợ tra cứu': '⌕', 'Quản trị hệ thống': '⚙',
+  [HOME]: 'nha', 'Đăng ký đề tài': 'danhsach', 'Thực hiện đề tài': 'tiendo', 'Xét bảo vệ': 'khien',
+  'Hội đồng': 'hoidong', 'Điểm': 'diem', 'Hỗ trợ tra cứu': 'tim', 'Quản trị hệ thống': 'caidat',
 }
 
 const PASSWORD = {
@@ -42,6 +45,20 @@ const TITLES = {
   TBM: { 'Phân công phản biện': 'Đề xuất phản biện' },
   SV: { 'Rời nhóm hoặc gỡ thành viên': 'Rời nhóm' }, // sinh viên chỉ tự rời, không gỡ được người khác
 }
+
+// buổi họp trên lịch: màu theo loại hội đồng, bấm vào hiện phòng, đề tài và thành viên
+const TONE = { BC1: 'blue', BC2: 'purple', BAO_VE: 'green' }
+const LEGEND = [['blue', 'BC1'], ['purple', 'BC2'], ['green', 'Bảo vệ'], ['amber', 'Mốc hạn']]
+export const councilEvents = (list) => (list || []).filter((h) => h.ca_hop && !['YEU_CAU_SUA', 'HET_DE_TAI'].includes(h.trang_thai)).map((h) => ({
+  key: 'hd' + h.ma_hd, day: h.ca_hop.slice(0, 10), time: h.ca_hop.slice(11, 16), title: h.ten_hd, tone: TONE[h.loai_hd],
+  detail: (
+    <table className="grid facts"><tbody>
+      <tr><th scope="row">{h.ten_hd}</th><td>{date(h.ca_hop)}{h.phong_hoc ? ` · phòng ${h.phong_hoc}` : ' · chưa xếp phòng'} · {badge(h.trang_thai)?.[0]}</td></tr>
+      <tr><th scope="row">Đề tài</th><td>{h.topics_list?.join('; ') || '—'}</td></tr>
+      <tr><th scope="row">Thành viên</th><td>{h.members_list?.join(' · ')}</td></tr>
+    </tbody></table>
+  ),
+}))
 
 export default function App() {
   const [user, setUser] = useState(null)
@@ -88,7 +105,7 @@ function Workspace({ user, onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const hash = useHash()
   const [focus, setFocus] = useState(null) // dòng cần làm, chọn từ “Việc cần làm”
-  const setCurrent = (name, target = null) => { setFocus(target); setCandidateTab(''); location.hash = slug(name); window.scrollTo(0, 0) }
+  const setCurrent = (name, target = null) => { if (!leavePanel()) return; setFocus(target); setCandidateTab(''); location.hash = slug(name); window.scrollTo(0, 0) }
   const [state, setState] = useState({})
   const [adminTab, setAdminTab] = useState('dot')
   const [candidateTab, setCandidateTab] = useState('')
@@ -110,12 +127,12 @@ function Workspace({ user, onLogout }) {
     }
   }, [])
   useEffect(() => { reload() }, [reload])
-  // Người khác vừa duyệt ở thẻ hoặc cửa sổ khác: quay lại thì lấy số liệu mới. Đang mở hộp thoại thì đợi đóng, để không mất nội dung đang nhập.
+  // Người khác vừa duyệt ở thẻ hoặc cửa sổ khác: quay lại thì lấy số liệu mới. Đang mở khung nhập thì đợi đóng, để không mất nội dung đang nhập.
   useEffect(() => {
     let last = Date.now(), waiting = false
     const refresh = () => {
       if (document.hidden) return
-      if (document.querySelector('dialog[open]')) { waiting = true; return }
+      if (panelOpen() || document.querySelector('dialog[open]')) { waiting = true; return }
       if (Date.now() - last < 1000) return // focus và visibilitychange thường đến cùng lúc
       last = Date.now()
       waiting = false
@@ -125,10 +142,12 @@ function Workspace({ user, onLogout }) {
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
     document.addEventListener('close', closed, true)
+    document.addEventListener('panel-closed', closed)
     return () => {
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
       document.removeEventListener('close', closed, true)
+      document.removeEventListener('panel-closed', closed)
     }
   }, [reload])
   useEffect(() => {
@@ -171,9 +190,9 @@ function Workspace({ user, onLogout }) {
     const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === x.focus?.action && allowed(a))
     if (x.closed || !action || x.focus.status || (action.when && !action.when(state))) return null
     const preset = x.focus.preset && JSON.parse(x.focus.preset)
-    const moc = x.focus.action === 'Nộp nhật ký tiến độ và báo cáo BC1, BC2' && x.title.match(/BC[12]/)?.[0] // việc đã nói rõ mốc thì khỏi chọn lại
+    const moc = x.focus.action === 'Nộp hồ sơ báo cáo' && x.title.match(/BC[12]/)?.[0] // việc đã nói rõ mốc thì khỏi chọn lại
     return <Action key={role + x.title + x.focus.preset} action={titled(action)} state={state} reload={reload} notify={setToast} about={x.about}
-      preset={moc ? { ...preset, moc_tien_do: moc } : preset} label={x.title} />
+      preset={moc ? { ...preset, moc_tien_do: moc } : preset} label={x.title} icon={iconOf(x.focus.action).icon} />
   }
 
   // dòng đang được chỉ tới; làm xong thì hết nổi bật
@@ -193,20 +212,20 @@ function Workspace({ user, onLogout }) {
       const buttons = list.filter((a) => ROW_ACTIONS[a.title].when(row, state))
         .map((a) => closedOn(state, a.title, row) ? <span key={role + a.title} className="muted">{labelOf(a.title, row)}: đã hết hạn {closedOn(state, a.title, row)}</span>
           : <Action key={role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} about={about(kind, row, state)}
-          primary={focus?.action === a.title && focusOn(kind)?.match(row)} preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || labelOf(a.title, row)} />)
+          primary={focus?.action === a.title && focusOn(kind)?.match(row)} preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || labelOf(a.title, row)} {...iconOf(a.title)} />)
       if (kind === 'slot' && role === 'GV' && !buttons.length && ownTopic(state, row.ma_de_tai)) return <span className="muted">Bạn hướng dẫn đề tài này nên không chấm</span>
       if (reviewing(row)) buttons.push(<Assistant key="assistant" topic={row} notify={setToast}
         reportUrl={state.ho_so_bao_ve_bm09?.find((h) => h.ma_de_tai === row.ma_de_tai)?.bao_cao_url} />)
       if (kind === 'topic') buttons.push(<Forms key="forms" topic={row} />)
       if (kind === 'council' && ['DA_CONG_BO', 'DA_NHAP_BIEN_BAN'].includes(row.trang_thai)) {
-        buttons.push(<button key="ics" className="btn small" onClick={() => saveIcs(row)}>Thêm vào lịch</button>)
+        buttons.push(<IconButton key="ics" name="lich" label="Thêm vào lịch của tôi" onClick={() => saveIcs(row)} />)
       }
       if (kind === 'council' && ['ADMIN', 'BCN', 'GVU', 'TBM'].includes(role)) {
-        buttons.push(<BusyButton key="zip" run={() => download(`/api/councils/${row.ma_hd}/forms.zip`, `hoi-dong-${row.ma_hd}.zip`).catch((e) => setToast(e.message))}>Biểu mẫu (.zip)</BusyButton>)
+        buttons.push(<BusyButton key="zip" icon="goi" label="Tải bộ biểu mẫu (.zip)" run={() => download(`/api/councils/${row.ma_hd}/forms.zip`, `hoi-dong-${row.ma_hd}.zip`).catch((e) => setToast(e.message))} />)
       }
       if (kind === 'bm01') {
-        buttons.push(<BusyButton key="pdf" run={() => download(`/api/petitions/${row.ma_bm01}/form?format=pdf`, 'Đơn xét riêng.pdf').catch((e) => setToast(e.message))}>Tải PDF</BusyButton>)
-        buttons.push(<BusyButton key="word" run={() => download(`/api/petitions/${row.ma_bm01}/form`, 'Đơn xét riêng.docx').catch((e) => setToast(e.message))}>Tải Word</BusyButton>)
+        buttons.push(<BusyButton key="pdf" icon="pdf" label="Tải đơn PDF" run={() => download(`/api/petitions/${row.ma_bm01}/form?format=pdf`, 'Đơn xét riêng.pdf').catch((e) => setToast(e.message))} />)
+        buttons.push(<BusyButton key="word" icon="word" label="Tải đơn Word" run={() => download(`/api/petitions/${row.ma_bm01}/form`, 'Đơn xét riêng.docx').catch((e) => setToast(e.message))} />)
       }
       return buttons.length ? buttons : null
     }
@@ -227,42 +246,39 @@ function Workspace({ user, onLogout }) {
     return <>{text}{action && <Action key={title} action={action} state={state} reload={reload} notify={setToast} />}</>
   }
 
-  // máy chủ gửi 120 dòng nhật ký mới nhất; bấm để tải tiếp các dòng cũ hơn
-  async function olderLogs() {
-    try {
-      const { data } = await api('/admin/logs?truoc=' + state.nhat_ky_he_thong.at(-1).ma_log)
-      if (!data.length) return setToast('Đã tải hết nhật ký.')
-      setState((s) => ({ ...s, nhat_ky_he_thong: [...s.nhat_ky_he_thong, ...data] }))
-    } catch (e) {
-      setToast(e.message)
-    }
-  }
-
   // thêm tên người vào dữ liệu để bảng không hiện mã
   const name = (id) => state.nguoi_dung?.find((u) => u.ma_nd === id)?.ho_ten || id
   const seat = { CHU_TICH: 'Chủ tịch', THU_KY: 'Thư ký', UY_VIEN: 'Ủy viên' }
+  const team = (g) => g?.thanh_vien.map((m) => `${name(m.ma_sv)} · ${m.ma_sv}`) || []
   const view = {
     ...state,
     nhom_sv: state.nhom_sv?.map((g) => ({
       ...g,
-      members_text: g.thanh_vien.map((m) => name(m.ma_sv)).join(', '),
+      members_list: team(g),
+      gvhd_text: [g.ma_gvhd && name(g.ma_gvhd), g.ma_gvhd_de_xuat && g.ma_gvhd_de_xuat !== g.ma_gvhd && name(g.ma_gvhd_de_xuat) + ' (chờ Khoa duyệt)'].filter(Boolean).join('; ') || 'Chưa phân công',
+      topic_text: state.de_tai?.filter((t) => t.ma_nhom === g.ma_nhom).map((t) => t.ten_de_tai).join('; ') || 'Chưa đăng ký',
       wishes_text: g.nguyen_vong.map((n) => name(n.ma_gv)).join(', '),
     })),
-    de_tai: state.de_tai?.map((t) => { const g = state.nhom_sv?.find((x) => x.ma_nhom === t.ma_nhom); return { ...t, gvhd: name(g?.ma_gvhd), ten_nhom: g?.ten_nhom } }),
-    hoi_dong: state.hoi_dong?.map((h) => ({ ...h, members: h.thanh_vien.map((m) => `${name(m.ma_gv)} (${seat[m.vai_tro_hd]})`).join(', ') })),
+    de_tai: state.de_tai?.map((t) => { const g = state.nhom_sv?.find((x) => x.ma_nhom === t.ma_nhom); return { ...t, gvhd: name(g?.ma_gvhd), ten_nhom: g?.ten_nhom, members_list: team(g) } }),
+    hoi_dong: state.hoi_dong?.map((h) => ({ ...h, members_list: h.thanh_vien.map((m) => `${seat[m.vai_tro_hd]}: ${name(m.ma_gv)}`),
+      topics_list: state.phan_bo_de_tai_hoi_dong?.filter((p) => p.ma_hd === h.ma_hd).map((p) => state.de_tai?.find((t) => t.ma_de_tai === p.ma_de_tai)?.ten_de_tai).filter(Boolean) })),
+    phan_bo_de_tai_hoi_dong: state.phan_bo_de_tai_hoi_dong?.map((p) => ({ ...p, members_list: team(state.nhom_sv?.find((g) => g.ma_nhom === state.de_tai?.find((t) => t.ma_de_tai === p.ma_de_tai)?.ma_nhom)) })),
+    ho_so_bao_ve_bm09: state.ho_so_bao_ve_bm09?.map((h) => ({ ...h, phieu_gvhd: state.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai === h.ma_de_tai && n.loai_phieu === 'BM07_GVHD')
+      ? `/api/topics/${h.ma_de_tai}/forms/BM-07?format=pdf` : 'Chưa có' })),
+    nhan_xet_bm07_bm08: state.nhan_xet_bm07_bm08?.map((n) => ({ ...n, nguoi_ghi: name(n.ma_gv) })),
   }
 
   return (
     <div className={sidebarOpen ? 'layout' : 'layout sidebar-closed'}>
       <aside id="workspace-sidebar" className="workspace-sidebar" hidden={!sidebarOpen}>
-        <a className="brand" href={'#' + slug(HOME)}>
+        <a className="brand" href={'#' + slug(HOME)} onClick={(e) => { if (!leavePanel()) e.preventDefault() }}>
           <img className="brand-logo" src={fithouLogo} alt="" width="54" height="44" />
           <span><b>FITHOU</b><small>Đồ án và khóa luận</small></span>
         </a>
         <nav aria-label="Các phân hệ">
           {menu.map((name) => (
-            <a key={name} aria-current={name === current ? 'page' : undefined} href={'#' + slug(name)} onClick={() => setCurrent(name)}>
-              <span className="nav-icon" aria-hidden="true">{NAV_ICONS[name]}</span>{name}
+            <a key={name} aria-current={name === current ? 'page' : undefined} href={'#' + slug(name)} onClick={(e) => { if (!leavePanel()) return e.preventDefault(); setCurrent(name) }}>
+              <span className="nav-icon" aria-hidden="true"><Icon name={NAV_ICONS[name]} size={19} /></span>{name}
             </a>
           ))}
         </nav>
@@ -271,32 +287,33 @@ function Workspace({ user, onLogout }) {
       <div className="content">
         <header className="workspace-header">
           <div className="workspace-heading">
-            <button type="button" className="btn sidebar-toggle" aria-expanded={sidebarOpen} aria-controls="workspace-sidebar"
+            <button type="button" className="btn icon-btn sidebar-toggle" title={sidebarOpen ? 'Ẩn menu' : 'Mở menu'} aria-label={sidebarOpen ? 'Ẩn menu' : 'Mở menu'} aria-expanded={sidebarOpen} aria-controls="workspace-sidebar"
               onClick={() => setSidebarOpen((open) => !open)}>
-              <span aria-hidden="true">☰</span> {sidebarOpen ? 'Ẩn menu' : 'Mở menu'}
+              <Icon name="menu" />
             </button>
             <span className="workspace-location">{current}</span>
           </div>
           <span className="who"><b>{user.hoTen}</b><small>{ROLE_NAMES[role]}</small></span>
           <div className="workspace-account-actions">
             {state.currentUserId && !state.mustChangePassword && <Notices state={state} />}
-            <button className="btn ghost" onClick={reload}>Tải lại</button>
-            <Action action={PASSWORD} state={state} reload={reload} notify={setToast} autoOpen={state.mustChangePassword} />
-            <button className="btn" onClick={logout}>Đăng xuất</button>
+            <IconButton name="tailai" label="Tải lại dữ liệu" onClick={() => { if (leavePanel()) reload() }} />
+            <Action action={PASSWORD} state={state} reload={reload} notify={setToast} autoOpen={state.mustChangePassword} icon="matkhau" iconOnly={!state.mustChangePassword} />
+            <IconButton name="thoat" label="Đăng xuất" onClick={() => { if (leavePanel()) logout() }} />
           </div>
         </header>
+        <PanelSlot />
         <main>
           <h1>{current === HOME ? 'Tổng quan đồ án' : current}</h1>
           {error && <p role="alert" className="alert">{error}</p>}
           {state.mustChangePassword && <p className="warning">Bạn đang dùng mật khẩu được cấp. Hãy bấm “Đổi mật khẩu” ở góc trên.</p>}
-          {current === HOME && !state.mustChangePassword && <Overview state={view} todo={todo} open={setCurrent} destinations={menu} taskAction={taskAction} editDeadlines={MODULES.flatMap((m) => m.actions)
+          {current === HOME && !state.mustChangePassword && <Overview state={view} todo={todo} open={setCurrent} destinations={menu} taskAction={taskAction} councilEvents={councilEvents(view.hoi_dong)} legend={LEGEND} editDeadlines={MODULES.flatMap((m) => m.actions)
             .filter((a) => a.title === 'Thiết lập mốc hạn' && allowed(a))
-            .map((a) => <Action key={role} action={a} label="Sửa mốc hạn" state={state} reload={reload} notify={setToast} />)} />}
+            .map((a) => <Action key={role} action={a} label="Sửa mốc hạn" icon="lich" iconOnly state={state} reload={reload} notify={setToast} />)} />}
           {current === HOME && ['BCN', 'TBM', 'GVU'].includes(role) && !state.mustChangePassword && state.de_tai && <Insights state={state} />}
           {!state.mustChangePassword && current === 'Quản trị hệ thống' && (() => {
             const tabs = [
               { id: 'dot', label: 'Đợt đồ án' },
-              { id: 'taikhoan', label: 'Tài khoản & Nhật ký' },
+              { id: 'taikhoan', label: 'Tài khoản' },
             ]
             const dotTitles = new Set(['Đợt đồ án', 'Cấu hình quy định đợt', 'Cấu hình trọng số điểm'])
             const inTab = (x) => dotTitles.has(x.title) === (adminTab === 'dot')
@@ -306,23 +323,23 @@ function Workspace({ user, onLogout }) {
               <>
                 <div className="tabs" role="tablist">
                   {tabs.map((t) => (
-                    <button key={t.id} role="tab" aria-selected={adminTab === t.id} className={'btn' + (adminTab === t.id ? ' primary' : '')} onClick={() => setAdminTab(t.id)}>{t.label}</button>
+                    <button key={t.id} role="tab" aria-selected={adminTab === t.id} className={'btn' + (adminTab === t.id ? ' primary' : '')} onClick={() => { if (leavePanel()) setAdminTab(t.id) }}>{t.label}</button>
                   ))}
                 </div>
                 {shownActions.length > 0 && (
                   <div className="actions">
-                    {shownActions.map((a) => <Action key={current + role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} />)}
+                    {shownActions.map((a) => <Action key={current + role + a.title} action={titled(a)} icon={iconOf(a.title).icon} state={state} reload={reload} notify={setToast} />)}
                   </div>
                 )}
+                <PanelSlot />
                 {shownTables.map((t) => <Table key={current + t.title} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
-                {adminTab === 'taikhoan' && state.nhat_ky_he_thong?.length > 0 && <p><BusyButton run={olderLogs}>Tải thêm nhật ký cũ hơn</BusyButton></p>}
               </>
             )
           })()}
           {!state.mustChangePassword && splitTabs && (
             <div className="tabs" role="tablist">
               {[['', 'Đăng ký và lập nhóm'], ['thieu', `Chưa đủ điều kiện (${ineligible(state).length})`]].map(([id, text]) => (
-                <button key={id} role="tab" aria-selected={candidateTab === id} className={'btn' + (candidateTab === id ? ' primary' : '')} onClick={() => setCandidateTab(id)}>{text}</button>
+                <button key={id} role="tab" aria-selected={candidateTab === id} className={'btn' + (candidateTab === id ? ' primary' : '')} onClick={() => { if (leavePanel()) setCandidateTab(id) }}>{text}</button>
               ))}
             </div>
           )}
@@ -331,9 +348,15 @@ function Workspace({ user, onLogout }) {
               {buttons.map((a, i) => {
                 const t = titled(a)
                 const lbl = current === 'Đăng ký đề tài' && role === 'SV' && buttons.length > 1 ? `${i + 1}. ${t.title}` : undefined
-                return <Action key={current + role + a.title} action={t} label={lbl} primary={todo.some((x) => x.focus?.action === a.title) && focus?.action === a.title} state={state} reload={reload} notify={setToast} />
+                return <Action key={current + role + a.title} action={t} label={lbl} icon={iconOf(a.title).icon} primary={todo.some((x) => x.focus?.action === a.title) && focus?.action === a.title} state={state} reload={reload} notify={setToast} />
               })}
             </div>
+          )}
+          {!state.mustChangePassword && current !== 'Quản trị hệ thống' && <PanelSlot />}
+          {!state.mustChangePassword && current === 'Hội đồng' && view.hoi_dong?.length > 0 && (
+            <section className="card"><div className="card-head"><h2>Lịch hội đồng</h2></div>
+              <Calendar label="Lịch họp hội đồng" legend={LEGEND.slice(0, 3)} events={councilEvents(view.hoi_dong)} />
+            </section>
           )}
           {!state.mustChangePassword && actions.some((a) => a.custom === 'reminders') && <Reminders notify={setToast} />}
           {!state.mustChangePassword && current !== 'Quản trị hệ thống' && page?.tables.filter((t) => allowed(t) && inCandidateTab(t)).map((t) => <Table key={current + t.title} focus={focusOn(t.kind)} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}

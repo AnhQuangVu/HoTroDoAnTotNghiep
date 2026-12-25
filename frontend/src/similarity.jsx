@@ -20,7 +20,7 @@ export default function SimilarityResult({ result, state }) {
       {result.matches.length === 0 ? (
         <p>Không có đề tài nào giống từ {overlapLimits(state).trung_can_xem}% trở lên.</p>
       ) : (
-        <table>
+        <table className="grid">
           <thead><tr><th>Đề tài giống</th><th>Đợt</th><th>Mức trùng</th></tr></thead>
           <tbody>
             {result.matches.map((m) => (

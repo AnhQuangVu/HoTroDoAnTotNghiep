@@ -23,7 +23,7 @@ export function saveIcs(council) {
   save(`lich-hoi-dong-${council.ma_hd}.ics`, 'text/calendar;charset=utf-8', [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//FITHOU//Do an tot nghiep//VI', 'BEGIN:VEVENT',
     `UID:hoi-dong-${council.ma_hd}@fithou`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`,
-    `SUMMARY:${esc(council.ten_hd)}`, `LOCATION:${esc(council.phong_hoc)}`, `DESCRIPTION:${esc(council.members)}`,
+    `SUMMARY:${esc(council.ten_hd)}`, `LOCATION:${esc(council.phong_hoc)}`, `DESCRIPTION:${esc(council.members_list?.join(', '))}`,
     'END:VEVENT', 'END:VCALENDAR', '',
   ].join('\r\n'))
 }

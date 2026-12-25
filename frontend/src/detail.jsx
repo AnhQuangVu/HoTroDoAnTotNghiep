@@ -1,9 +1,11 @@
 // Gom mọi thứ của một đề tài vào một chỗ. Chỉ hiển thị những gì /state đã cho phép người này xem.
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { badge, date } from './labels.js'
 import { FileLink } from './files.jsx'
 import Comments from './comments.jsx'
-import { documentKind, reviewRounds } from './modules/chung.js'
+import { Panel, usePanel } from './panel.jsx'
+import { MiniTable } from './ui.jsx'
+import { documentKind, GRADE_HEAD, gradeRow, reviewRounds } from './modules/chung.js'
 
 const STEPS = ['Lập nhóm', 'Đề cương', 'BC1', 'BC2', 'Phản biện', 'Bảo vệ', 'Lưu chiểu']
 const AT = {
@@ -37,26 +39,15 @@ function Block({ title, rows, list }) {
 const file = (key, label, url) => (url ? <li key={key}><span>{label}</span><span className="buttons"><FileLink url={url} /></span></li> : null)
 
 export default function TopicDetail({ topic, state }) {
-  const dialog = useRef(null)
-  const [open, setOpen] = useState(false)
+  const button = useRef(null)
+  const panel = usePanel()
+  const open = !!panel.host
   const id = topic.ma_de_tai
   const of = (list) => (state[list] || []).filter((x) => x.ma_de_tai === id)
   const person = (ma) => state.nguoi_dung?.find((u) => u.ma_nd === ma)?.ho_ten || ma || '—'
   const group = state.nhom_sv?.find((g) => g.ma_nhom === topic.ma_nhom)
   const council = (ma) => state.hoi_dong?.find((h) => h.ma_hd === ma)
   const dossier = of('ho_so_bao_ve_bm09')[0]
-
-  // Mở thì thêm một mục vào lịch sử, để Back chỉ đóng hộp thoại.
-  useEffect(() => {
-    if (!open) return
-    // đóng cả khung xem PDF đang mở bên trong, nếu không nó vẫn chặn trang dù không còn nhìn thấy
-    const back = () => {
-      dialog.current?.querySelectorAll('dialog[open]').forEach((d) => d.close())
-      dialog.current?.close()
-    }
-    window.addEventListener('popstate', back)
-    return () => window.removeEventListener('popstate', back)
-  }, [open])
 
   // hội đồng theo thứ tự thời gian; mỗi lần bảo vệ giữ biên bản và điểm riêng của hội đồng đó
   const slots = of('phan_bo_de_tai_hoi_dong').sort((a, b) => String(council(a.ma_hd)?.ca_hop).localeCompare(String(council(b.ma_hd)?.ca_hop)))
@@ -69,38 +60,28 @@ export default function TopicDetail({ topic, state }) {
     return (
       <li key={p.ma_hd}>{name}{h?.ca_hop ? `, ${date(h.ca_hop)}` : ''}{h?.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}
         {['DAT_CHO_SUA', 'KHONG_DAT'].includes(p.ket_luan_hd) && <><br />Kết luận: <b>{p.ket_luan_hd === 'KHONG_DAT' ? 'Không đạt' : 'Đạt, chờ chỉnh sửa'}</b></>}
-        {marks.length > 0 && <><br />Điểm hội đồng: {marks.map((m) => `${person(m.ma_sv)} ${m.diem}`).join(', ')}</>}
+        {marks.length > 0 && <MiniTable head={['Sinh viên', 'Điểm hội đồng']} rows={marks.map((m) => [person(m.ma_sv), m.diem])} />}
         {b && <><br />Hỏi đáp: {b.noi_dung_hoi_dap || '—'}<br />Yêu cầu chỉnh sửa: {b.yeu_cau_chinh_sua || '—'}</>}
       </li>
     )
   }
 
-  function closed(e) {
-    if (e.target !== dialog.current) return // khung xem PDF bên trong đóng thì giữ nguyên trang chi tiết
-    setOpen(false)
-    if (history.state?.detail === id) history.back() // đóng bằng nút hoặc Esc: bỏ mục đã thêm
-  }
-
-  function show() {
-    history.pushState({ detail: id }, '')
-    setOpen(true)
-    dialog.current.showModal()
-    dialog.current.querySelector('h3').focus()
-  }
-
   return (
     <>
-      <button type="button" className="link" onClick={show}>{topic.ten_de_tai}</button>
-      <dialog ref={dialog} className="wide" onClose={closed}>
-        <div className="assistant">
-          <h3 tabIndex={-1}>{topic.ten_de_tai}</h3>
+      <button ref={button} type="button" className="link" aria-expanded={open} onClick={() => panel.open(button.current)}>{topic.ten_de_tai}</button>
+      <Panel p={panel} title={topic.ten_de_tai}>
+        <div className="panel-body topic-detail">
           {open && (
             <>
               <Stepper status={topic.trang_thai_de_tai} />
-              <p><b>Trạng thái:</b> {badge(topic.trang_thai_de_tai)?.[0] || topic.trang_thai_de_tai}<br />
-                <b>Nhóm:</b> {group ? `${group.ten_nhom} (${group.thanh_vien.map((m) => person(m.ma_sv)).join(', ')})` : '—'}<br />
-                <b>Giảng viên hướng dẫn:</b> {person(group?.ma_gvhd)}<br />
-                <b>Giảng viên phản biện:</b> {person(topic.ma_gvpb)}</p>
+              <table className="grid facts">
+                <tbody>
+                  <tr><th scope="row">Trạng thái</th><td><span className={'badge ' + (badge(topic.trang_thai_de_tai)?.[1] || 'slate')}>{badge(topic.trang_thai_de_tai)?.[0] || topic.trang_thai_de_tai}</span></td>
+                    <th scope="row">Nhóm</th><td>{group?.ten_nhom || '—'}</td></tr>
+                  <tr><th scope="row">Hướng dẫn</th><td>{person(group?.ma_gvhd)}</td><th scope="row">Phản biện</th><td>{person(topic.ma_gvpb)}</td></tr>
+                  <tr><th scope="row">Sinh viên</th><td colSpan={3}>{group ? <ul className="lines">{group.thanh_vien.map((m) => <li key={m.ma_sv}>{person(m.ma_sv)} · {m.ma_sv}{m.la_truong_nhom ? ' · nhóm trưởng' : ''}</li>)}</ul> : '—'}</td></tr>
+                </tbody>
+              </table>
               {topic.yeu_cau_sua_de_cuong && <p className="warning">Đề cương cần sửa: {topic.yeu_cau_sua_de_cuong}</p>}
               {(topic.muc_tieu || topic.pham_vi || topic.cong_nghe) && (
                 <p><b>Mục tiêu:</b> {topic.muc_tieu || '—'}<br /><b>Phạm vi:</b> {topic.pham_vi || '—'}<br /><b>Công nghệ:</b> {topic.cong_nghe || '—'}</p>
@@ -125,9 +106,8 @@ export default function TopicDetail({ topic, state }) {
                   {n.cau_hoi_phan_bien?.length > 0 && <><br />Câu hỏi phản biện:<ol>{n.cau_hoi_phan_bien.map((q, i) => <li key={i}>{q}</li>)}</ol></>}
                 </li>
               ))} />
-              <Block title={defenses.length > 1 ? 'Điểm học phần (kết quả mới nhất)' : 'Điểm học phần'} rows={of('diem_hoc_phan_sv').map((d) => (
-                <li key={d.ma_sv}>{person(d.ma_sv)}: quá trình {d.a11_5 ?? '—'}, người hướng dẫn {d.a12_10 ?? '—'}, BC1 {d.a13_15 ?? '—'}, BC2 {d.a14_15 ?? '—'}, bảo vệ {d.a22_55 ?? '—'}, tổng kết <b>{d.diem_tong_ket ?? '—'}</b></li>
-              ))} />
+              {of('diem_hoc_phan_sv').length > 0 && <MiniTable title={defenses.length > 1 ? 'Điểm học phần (kết quả mới nhất)' : 'Điểm học phần'} head={GRADE_HEAD}
+                rows={of('diem_hoc_phan_sv').map((d) => gradeRow(person(d.ma_sv), d))} />}
               {progress.length > 0 && <Block title="Hội đồng báo cáo tiến độ" rows={progress.map((p) => attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd))} />}
               {defenses.length === 0 && <Block title="Bảo vệ" rows={[]} />}
               {defenses.map((p, i) => <Block key={p.ma_hd} title={`Bảo vệ lần ${i + 1}`} rows={[attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd)]} />)}
@@ -135,12 +115,11 @@ export default function TopicDetail({ topic, state }) {
               {of('hoan_bao_ve').length > 0 && <Block title="Hoãn bảo vệ" rows={of('hoan_bao_ve').map((h, i) => (
                 <li key={i}>{h.ten_hd}, hoãn ngày {date(h.thoi_gian.slice(0, 10))}: {h.ly_do}</li>
               ))} />}
-              {open && (state.activeRole === 'SV' || (state.activeRole === 'GV' && [group?.ma_gvhd, topic.ma_gvpb].includes(state.currentUserId))) && <Comments id={id} />}
+              {(state.activeRole === 'SV' || (state.activeRole === 'GV' && [group?.ma_gvhd, topic.ma_gvpb].includes(state.currentUserId))) && <Comments id={id} />}
             </>
           )}
-          <div className="dialog-foot"><button type="button" className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>
         </div>
-      </dialog>
+      </Panel>
     </>
   )
 }

@@ -21,11 +21,11 @@ const RULES = [
   ['Đăng ký đề tài', 'Duyệt đề cương', 'Duyệt đề cương', 'de_tai', null, 'han_nop_de_cuong'],
   ['Đăng ký đề tài', 'Nộp lại đề cương', 'Sửa và nộp lại đề cương', 'de_tai', null, 'han_nop_de_cuong'],
   ['Thực hiện đề tài', 'Duyệt đổi tên đề tài', 'Duyệt đổi tên đề tài', 'yeu_cau_doi_de_tai', null, 'han_doi_de_tai'],
-  ['Thực hiện đề tài', 'Xét điều kiện dự báo cáo BC1, BC2', 'Xét điều kiện dự BC1', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DANG_THUC_HIEN', 'han_nop_bc1'],
-  ['Thực hiện đề tài', 'Xét điều kiện dự báo cáo BC1, BC2', 'Xét điều kiện dự BC2', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DA_CHAM_BC1', 'han_nop_bc2'],
-  ['Thực hiện đề tài', 'Nộp nhật ký tiến độ và báo cáo BC1, BC2', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && (!submitted(s, t, 'BC1') || t.yeu_cau_bo_sung_bc), 'han_nop_bc1'],
-  ['Thực hiện đề tài', 'Nộp nhật ký tiến độ và báo cáo BC1, BC2', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && (!submitted(s, t, 'BC2') || t.yeu_cau_bo_sung_bc), 'han_nop_bc2'],
-  ['Thực hiện đề tài', 'Tiếp nhận đăng ký báo cáo', 'Tiếp nhận đăng ký báo cáo', 'de_tai', null, null],
+  ['Thực hiện đề tài', 'Xét điều kiện sinh viên tham gia báo cáo', 'Xét điều kiện sinh viên tham gia BC1', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DANG_THUC_HIEN', 'han_nop_bc1'],
+  ['Thực hiện đề tài', 'Xét điều kiện sinh viên tham gia báo cáo', 'Xét điều kiện sinh viên tham gia BC2', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DA_CHAM_BC1', 'han_nop_bc2'],
+  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && (!submitted(s, t, 'BC1') || t.yeu_cau_bo_sung_bc), 'han_nop_bc1'],
+  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && (!submitted(s, t, 'BC2') || t.yeu_cau_bo_sung_bc), 'han_nop_bc2'],
+  ['Thực hiện đề tài', 'Tiếp nhận hồ sơ báo cáo', 'Tiếp nhận hồ sơ báo cáo', 'de_tai', null, null],
   ['Xét bảo vệ', 'Đăng ký bảo vệ', 'Đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Duyệt đơn đăng ký bảo vệ', 'Duyệt đơn đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
@@ -82,7 +82,7 @@ export function tasks(state, allowed) {
       const t = key === 'de_tai' ? row : null
       const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
       const due = dueOf(state, row, action, deadline)
-      const closed = closedOn(state, action === 'Nộp nhật ký tiến độ và báo cáo BC1, BC2' ? (row.trang_thai_de_tai === 'DU_DK_BC1' ? 'BC1' : 'BC2') : action, row)
+      const closed = closedOn(state, action === 'Nộp hồ sơ báo cáo' ? (row.trang_thai_de_tai === 'DU_DK_BC1' ? 'BC1' : 'BC2') : action, row)
       const old = oldCohort(state, row)
       out.push({ module, title, about: old ? `${about} (đợt trước, ${old})` : about, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: focus(row), closed })
     }

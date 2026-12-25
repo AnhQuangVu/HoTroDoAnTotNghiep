@@ -1,5 +1,6 @@
 // Đường dẫn tài liệu: tệp trên máy chủ thì tải về, liên kết ngoài thì mở tab mới.
 import BusyButton from './busy.jsx'
+import Icon from './icon.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { blobUrl, download, fileBlob, upload } from './api.js'
 
@@ -17,10 +18,10 @@ function Preview({ url, onError }) {
   }
   return (
     <>
-      <BusyButton run={open}>Xem</BusyButton>
+      <BusyButton icon="xem" label="Xem tệp" run={open} />
       <dialog ref={dialog} className="preview" onClose={() => { URL.revokeObjectURL(src); setSrc('') }}>
         {src && <iframe title="Xem tài liệu" src={src} />}
-        <div className="dialog-foot"><button type="button" className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>
+        <div className="dialog-foot"><button type="button" className="btn" onClick={() => dialog.current.close()}><Icon name="dong" />Đóng</button></div>
       </dialog>
     </>
   )
@@ -64,11 +65,11 @@ function WordPreview({ url, onError }) {
   }
   return (
     <>
-      <BusyButton run={open}>Xem</BusyButton>
+      <BusyButton icon="xem" label="Xem tệp" run={open} />
       <dialog ref={dialog} className="preview" onClose={() => setData(null)}>
         {data && <p role="status" className="muted">{status}</p>}
         {data && <iframe title="Xem tài liệu" sandbox="allow-same-origin" srcDoc="<!doctype html><body style='margin:0'></body>" onLoad={render} />}
-        <div className="dialog-foot"><button type="button" className="btn ghost" onClick={() => dialog.current.close()}>Đóng</button></div>
+        <div className="dialog-foot"><button type="button" className="btn" onClick={() => dialog.current.close()}><Icon name="dong" />Đóng</button></div>
       </dialog>
     </>
   )
@@ -81,12 +82,12 @@ export function FileLink({ url }) {
       <>
         {/\.pdf$/i.test(url) && <Preview url={url} onError={setError} />}
         {/\.docx$/i.test(url) && <WordPreview url={url} onError={setError} />}
-        <BusyButton run={() => { setError(''); return download(url).catch((e) => setError(e.message)) }}>Tải tệp</BusyButton>
+        <BusyButton icon="tai" label="Tải tệp" run={() => { setError(''); return download(url).catch((e) => setError(e.message)) }} />
         {error && <span role="alert" className="file-error">{error}</span>}
       </>
     )
   }
-  return /^https?:\/\//i.test(url) ? <a href={url} target="_blank" rel="noreferrer">Mở liên kết</a> : url
+  return /^https?:\/\//i.test(url) ? <a href={url} target="_blank" rel="noreferrer" className="btn small icon-btn" title="Mở liên kết" aria-label="Mở liên kết"><Icon name="mo" /></a> : url
 }
 
 // Ô nộp tài liệu: chọn tệp để tải lên, hoặc kéo thả.
@@ -96,6 +97,7 @@ export function FileField({ f, value, set, state }) {
   const [busy, setBusy] = useState(false)
   const [drag, setDrag] = useState(false)
   const holder = useRef(null)
+  const saved = useRef(value).current // tệp đã có trên hệ thống, dùng lại nếu không chọn tệp khác
   // địa chỉ tệp do mã đặt vào nên trình duyệt không tự xóa lỗi “chưa chọn tệp” cũ
   useEffect(() => { if (value) holder.current.setCustomValidity(''); else if (ok) { setOk(false); setStatus('') } }, [value])
 
@@ -145,7 +147,8 @@ export function FileField({ f, value, set, state }) {
         onInvalid={(e) => e.target.setCustomValidity(e.target.validity.valueMissing ? `Vui lòng chọn tệp cho mục “${f.label}”.` : '')}
         onInput={(e) => e.target.setCustomValidity('')}
         onChange={() => {}} />
-      {status ? <small role="status" className={ok ? 'badge green' : busy ? '' : 'file-error'}>{status}</small> : <small>{hint}</small>}
+      {saved && value === saved && <small className="file-saved"><span className="badge green">Dùng tệp đã có</span> {f.savedNote || 'Chọn tệp khác nếu muốn thay.'} <span className="buttons"><FileLink url={saved} /></span></small>}
+      {status ? <small role="status" className={ok ? 'badge green' : busy ? '' : 'file-error'}>{status}</small> : !(saved && value === saved) && <small>{hint}</small>}
     </div>
   )
 }

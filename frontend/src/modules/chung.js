@@ -36,10 +36,14 @@ export const without = (...keys) => (v) => Object.fromEntries(Object.entries(v).
 export const empty = () => ({})
 // gom các ô "tiền tố:mã" thành đối tượng {mã: giá trị}
 export const collect = (v, prefix) => Object.fromEntries(Object.entries(v).filter(([k]) => k.startsWith(prefix)).map(([k, x]) => [k.slice(prefix.length), x]))
-export const perStudent = (s, id, prefix, text) => students(s, id).map((sv) => F(prefix + sv, `${text} (0–10): ${person(s, sv)}`, { type: 'number', min: 0, max: 10, decimals: 1 }))
+// mỗi loại điểm một cột, mỗi sinh viên một dòng: cols = [[tiền tố, tên cột, chú thích]]
+export const perStudent = (s, id, title, cols) => students(s, id).flatMap((sv) => cols.map(([prefix, text, note]) => F(prefix + sv, `${text}: ${person(s, sv)}`, {
+  type: 'number', min: 0, max: 10, decimals: 1, cell: { title, row: sv, rowName: person(s, sv), col: prefix, colName: text, note } })))
+export const GRADE_HEAD = ['Sinh viên', ['Quá trình', 'A11 · 5%'], ['Hướng dẫn', 'A12 · 10%'], ['BC1', 'A13 · 15%'], ['BC2', 'A14 · 15%'], ['Bảo vệ', 'A22 · 55%'], 'Tổng kết']
+export const gradeRow = (name, d) => [name, d.a11_5, d.a12_10, d.a13_15, d.a14_15, d.a22_55, d.diem_tong_ket]
 
 // Bảng hiện ở nhiều phân hệ. Nút theo dòng chỉ hiện khi trang có bảng đúng kind (rows.js).
-export const topicTable = { title: 'Đề tài', kind: 'topic', rows: (s) => s.de_tai, cols: [['Tên đề tài', 'ten_de_tai'], ['Trạng thái', 'trang_thai_de_tai'], ['GVHD', (r) => r.gvhd]] }
+export const topicTable = { title: 'Đề tài', kind: 'topic', rows: (s) => s.de_tai, cols: [['Tên đề tài', 'ten_de_tai'], ['Sinh viên', (r) => r.members_list], ['GVHD', (r) => r.gvhd], ['Trạng thái', 'trang_thai_de_tai']] }
 const DOCUMENTS = { DE_CUONG_BM03: 'Đề cương', BAO_CAO_BM11: 'Báo cáo sau chỉnh sửa', SUA_PHAN_BIEN: 'Bản sửa theo góp ý phản biện',
   HSBV_PHIEU_TT: 'Hồ sơ bảo vệ đã thay, phiếu thông tin', HSBV_BAO_CAO: 'Hồ sơ bảo vệ đã thay, báo cáo', HSBV_TOM_TAT: 'Hồ sơ bảo vệ đã thay, bản tóm tắt', HSBV_SLIDE: 'Hồ sơ bảo vệ đã thay, slide', HSBV_MA_NGUON: 'Hồ sơ bảo vệ đã thay, mã nguồn' }
 export const documentKind = (x) => DOCUMENTS[x.loai_tai_lieu] || x.loai_tai_lieu
@@ -56,4 +60,4 @@ export function reviewRounds(s, id) {
 export const cohortTable = { title: 'Đợt đồ án', roles: ['ADMIN', 'BCN', 'GVU', 'TBM'], rows: (s) => s.dot, cols: [['Mã đợt', 'ma_dot'], ['Năm học', 'nam_hoc'], ['Bắt đầu', 'ngay_bat_dau'], ['Kết thúc', 'ngay_ket_thuc'], ['Hiện tại', 'la_dot_hien_tai'], ['Số nhóm', (r) => r.thong_ke.so_nhom], ['Số đề tài', (r) => r.thong_ke.so_de_tai]] }
 export const candidateTable = { title: 'Đăng ký làm đồ án, khóa luận', kind: 'candidate', roles: ['SV', 'GVU', 'BCN'], rows: (s) => candidates(s), cols: [['Mã', 'ma_nd'], ['Họ tên', 'ho_ten'], ['Trạng thái', 'dk_trang_thai'], ['Lớp', 'lop_hanh_chinh'], ['Loại', 'dk_loai_hoc_phan'], ['Chuyên ngành', 'chuyen_nganh'], ['Tín chỉ', 'so_tc_tich_luy'], ['Môn chưa học', 'dk_mon_chua_hoc'], ['Mã nhóm khai', 'dk_ma_nhom'], ['Giảng viên mong muốn', 'dk_gvhd_nguyen_vong'], ['Ghi chú', 'dk_ghi_chu'], ['Đủ học phí', 'hoc_phi_ok'], ['Không kỷ luật', 'ky_luat_ok'], ['Đủ sức khỏe', 'suc_khoe_ok']] }
 export const postponeTable = { title: 'Đơn xin hoãn bảo vệ', kind: 'hoan', roles: ['SV', 'BCN', 'GVU'], rows: (s) => s.don_hoan_bao_ve, cols: [['Sinh viên', 'ma_sv'], ['Hội đồng', 'ma_hd'], ['Đề tài', 'ma_de_tai'], ['Lý do', 'ly_do'], ['Ngày nộp', 'ngay_nop'], ['Trạng thái', 'trang_thai'], ['Lý do từ chối', 'ly_do_tu_choi']] }
-export const slotTable = { title: 'Đề tài trong hội đồng', kind: 'slot', rows: (s) => s.phan_bo_de_tai_hoi_dong, cols: [['Hội đồng', 'ma_hd'], ['Đề tài', 'ma_de_tai'], ['Thứ tự', 'thu_tu_bao_cao']] }
+export const slotTable = { title: 'Đề tài trong hội đồng', kind: 'slot', rows: (s) => s.phan_bo_de_tai_hoi_dong, cols: [['Hội đồng', 'ma_hd'], ['STT', 'thu_tu_bao_cao'], ['Đề tài', 'ma_de_tai'], ['Sinh viên', (r) => r.members_list]] }
