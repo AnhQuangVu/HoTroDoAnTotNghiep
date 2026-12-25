@@ -110,6 +110,27 @@ function Workspace({ user, onLogout }) {
     }
   }, [])
   useEffect(() => { reload() }, [reload])
+  // Người khác vừa duyệt ở thẻ hoặc cửa sổ khác: quay lại thì lấy số liệu mới. Đang mở hộp thoại thì đợi đóng, để không mất nội dung đang nhập.
+  useEffect(() => {
+    let last = Date.now(), waiting = false
+    const refresh = () => {
+      if (document.hidden) return
+      if (document.querySelector('dialog[open]')) { waiting = true; return }
+      if (Date.now() - last < 1000) return // focus và visibilitychange thường đến cùng lúc
+      last = Date.now()
+      waiting = false
+      reload()
+    }
+    const closed = () => { if (waiting) setTimeout(refresh) }
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    document.addEventListener('close', closed, true)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      document.removeEventListener('close', closed, true)
+    }
+  }, [reload])
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(''), 5000)
