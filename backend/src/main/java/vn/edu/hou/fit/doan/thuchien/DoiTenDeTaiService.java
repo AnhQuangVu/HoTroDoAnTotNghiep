@@ -1,10 +1,12 @@
 package vn.edu.hou.fit.doan.thuchien;
 
+import java.math.BigDecimal;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.tracuu.SimilarityService;
 
 /** Phân hệ 3, chức năng 3.3–3.5: đổi tên đề tài (QT-05). GVHD cho ý kiến rồi Khoa xác nhận, theo mẫu đơn. */
 @Service
@@ -12,10 +14,12 @@ import vn.edu.hou.fit.doan.domain.*;
 public class DoiTenDeTaiService {
     private final YeuCauDoiDeTaiRepo renames;
     private final TopicRules rules;
+    private final SimilarityService similarity;
     private final AuditService audit;
     private final Me me;
 
-    public DoiTenDeTaiService(YeuCauDoiDeTaiRepo renames, TopicRules rules, AuditService audit, Me me) {
+    public DoiTenDeTaiService(YeuCauDoiDeTaiRepo renames, TopicRules rules, SimilarityService similarity, AuditService audit, Me me) {
+        this.similarity = similarity;
         this.renames = renames;
         this.rules = rules;
         this.audit = audit;
@@ -59,7 +63,10 @@ public class DoiTenDeTaiService {
         checkDecision(ok, in, t.dt());
         y.duyetKhoa = ok;
         y.trangThai = ok ? "DA_DUYET" : "TU_CHOI";
-        if (ok) t.dt().tenDeTai = y.tenMoi;
+        if (ok) {
+            t.dt().tenDeTai = y.tenMoi;
+            t.dt().tyLeTrungAi = BigDecimal.valueOf(similarity.titleOverlap(y.tenMoi, t.dt().mucTieu, y.maDeTai));
+        }
         audit.log(ok ? "KHOA_DUYET_DOI_TEN" : "KHOA_KHONG_DUYET_DOI_TEN", "yeu_cau_doi_de_tai", id, Map.of("ten_cu", y.tenCu), Map.of("ten_moi", y.tenMoi, "trang_thai", y.trangThai, "ly_do", lyDo));
         return Res.ok(ok ? "Đã duyệt đổi tên đề tài chính thức." : "Đã từ chối yêu cầu đổi tên.");
     }

@@ -255,11 +255,6 @@ public class QuanTriService {
     public Res updateWeights(Body in) {
         DotDoAn dot = rules.currentCohort();
         me.require("ADMIN"); // trọng số điểm: Quản trị viên (FR-01.4)
-        if (scores.findAll().stream().anyMatch(d -> d.daKhoaSoHocPhan
-                && rules.topic(d.maDeTai).nhom().maDot.equals(dot.maDot))) {
-            audit.logBlocked("CHAN_SUA_TRONG_SO_SAU_KHOA_SO", "dot_do_an", dot.maDot);
-            throw ApiException.xungDot("Đợt đã có sinh viên khóa sổ học phần, không được chỉnh sửa trọng số điểm.");
-        }
         Map<String, Object> cfg = in.map("cau_hinh_trong_so_json");
         List<String> keys = List.of("a11", "a12", "a13", "a14", "a22");
         if (keys.stream().anyMatch(cfg::containsKey)) {
@@ -301,10 +296,24 @@ public class QuanTriService {
                 throw ApiException.sai("Điểm đạt tối thiểu phải từ 0 đến 10.");
             }
         }
+        // Mức cảnh báo trùng đề tài: chỉ để cảnh báo, không chặn đăng ký.
+        for (String k : List.of("trung_can_xem", "trung_cao")) {
+            if (cfg.containsKey(k) && (!Body.isNumber(cfg.get(k)) || new BigDecimal(Body.text(cfg.get(k))).compareTo(BigDecimal.ONE) < 0
+                    || new BigDecimal(Body.text(cfg.get(k))).compareTo(BigDecimal.valueOf(100)) > 0)) {
+                throw ApiException.sai("Mức cảnh báo trùng đề tài phải từ 1 đến 100%.");
+            }
+        }
+        BigDecimal canXem = new BigDecimal(Body.text(cfg.getOrDefault("trung_can_xem", dot.cauHinhTrongSoJson.getOrDefault("trung_can_xem", 15))));
+        BigDecimal cao = new BigDecimal(Body.text(cfg.getOrDefault("trung_cao", dot.cauHinhTrongSoJson.getOrDefault("trung_cao", 50))));
+        if (canXem.compareTo(cao) >= 0) throw ApiException.sai("Mức “Cần xem lại” phải nhỏ hơn mức “Trùng cao”.");
         // Đổi công thức khi đã có điểm tổng kết thì một đợt có hai cách tính.
         Map<String, String> macDinh = Map.of("a11", "0.05", "a12", "0.10", "a13", "0.15", "a14", "0.15", "a22", "0.55", "pass_score", "4.0");
         boolean doiCongThuc = macDinh.keySet().stream().anyMatch(k -> cfg.containsKey(k) && new BigDecimal(Body.text(cfg.get(k)))
                 .compareTo(new BigDecimal(Body.text(dot.cauHinhTrongSoJson.getOrDefault(k, macDinh.get(k))))) != 0);
+        if (doiCongThuc && scores.findAll().stream().anyMatch(d -> d.daKhoaSoHocPhan && rules.topic(d.maDeTai).nhom().maDot.equals(dot.maDot))) {
+            audit.logBlocked("CHAN_SUA_TRONG_SO_SAU_KHOA_SO", "dot_do_an", dot.maDot);
+            throw ApiException.xungDot("Đợt đã có sinh viên khóa sổ học phần, không đổi trọng số hoặc điểm đạt được nữa.");
+        }
         if (doiCongThuc && scores.findAll().stream().anyMatch(d -> d.diemTongKet != null && rules.topic(d.maDeTai).nhom().maDot.equals(dot.maDot))) {
             throw ApiException.xungDot("Đợt đã có sinh viên được tính điểm tổng kết, không đổi trọng số hoặc điểm đạt được nữa.");
         }

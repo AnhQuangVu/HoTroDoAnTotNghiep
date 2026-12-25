@@ -113,7 +113,7 @@ export default function TopicDetail({ topic, state }) {
                   file('s' + n.ma_nop, 'Mã nguồn, ' + weekly(n), n.tep_source_url),
                 ]),
                 ...(dossier ? [['bm02', 'Phiếu thông tin đề tài', dossier.bm02_url], ['bc', 'Báo cáo', dossier.bao_cao_url], ['tt', 'Bản tóm tắt', dossier.tom_tat_url],
-                  ['sl', 'Slide', dossier.slide_url], ['mn', 'Mã nguồn', dossier.source_code_url]].map(([k, l, u]) => file(k, l + ' (hồ sơ bảo vệ)', u)) : []),
+                  ['sl', 'Slide', dossier.slide_url], ['mn', 'Mã nguồn', dossier.source_code_url]].map(([k, l, u]) => file(k, l + ' (hồ sơ bảo vệ, bản đang dùng)', u)) : []),
               ].filter(Boolean)} />
               {reviewRounds(state, id).length > 0 && <Block title="Góp ý phản biện" rows={reviewRounds(state, id).map((x) => (
                 <li key={x.phien_ban}><b>Lần {x.phien_ban}</b>{x.ngay_tao ? `, nộp ngày ${date(x.ngay_tao.slice(0, 10))}` : ''}<br />Cần sửa: {x.gop_y}<br />Trả lời: {x.tra_loi}

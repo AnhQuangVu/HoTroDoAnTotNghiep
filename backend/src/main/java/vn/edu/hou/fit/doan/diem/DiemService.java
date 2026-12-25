@@ -42,6 +42,7 @@ public class DiemService {
     public Res submitBm11(long id, Body in) {
         var t = rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
         if (t.dt().trangThaiDeTai.equals("CHO_BAO_VE_LAI")) throw ApiException.xungDot("Đề tài chưa bảo vệ đạt, đang chờ bảo vệ lần 2.");
+        if (defense.chuaKyChot(id)) throw ApiException.xungDot("Chủ tịch hội đồng chưa ký biên bản bảo vệ. Ký xong mới có yêu cầu chỉnh sửa chính thức.");
         XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
         var deadline = rules.cohortOf(t.nhom()).hanChinhSuaBm11;
         // bị yêu cầu sửa tiếp thì vẫn được nộp lại sau hạn, nếu không cả hai bên cùng bị chặn

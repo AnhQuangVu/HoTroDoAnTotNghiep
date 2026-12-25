@@ -40,7 +40,8 @@ export const perStudent = (s, id, prefix, text) => students(s, id).map((sv) => F
 
 // Bảng hiện ở nhiều phân hệ. Nút theo dòng chỉ hiện khi trang có bảng đúng kind (rows.js).
 export const topicTable = { title: 'Đề tài', kind: 'topic', rows: (s) => s.de_tai, cols: [['Tên đề tài', 'ten_de_tai'], ['Trạng thái', 'trang_thai_de_tai'], ['GVHD', (r) => r.gvhd]] }
-const DOCUMENTS = { DE_CUONG_BM03: 'Đề cương', BAO_CAO_BM11: 'Báo cáo sau chỉnh sửa', SUA_PHAN_BIEN: 'Bản sửa theo góp ý phản biện' }
+const DOCUMENTS = { DE_CUONG_BM03: 'Đề cương', BAO_CAO_BM11: 'Báo cáo sau chỉnh sửa', SUA_PHAN_BIEN: 'Bản sửa theo góp ý phản biện',
+  HSBV_PHIEU_TT: 'Hồ sơ bảo vệ đã thay, phiếu thông tin', HSBV_BAO_CAO: 'Hồ sơ bảo vệ đã thay, báo cáo', HSBV_TOM_TAT: 'Hồ sơ bảo vệ đã thay, bản tóm tắt', HSBV_SLIDE: 'Hồ sơ bảo vệ đã thay, slide', HSBV_MA_NGUON: 'Hồ sơ bảo vệ đã thay, mã nguồn' }
 export const documentKind = (x) => DOCUMENTS[x.loai_tai_lieu] || x.loai_tai_lieu
 
 // Từng lần góp ý của giảng viên phản biện, cũ trước mới sau; góp ý sinh viên chưa trả lời nằm cuối.

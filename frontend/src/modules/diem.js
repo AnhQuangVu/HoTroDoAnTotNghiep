@@ -1,6 +1,6 @@
 import { saveXlsx } from '../exports.js'
 import { api } from '../api.js'
-import { signable } from '../rows.js'
+import { gradesOf, ownTopic, secretaryOf, signable } from '../rows.js'
 import { person, topic, topicName, councils, councilTopics, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, topicTable, slotTable } from './chung.js'
 
 const councilOf = (s, v) => s.hoi_dong?.find((h) => String(h.ma_hd) === v.hd)?.thanh_vien || []
@@ -41,6 +41,50 @@ const studentList = (s, v) => examinees(s, v).map((sv) => [sv, person(s, sv)])
 // máy chủ tính sẵn: bỏ người được hoãn, người đã đạt và người hết lượt bảo vệ
 const examinees = (s, v) => s.phan_bo_de_tai_hoi_dong?.find((p) => String(p.ma_hd) === v.hd && String(p.ma_de_tai) === v.topic)?.sv_du_cham || []
 
+// máy chủ báo người chưa đủ điều kiện bảo vệ: nhận 0 điểm, hội đồng không nhập
+const ineligible = (s, v) => s.phan_bo_de_tai_hoi_dong?.find((p) => String(p.ma_hd) === v.hd && String(p.ma_de_tai) === v.topic)?.sv_khong_du_dk || []
+const ineligibleNote = (s, v) => {
+  const names = ineligible(s, v).map((sv) => person(s, sv))
+  return names.length ? `${names.join(', ')} không đủ điều kiện bảo vệ nên nhận 0 điểm, không phải nhập điểm.` : ''
+}
+// Họp không hợp lệ khi vắng Chủ tịch, Thư ký hoặc từ 1/3 số thành viên (máy chủ cũng chặn)
+const quorum = (s, v) => {
+  const seats = councilOf(s, v)
+  const away = seats.filter((m) => v.away?.includes(m.ma_gv))
+  return away.length && (away.some((m) => m.vai_tro_hd !== 'UY_VIEN') || away.length * 3 >= seats.length)
+    ? 'Buổi họp không hợp lệ vì vắng Chủ tịch, Thư ký hoặc từ 1/3 số thành viên. Hãy báo Giáo vụ Khoa đổi thành viên hoặc hoãn buổi họp.' : ''
+}
+const dot = (x) => x ?? '—'
+// điểm và biên bản để Chủ tịch xem lại ngay trong hộp thoại ký
+const readMinutes = (s, v) => {
+  const b = minutesOf(s, v)
+  if (!b) return null
+  const sheets = sheetsOf(s, v)
+  const lines = examinees(s, v).map((sv) => {
+    const list = sheets.filter((p) => p.ma_sv === sv)
+    return [person(s, sv), list.length ? list.map((p) => `${person(s, p.ma_gv)} ${dot(p.diem_ca_nhan)}`).join(', ') : 'không có điểm (vắng hoặc không đủ điều kiện)']
+  })
+  return { lines: [...lines, ['Hỏi đáp', b.noi_dung_hoi_dap], ['Yêu cầu chỉnh sửa', b.yeu_cau_chinh_sua]] }
+}
+const readGrades = (s) => ({
+  lines: signable(s).flatMap((t) => [['Đề tài', t.ten_de_tai], ...gradesOf(s, t).map((d) => [person(s, d.ma_sv),
+    `A11 ${dot(d.a11_5)}, A12 ${dot(d.a12_10)}, A13 ${dot(d.a13_15)}, A14 ${dot(d.a14_15)}, A22 ${dot(d.a22_55)}, tổng kết ${dot(d.diem_tong_ket)}`])]),
+})
+const bm11 = (s, v) => s.xac_nhan_chinh_sua_bm11?.find((x) => String(x.ma_bm11) === v.id)
+// yêu cầu chỉnh sửa của hội đồng, gộp các lần bảo vệ
+const requests = (s, id) => (s.bien_ban_hoi_dong || []).filter((b) => String(b.ma_de_tai) === String(id) && b.yeu_cau_chinh_sua
+  && s.hoi_dong?.find((h) => h.ma_hd === b.ma_hd)?.loai_hd === 'BAO_VE').map((b) => b.yeu_cau_chinh_sua).join('; ')
+const readRevision = (s, v) => {
+  const x = bm11(s, v)
+  return x && { lines: [['Hội đồng yêu cầu', requests(s, x.ma_de_tai)], ['Sinh viên đã sửa', x.noi_dung_da_sua]], file: x.tep_bao_cao_luu_chieu_url && ['Bản đã sửa', x.tep_bao_cao_luu_chieu_url] }
+}
+// chỉ những tư cách mà người đăng nhập còn phải ký
+const signAs = (s, v) => {
+  const x = bm11(s, v)
+  if (!x) return [['gvhd', 'Giảng viên hướng dẫn'], ['tk', 'Thư ký hội đồng']]
+  return [...(!x.xac_nhan_gvhd && ownTopic(s, x.ma_de_tai) ? [['gvhd', 'Giảng viên hướng dẫn']] : []), ...(!x.xac_nhan_thu_ky_hd && secretaryOf(s, x.ma_de_tai) ? [['tk', 'Thư ký hội đồng']] : [])]
+}
+
 // bảng điểm đã khóa sổ, xuất ra tệp .xlsx có định dạng (chức năng 6.12)
 async function exportGrades(v, s) {
   const maDot = v.ma_dot || s.dot_do_an?.ma_dot
@@ -68,10 +112,10 @@ export const diem = {
       title: 'Chấm điểm hội đồng', submitLabel: 'Lưu điểm',
       roles: ['GV'],
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/my-score`,
-      warn: pendingPostpone,
+      warn: (s, v) => pendingPostpone(s, v) || ineligibleNote(s, v),
       validate: (v, s) => pendingPostpone(s, v),
       initial: (s, v) => Object.fromEntries(sheetsOf(s, v).filter((p) => p.ma_gv === s.currentUserId).map((p) => ['d:' + p.ma_sv, p.diem_ca_nhan])),
-      fields: (s, v) => [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), ...examinees(s, v).map((sv) => F('d:' + sv, `Điểm (0–10): ${person(s, sv)}`, { type: 'number', min: 0, max: 10, decimals: 1 }))],
+      fields: (s, v) => [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), ...examinees(s, v).filter((sv) => !ineligible(s, v).includes(sv)).map((sv) => Opt('d:' + sv, `${person(s, sv)}, điểm 0–10 (vắng thì để trống)`, { type: 'number', min: 0, max: 10, decimals: 1 }))],
       body: (v, s) => ({ scores: { ...Object.fromEntries(sheetsOf(s, v).filter((p) => p.ma_gv === s.currentUserId).map((p) => [p.ma_sv, p.diem_ca_nhan])), ...collect(v, 'd:') } }),
     },
     {
@@ -79,13 +123,13 @@ export const diem = {
       roles: ['GV'],
       grid: true,
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/scores`,
-      warn: (s, v) => { const x = minutesOf(s, v)?.sai_lech; return x ? `Giáo vụ Khoa thấy biên bản lệch với bản giấy: ${x}. Sửa xong thì Chủ tịch ký lại.` : pendingPostpone(s, v) },
-      validate: (v, s) => pendingPostpone(s, v),
+      warn: (s, v) => { const x = minutesOf(s, v)?.sai_lech; return x ? `Giáo vụ Khoa thấy biên bản lệch với bản giấy: ${x}. Sửa xong thì Chủ tịch ký lại.` : pendingPostpone(s, v) || quorum(s, v) || ineligibleNote(s, v) },
+      validate: (v, s) => pendingPostpone(s, v) || quorum(s, v),
       initial: (s, v) => ({ ...savedScores(s, v), ...savedMinutes(s, v) }),
       fields: (s, typed) => {
         const v = { ...savedMinutes(s, typed), ...typed }
         const seats = board(s, v).filter((m) => !v.away?.includes(m.ma_gv))
-        const present = examinees(s, v).filter((sv) => !v.vang?.includes(sv))
+        const present = examinees(s, v).filter((sv) => !v.vang?.includes(sv) && !ineligible(s, v).includes(sv))
         const scored = (gv) => present.every((sv) => sheetsOf(s, v).some((p) => p.ma_sv === sv && p.ma_gv === gv))
         return [
           Sel('hd', 'Hội đồng', councils),
@@ -97,7 +141,7 @@ export const diem = {
             type: 'number', min: 0, max: 10, decimals: 1,
             cell: { row: sv, rowName: person(s, sv), col: m.ma_gv, colName: person(s, m.ma_gv), seat: SEAT[m.vai_tro_hd], note: scored(m.ma_gv) ? 'đã chấm' : m.ma_gv === s.currentUserId ? 'bạn nhập' : 'chưa chấm' },
           }))),
-          ...(isDefense(s, v) ? [Opt('failed', 'Sinh viên bảo vệ không đạt', { type: 'multi', options: () => studentList(s, v) })] : []),
+          ...(isDefense(s, v) ? [Opt('failed', 'Sinh viên bảo vệ không đạt', { type: 'multi', options: () => studentList(s, v).filter(([sv]) => present.includes(sv)) })] : []),
           Opt('noi_dung_hoi_dap', 'Nội dung hỏi đáp (ghi lý do nếu có sinh viên không đạt)', { type: 'textarea' }),
           Opt('yeu_cau_chinh_sua', 'Yêu cầu chỉnh sửa', { type: 'textarea' }),
         ]
@@ -111,24 +155,26 @@ export const diem = {
         return { scores, vang_bao_ve: flags(v.vang), khong_dat: flags(v.failed), vang_thanh_vien: v.away || [], noi_dung_hoi_dap: v.noi_dung_hoi_dap, yeu_cau_chinh_sua: v.yeu_cau_chinh_sua }
       },
     },
-    { title: 'Ký xác nhận biên bản hội đồng', submitLabel: 'Ký xác nhận', confirm: 'Sau khi ký xác nhận, biên bản và điểm chấm của đề tài này không thể chỉnh sửa nữa.', roles: ['GV'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/chair-sign`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
+    { title: 'Ký xác nhận biên bản hội đồng', read: readMinutes, submitLabel: 'Ký xác nhận', confirm: 'Sau khi ký xác nhận, biên bản và điểm chấm của đề tài này không thể chỉnh sửa nữa.', roles: ['GV'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/chair-sign`, fields: [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics)], body: empty },
     { title: 'Đối chiếu biên bản giấy', submitLabel: 'Gửi kết quả', roles: ['GVU'], path: (v) => `/councils/${v.hd}/topics/${v.topic}/verify-hardcopy`, fields: (_s, v) => [Sel('hd', 'Hội đồng', councils), Sel('topic', 'Đề tài', councilTopics), approve('Kết quả đối chiếu', { yes: 'Khớp bản giấy', no: 'Có sai lệch' }), ...(v.approve === '0' ? [F('ly_do', 'Sai lệch ở đâu (Thư ký sửa, Chủ tịch ký lại)', { type: 'textarea' })] : [])], body: without('hd', 'topic') },
-    { title: 'Nộp bản chỉnh sửa sau bảo vệ', submitLabel: 'Nộp bản chỉnh sửa', roles: ['SV'], confirm: 'Nộp bản mới thì giảng viên hướng dẫn, Thư ký và Giáo vụ phải xác nhận lại từ đầu.', warn: (s, v) => { const x = s.xac_nhan_chinh_sua_bm11?.find((b) => String(b.ma_de_tai) === v.id); return x?.yeu_cau_sua_tiep ? `Cần sửa tiếp: ${x.yeu_cau_sua_tiep}` : '' }, path: (v) => `/topics/${v.id}/bm11`, fields: [pickTopic, F('noi_dung_da_sua', 'Giải trình chỉnh sửa', { type: 'textarea' }), F('tep_bao_cao_luu_chieu_url', 'Bản lưu chiểu')], body: without('id') },
+    { title: 'Nộp bản chỉnh sửa sau bảo vệ', submitLabel: 'Nộp bản chỉnh sửa', roles: ['SV'], confirm: 'Nộp bản mới thì giảng viên hướng dẫn, Thư ký và Giáo vụ phải xác nhận lại từ đầu.', warn: (s, v) => { const x = s.xac_nhan_chinh_sua_bm11?.find((b) => String(b.ma_de_tai) === v.id); return x?.yeu_cau_sua_tiep ? `Cần sửa tiếp: ${x.yeu_cau_sua_tiep}` : requests(s, v.id) && `Hội đồng yêu cầu: ${requests(s, v.id)}` }, path: (v) => `/topics/${v.id}/bm11`, fields: [pickTopic, F('noi_dung_da_sua', 'Giải trình chỉnh sửa', { type: 'textarea' }), F('tep_bao_cao_luu_chieu_url', 'Bản lưu chiểu')], body: without('id') },
     {
       title: 'Ký xác nhận chỉnh sửa sau bảo vệ', submitLabel: (s) => (s.activeRole === 'GVU' ? 'Ký nhận' : 'Gửi quyết định'),
       roles: ['GV', 'GVU'],
+      read: readRevision,
+      initial: (s, v) => { const l = signAs(s, v); return s.activeRole === 'GVU' ? { who: 'gvu' } : l.length === 1 ? { who: l[0][0] } : {} },
       path: (v) => `/bm11/${v.id}/sign`,
       fields: (s, v) => [
         Sel('id', 'Hồ sơ', () => (s.xac_nhan_chinh_sua_bm11 || []).map((x) => [String(x.ma_bm11), topicName(s, x.ma_de_tai)])),
         ...(s.activeRole === 'GVU' ? [Sel('who', 'Ký với tư cách', fixed([['gvu', 'Giáo vụ nhận lưu chiểu']]))] : [
-          Sel('who', 'Ký với tư cách', fixed([['gvhd', 'Giảng viên hướng dẫn'], ['tk', 'Thư ký hội đồng']])),
+          Sel('who', 'Ký với tư cách', () => signAs(s, v)),
           approve('Quyết định (xác nhận rồi thì không rút lại được)', { yes: 'Xác nhận', no: 'Yêu cầu sửa tiếp' }),
           ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần sửa tiếp', { type: 'textarea' })] : []),
         ]),
       ],
-      body: ({ id, ...v }, s) => ({ ...v, tep: s.xac_nhan_chinh_sua_bm11?.find((x) => String(x.ma_bm11) === id)?.tep_bao_cao_luu_chieu_url }),
+      body: ({ id, ...v }, s) => ({ who: s.activeRole === 'GVU' ? 'gvu' : signAs(s, { id })[0]?.[0], ...v, tep: s.xac_nhan_chinh_sua_bm11?.find((x) => String(x.ma_bm11) === id)?.tep_bao_cao_luu_chieu_url }),
     },
-    { title: 'Ký duyệt bảng điểm', submitLabel: 'Ký duyệt', when: (s) => signable(s).length > 0, warn: (s) => `Sẽ ký ${signable(s).length} đề tài đã đủ điểm: ${signable(s).map((t) => t.ten_de_tai).join('; ')}.`, confirm: 'Chữ ký không có chức năng rút lại.', roles: ['BCN'], path: () => '/grades/sign', fields: [], body: empty },
+    { title: 'Ký duyệt bảng điểm', read: readGrades, submitLabel: 'Ký duyệt', when: (s) => signable(s).length > 0, warn: (s) => `Sẽ ký ${signable(s).length} đề tài đã đủ điểm: ${signable(s).map((t) => t.ten_de_tai).join('; ')}.`, confirm: 'Chữ ký không có chức năng rút lại.', roles: ['BCN'], path: () => '/grades/sign', fields: [], body: empty },
     { title: 'Xuất bảng điểm', submitLabel: 'Tải Excel', roles: ['GVU'], initial: (s) => ({ ma_dot: s.dot_do_an?.ma_dot }), fields: [Sel('ma_dot', 'Đợt đồ án', (s) => (s.dot || []).map((d) => [d.ma_dot, `${d.ma_dot}${d.ma_dot === s.dot_do_an?.ma_dot ? ' (hiện tại)' : ''}`]))], send: exportGrades },
     { title: 'Khóa sổ học phần', submitLabel: 'Khóa sổ', confirm: 'Sau khi khóa sổ, điểm của đề tài không sửa được nữa và không có chức năng mở lại.', roles: ['GVU'], path: (v) => `/topics/${v.id}/lock-grades`, fields: [pickTopic], body: empty },
   ],

@@ -86,7 +86,7 @@ export function Table({ title, rows, cols, state, rowActions, search, empty, foc
                 <tr key={JSON.stringify(r) + i} className={focus?.match(r) ? 'focus' : undefined}>
                   {cols.map(([h, f]) => {
                     const v = value(r, f, h)
-                    return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} />
+                    return <td key={h} data-label={h} className={size(v)}>{f === 'ty_le_trung_ai' && r[f] != null ? <LevelBadge percent={r[f]} state={state} />
                         : f === 'ten_de_tai' && r.ma_de_tai && r.trang_thai_de_tai ? <TopicDetail topic={r} state={state} /> : cell(v, f)}
                       {((f === 'ten_de_tai' && r.trang_thai_de_tai) || (f === 'ten_nhom' && r.thanh_vien)) && oldCohort(state, r) && <small className="muted"> Đợt trước ({oldCohort(state, r)})</small>}
                       {f === 'trang_thai_de_tai' && ['SV', 'GV'].includes(state.activeRole)
@@ -172,6 +172,21 @@ function XlsxField({ f, value, set }) {
           </table>
         </div>
       )}
+    </div>
+  )
+}
+
+// Ngày kiểu Việt Nam kèm giờ 24, không phụ thuộc ngôn ngữ trình duyệt. Giá trị: yyyy-mm-ddThh:mm
+function DateTimeField({ f, value, set }) {
+  const [parts, setParts] = useState(() => (value || '').split('T'))
+  const [day = '', time = ''] = parts
+  const change = (d, t) => { setParts([d, t]); set(d && /^([01]?\d|2[0-3]):[0-5]\d$/.test(t) ? `${d}T${t.padStart(5, '0')}` : '') }
+  return (
+    <div className="date-time">
+      <DateField f={{ ...f, label: f.label }} value={day} set={(d) => change(d, time)} />
+      <input type="text" className="time" placeholder="hh:mm" aria-label={`${f.label}: giờ`} value={time} required={f.required} pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]"
+        onInvalid={(e) => e.target.setCustomValidity('Vui lòng nhập giờ dạng giờ:phút, ví dụ 08:00 hoặc 13:30.')}
+        onChange={(e) => { e.target.setCustomValidity(''); change(day, e.target.value.trim()) }} />
     </div>
   )
 }
@@ -275,6 +290,7 @@ function Field({ f, value, set, options, state }) {
   const [showPw, setShowPw] = useState(false)
   if (f.type === 'xlsx') return <XlsxField f={f} value={value} set={set} />
   if (f.name.endsWith('_url')) return <FileField f={f} value={value} set={set} state={state} />
+  if (f.type === 'datetime-local') return <label><span>{f.label}{f.required && <em> *</em>}</span><DateTimeField f={f} value={value} set={set} /></label>
   if (f.type === 'date') return <label><span>{f.label}{f.required && <em> *</em>}</span><DateField f={f} value={value} set={set} /></label>
   if (f.type === 'multi') {
     const chosen = value || []
@@ -385,13 +401,13 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
   useEffect(() => { if (autoOpen) open() }, [autoOpen])
 
   const title = (values.ten_de_tai ?? current.ten_de_tai)?.trim() || ''
-  const goal = values.muc_tieu?.trim() || ''
+  const goal = (values.muc_tieu ?? current.muc_tieu)?.trim() || ''
   const checked = title + '\n' + goal // kết quả chỉ còn đúng khi tên và mục tiêu chưa đổi
 
   async function checkTitle() {
     setError('')
     try {
-      const { data } = await api('/topics/check-similarity', { ten_de_tai: title, muc_tieu: goal })
+      const { data } = await api('/topics/check-similarity', { ten_de_tai: title, muc_tieu: goal, ma_de_tai: preset?.id })
       setCheck({ checked, data })
     } catch (err) {
       setError(err.message)
@@ -463,7 +479,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
               {reading.lines.map(([k, x]) => <p key={k}><b>{k}:</b> {x || '—'}</p>)}
               {reading.file
                 ? <div className="file"><b>{reading.file[0]}</b><span className="buttons"><FileLink url={reading.file[1]} /></span></div>
-                : <p>Chưa có tệp đề cương.</p>}
+                : reading.empty && <p>{reading.empty}</p>}
             </div>
           )}
           {result && (
@@ -486,10 +502,10 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
                 {f.name === 'ten_de_tai' && !action.check && (
                   <button type="button" className="btn small" disabled={!title} onClick={checkTitle}>Kiểm tra trùng</button>
                 )}
-                {f.name === 'ten_de_tai' && check?.checked === checked && <SimilarityResult result={check.data} />}
+                {f.name === 'ten_de_tai' && check?.checked === checked && <SimilarityResult result={check.data} state={state} />}
               </Fragment>
             )))}
-            {fields.length === 0 && <p>Xác nhận “{label || action.title}”?</p>}
+            {fields.length === 0 && !reading && <p>Xác nhận “{label || action.title}”?</p>}
             {action.confirm && <p className="danger span-full">{action.confirm}</p>}
           </div>}
           {!result && warning && <p role="status" className="warning">{warning}</p>}

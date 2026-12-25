@@ -43,6 +43,7 @@ class LuongSuaLoiTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
+    @Autowired vn.edu.hou.fit.doan.domain.NhomSvRepo nhom;
 
     private String a, b, hd, tk, ct, tbm, bcn, gvu, admin;
 
@@ -332,6 +333,89 @@ class LuongSuaLoiTest {
         send(gvu, 200, "/admin/cohort", Map.of("ma_dot", "DOT-SAU", "ngay_bat_dau", to.plusDays(10).toString()));
         db.update("DELETE FROM dot_do_an WHERE ma_dot = 'DOT-SAU'");
         db.update("UPDATE dot_do_an SET ngay_ket_thuc = ? WHERE ma_dot = ?", cu.get("ngay_ket_thuc"), DOT);
+    }
+
+    /** Quản trị viên đặt mức cảnh báo trùng; đổi mức thì danh sách đề tài giống đổi theo. */
+    @Test
+    void datMucCanhBaoTrung() throws Exception {
+        String cu = db.queryForObject("SELECT cau_hinh_trong_so_json::text FROM dot_do_an WHERE ma_dot = ?", String.class, DOT);
+        for (var sai : List.of(Map.of("trung_can_xem", 0), Map.of("trung_cao", 101), Map.of("trung_can_xem", 60), Map.of("trung_can_xem", 30, "trung_cao", 30))) {
+            send(admin, 422, "/admin/cohort", Map.of("cau_hinh_trong_so_json", sai));
+        }
+        send(gvu, 403, "/admin/cohort", Map.of("cau_hinh_trong_so_json", Map.of("trung_can_xem", 20)));
+        send(admin, 200, "/admin/cohort", Map.of("cau_hinh_trong_so_json", Map.of("trung_can_xem", 20, "trung_cao", 70)));
+        assertEquals("20|70", db.queryForObject("SELECT (cau_hinh_trong_so_json->>'trung_can_xem')||'|'||(cau_hinh_trong_so_json->>'trung_cao') FROM dot_do_an WHERE ma_dot = ?", String.class, DOT));
+        db.update("UPDATE dot_do_an SET cau_hinh_trong_so_json = ?::jsonb WHERE ma_dot = ?", cu, DOT);
+    }
+
+    /** BC1 lệch bản giấy phải sửa trước khi nhập điểm bảo vệ, vì bảo vệ xong thì không sửa BC1 được nữa. */
+    @Test
+    void saiLechBc1ThiChuaNhapDiemBaoVe() throws Exception {
+        String bc = "/councils/941/topics/940", bv = "/councils/940/topics/940";
+        trangThai("DU_DK_BAO_VE");
+        hoiDong("BAO_VE", 0);
+        db.update("INSERT INTO hoi_dong (ma_hd, ma_dot, ma_bo_mon, ten_hd, loai_hd, ca_hop, trang_thai) VALUES (941,?,'CNPM','HD BC1','BC1',CURRENT_DATE - 9,'DA_NHAP_BIEN_BAN')", DOT);
+        db.update("INSERT INTO thanh_vien_hoi_dong (ma_hd, ma_gv, vai_tro_hd) VALUES (941,'GV_NAM','CHU_TICH'), (941,'GV_HA','THU_KY'), (941,'GV_TUAN','UY_VIEN')");
+        db.update("INSERT INTO phan_bo_de_tai_hoi_dong (ma_hd, ma_de_tai, thu_tu_bao_cao) VALUES (941,940,1)");
+        db.update("INSERT INTO bien_ban_hoi_dong (ma_hd, ma_de_tai, ky_thu_ky, ky_chu_tich) VALUES (941,940,true,true)");
+        send(gvu, 200, bc + "/verify-hardcopy", Map.of("approve", false, "ly_do", "Ban giay ghi 9"));
+        assertTrue(send(tk, 409, bv + "/scores", cham(8)).contains("HD BC1"));
+        send(tk, 200, bc + "/scores", cham(9));
+        send(tk, 200, bv + "/scores", cham(8));
+        assertEquals("9.00", diem("a13_15"));
+
+        // Chủ tịch chưa ký: sinh viên chưa thấy kết quả, chưa nộp bản chỉnh sửa
+        assertEquals("DA_BAO_VE_CHO_SUA", trangThai());
+        assertEquals("DU_DK_BAO_VE", state(a).at("/de_tai/0/trang_thai_de_tai").asText());
+        Map<String, Object> ban = Map.of("noi_dung_da_sua", "Da sua", "tep_bao_cao_luu_chieu_url", "/api/files/x.pdf");
+        assertTrue(send(a, 409, T + "/bm11", ban).contains("chưa ký"));
+        send(ct, 200, bv + "/chair-sign", Map.of());
+        assertEquals("DA_BAO_VE_CHO_SUA", state(a).at("/de_tai/0/trang_thai_de_tai").asText());
+        send(a, 200, T + "/bm11", ban);
+    }
+
+    /** Người không đủ điều kiện nhận 0 điểm: hội đồng được báo và lỗi nêu rõ tên. */
+    @Test
+    void khongDuDieuKienThiHoiDongDuocBao() throws Exception {
+        trangThai("DU_DK_BAO_VE");
+        hoiDong("BAO_VE", 0);
+        db.update("UPDATE nguoi_dung SET hoc_phi_ok = false WHERE ma_nd = ?", B);
+        assertEquals(B, state(tk).at("/phan_bo_de_tai_hoi_dong/0/sv_khong_du_dk/0").asText());
+        assertTrue(state(a).at("/phan_bo_de_tai_hoi_dong/0/sv_khong_du_dk").isMissingNode(), "sinh viên không thấy bạn mình thiếu điều kiện");
+        Map<String, Object> x = Map.of("GV_NAM", 8, "GV_HA", 8, "GV_TUAN", 8);
+        assertTrue(send(tk, 422, "/councils/940/topics/940/scores", Map.of("scores", Map.of(A, x))).contains("không đủ điều kiện bảo vệ"));
+        send(tk, 200, "/councils/940/topics/940/scores", Map.of("scores", Map.of(A, x), "noi_dung_hoi_dap", "B chua du dieu kien"));
+    }
+
+    /** Nộp lại hồ sơ bảo vệ thì tệp cũ vào lịch sử; tệp giữ nguyên thì không ghi lặp. */
+    @Test
+    void nopLaiHoSoThiGiuBanCu() throws Exception {
+        send(a, 200, T + "/bm09", HO_SO);
+        Map<String, Object> moi = new HashMap<>(HO_SO);
+        moi.put("bao_cao_url", "/api/files/bao-cao-2.pdf");
+        send(a, 200, T + "/bm09", moi);
+        var ls = db.queryForList("SELECT loai_tai_lieu, phien_ban, tep_url FROM lich_su_tai_lieu WHERE ma_de_tai = 940");
+        assertEquals("[{loai_tai_lieu=HSBV_BAO_CAO, phien_ban=1, tep_url=/api/files/b.pdf}]", ls.toString());
+        db.update("INSERT INTO nhan_xet_bm07_bm08 (ma_de_tai, ma_gv, loai_phieu, noi_dung_nhan_xet, ket_luan_cho_bao_ve) VALUES (940,'GV_NAM','BM08_GVPB','x',true)");
+        db.update("UPDATE de_tai SET pb_yeu_cau_sua = 'Sua bang 2' WHERE ma_de_tai = 940");
+        assertTrue(send(a, 409, T + "/pb-response", Map.of("noi_dung", "Da sua", "tep_url", "/api/files/x.pdf")).contains("đã chốt"));
+    }
+
+    /** Đơn xét riêng do Khoa quyết định, kể cả khi sinh viên ghi giảng viên dự kiến. */
+    @Test
+    void donXetRiengChiKhoaQuyetDinh() throws Exception {
+        han("han_nop_don_bm01", 1);
+        long don = json.readTree(send(a, 200, "/bm01", Map.of("ly_do", "Thieu 2 tin", "ma_gvhd_du_kien", "GV_DUNG"))).at("/data/ma_bm01").asLong();
+        send(hd, 403, "/bm01/" + don + "/decide", Map.of("approve", false, "ly_do", "x"));
+        send(bcn, 200, "/bm01/" + don + "/decide", Map.of("approve", true));
+    }
+
+    /** Nhóm đang xin chuyển sang giảng viên khác vẫn tính cho giảng viên cũ, vì Khoa có thể trả lại. */
+    @Test
+    void nhomDangDoiVanTinhDinhMuc() {
+        db.update("UPDATE nhom_sv SET ma_gvhd_de_xuat = 'GV_HA' WHERE ma_nhom = 940");
+        assertEquals(1, nhom.demTrongDot(DOT, "GV_DUNG", 0L));
+        assertEquals(1, nhom.demTrongDot(DOT, "GV_HA", 0L));
     }
 
     // B11

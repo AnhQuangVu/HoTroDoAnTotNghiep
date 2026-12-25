@@ -90,6 +90,7 @@ public class XetBaoVeService {
         var t = rules.memberTopic(id, 4, 5, "Không ở giai đoạn phản biện.");
         String content = in.str("noi_dung"), url = in.tep("tep_url", Body.TAI_LIEU);
         if (t.dt().pbYeuCauSua == null) throw ApiException.xungDot("Giảng viên phản biện chưa yêu cầu chỉnh sửa.");
+        if (reviews.findByMaDeTaiAndLoaiPhieu(id, "BM08_GVPB").isPresent()) throw ApiException.xungDot("Giảng viên phản biện đã chốt phiếu nhận xét nên không thay bản sửa được nữa.");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng trả lời góp ý và tải lên bản đã sửa.");
         t.dt().pbPhanHoi = content;
         t.dt().pbTepSuaUrl = url;
@@ -156,6 +157,14 @@ public class XetBaoVeService {
         }
         if (!missing.isEmpty()) throw ApiException.sai("Hồ sơ còn thiếu: " + String.join(", ", missing) + ".");
         HoSoBaoVe h = dossiers.findByMaDeTai(id).orElseGet(HoSoBaoVe::new);
+        Map<String, String> cu = new java.util.LinkedHashMap<>(); // bản của lần nộp trước
+        if (h.maDeTai != null) {
+            cu.put("HSBV_PHIEU_TT", h.bm02Url);
+            cu.put("HSBV_BAO_CAO", h.baoCaoUrl);
+            cu.put("HSBV_TOM_TAT", h.tomTatUrl);
+            cu.put("HSBV_SLIDE", h.slideUrl);
+            cu.put("HSBV_MA_NGUON", h.sourceCodeUrl);
+        }
         h.maDeTai = id;
         h.bm02Url = in.tep("bm02_url", Body.TAI_LIEU);
         h.baoCaoUrl = in.tep("bao_cao_url", Body.TAI_LIEU);
@@ -163,6 +172,16 @@ public class XetBaoVeService {
         h.slideUrl = in.tep("slide_url", Body.SLIDE);
         h.sourceCodeUrl = in.tep("source_code_url", "zip");
         h.duDieuKienHoSo = false;
+        List<String> moi = List.of(h.bm02Url, h.baoCaoUrl, h.tomTatUrl, h.slideUrl, h.sourceCodeUrl);
+        cu.forEach((loai, tep) -> {
+            if (tep == null || moi.contains(tep)) return; // giữ nguyên tệp cũ thì không phải bản mới
+            LichSuTaiLieu x = new LichSuTaiLieu();
+            x.maDeTai = id;
+            x.loaiTaiLieu = loai;
+            x.phienBan = history.findByMaDeTaiAndLoaiTaiLieu(id, loai).stream().mapToInt(y -> y.phienBan).max().orElse(0) + 1;
+            x.tepUrl = tep;
+            history.save(x);
+        });
         dossiers.save(h);
         audit.log("NOP_BM09_QT13", "ho_so_bao_ve_bm09", id, null, Map.of("bao_cao", h.baoCaoUrl));
         return Res.ok("Đã nộp bộ hồ sơ bảo vệ (chờ Giáo vụ kiểm tra).");

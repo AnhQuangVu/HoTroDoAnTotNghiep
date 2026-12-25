@@ -44,7 +44,7 @@ export const thucHien = {
       },
       body: ({ id, ...v }, s) => ({ moc_tien_do: openReport(s, id) || 'TUAN_BM04', ...v }), // mốc chọn sẵn thì chưa có trong v
     },
-    { title: 'Ghi yêu cầu theo mốc', submitLabel: 'Gửi yêu cầu', roles: ['GV'], path: (v) => `/topics/${v.id}/requirements`, fields: [pickMyTopic, Sel('moc', 'Mốc', fixed([['DE_CUONG', 'Đề cương'], ['TIEN_DO_1', 'Tiến độ 1'], ['TIEN_DO_2', 'Tiến độ 2'], ['BAO_CAO', 'Báo cáo hoàn chỉnh']])), F('noi_dung', 'Yêu cầu', { type: 'textarea' })], body: without('id') },
+    { title: 'Ghi yêu cầu theo mốc', when: (s) => myTopics(s).length > 0, submitLabel: 'Gửi yêu cầu', roles: ['GV'], path: (v) => `/topics/${v.id}/requirements`, fields: [pickMyTopic, Sel('moc', 'Mốc', fixed([['DE_CUONG', 'Đề cương'], ['TIEN_DO_1', 'Tiến độ 1'], ['TIEN_DO_2', 'Tiến độ 2'], ['BAO_CAO', 'Báo cáo hoàn chỉnh']])), F('noi_dung', 'Yêu cầu', { type: 'textarea' })], body: without('id') },
     { title: 'Xác nhận nhật ký tiến độ', submitLabel: 'Lưu đánh giá', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: [pickMyTopic, Sel('danh_gia', 'Đánh giá', fixed([['DAT', 'Đạt'], ['SUA_LAI', 'Sửa lại'], ['KHONG_DAT', 'Không đạt']])), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
     {
       title: 'Xét điều kiện dự báo cáo BC1, BC2', submitLabel: 'Gửi quyết định',

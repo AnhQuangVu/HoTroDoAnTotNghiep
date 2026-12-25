@@ -73,6 +73,11 @@ public class ChamDiemService {
         if (h.loaiHd.equals("BAO_VE") && hoiDong.defenses(maDeTai).stream().anyMatch(x -> x.caHop.isAfter(h.caHop))) {
             throw ApiException.xungDot("Đề tài đã được xếp bảo vệ lần 2, không sửa điểm lần 1 được nữa.");
         }
+        // Biên bản BC1, BC2 lệch bản giấy phải sửa trước, vì bảo vệ xong thì điểm đó không sửa được nữa.
+        if (h.loaiHd.equals("BAO_VE")) slots.findByMaDeTai(maDeTai).stream().filter(p -> saiLech(p.maHd, maDeTai) != null)
+                .map(p -> hoiDong.council(p.maHd)).filter(x -> !x.loaiHd.equals("BAO_VE")).findFirst().ifPresent(x -> {
+            throw ApiException.xungDot("Biên bản của " + x.tenHd + " đang lệch với bản giấy. Thư ký hội đồng đó phải sửa trước khi nhập điểm bảo vệ.");
+        });
         if (minutes.findByMaHdAndMaDeTai(h.maHd, maDeTai).map(x -> x.kyChuTich).orElse(false)) {
             throw ApiException.xungDot("Chủ tịch đã ký chốt biên bản, không sửa điểm được nữa.");
         }
@@ -156,6 +161,7 @@ public class ChamDiemService {
         boolean defense = h.loaiHd.equals("BAO_VE");
         Map<String, Object> w = rules.cohortOf(t.nhom()).cauHinhTrongSoJson; // trọng số của đợt mà đề tài thuộc về
         int passed = 0;
+        List<String> truot = new ArrayList<>();
         boolean lapLan2 = minutes.findByMaHdAndMaDeTai(maHd, maDeTai).isPresent(); // sửa biên bản đã lập thì nhật ký ghi cả điểm cũ
         Map<String, Object> diemCu = new LinkedHashMap<>(), diemMoi = new LinkedHashMap<>();
 
@@ -198,6 +204,7 @@ public class ChamDiemService {
             BigDecimal passScore = new BigDecimal(Body.text(w.getOrDefault("pass_score", "4.0")));
             d.ketQuaBaoVe = vang || !ok || Boolean.parseBoolean(Body.text(failed.get(sv))) || d.diemTongKet.compareTo(passScore) < 0 ? "KHONG_DAT" : "DAT";
             if (d.ketQuaBaoVe.equals("DAT")) passed++;
+            else truot.add(users.findById(sv).orElseThrow().hoTen + (vang ? " (vắng)" : ok ? "" : " (không đủ điều kiện bảo vệ)"));
             diemMoi.put(sv, tomTat("BAO_VE", d));
             KetQuaBuoi k = sessions.findByMaHdAndMaDeTaiAndMaSv(maHd, maDeTai, sv).orElseGet(KetQuaBuoi::new);
             k.maHd = maHd;
@@ -217,7 +224,7 @@ public class ChamDiemService {
         String truoc = b.yeuCauChinhSua == null ? "" : b.yeuCauChinhSua;
         b.yeuCauChinhSua = in.str("yeu_cau_chinh_sua");
         if (defense && passed < team.size() && b.noiDungHoiDap.isEmpty()) {
-            throw ApiException.sai("Có sinh viên bảo vệ không đạt: vui lòng ghi lý do vào nội dung biên bản.");
+            throw ApiException.sai("Sinh viên không đạt: " + String.join(", ", truot) + ". Vui lòng ghi lý do vào nội dung hỏi đáp.");
         }
         b.kyThuKy = true;
         b.kyChuTich = false;

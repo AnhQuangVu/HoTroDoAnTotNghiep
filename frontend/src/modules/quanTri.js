@@ -1,4 +1,5 @@
 import { ROLE_NAMES } from '../labels.js'
+import { overlapLimits } from '../overlap.js'
 import { label, departments, F, Opt, Sel, fixed, without, empty, cohortTable } from './chung.js'
 
 const users = (s) => (s.nguoi_dung || []).map(label)
@@ -11,6 +12,7 @@ const rulesNow = (s) => ({
   pass_score: s.dot_do_an?.cau_hinh_trong_so_json?.pass_score ?? 4.0,
   max_pdf_mb: s.dot_do_an?.cau_hinh_trong_so_json?.max_pdf_mb ?? 50,
   max_zip_mb: s.dot_do_an?.cau_hinh_trong_so_json?.max_zip_mb ?? 200,
+  ...overlapLimits(s),
 })
 const WEIGHTS = ['a11', 'a12', 'a13', 'a14', 'a22']
 
@@ -36,7 +38,8 @@ export const quanTri = {
       initial: rulesNow,
       validate: (given, s) => {
         const v = { ...rulesNow(s), ...given }
-        return Number(v.min_group_members) > Number(v.max_group_members) ? 'Số thành viên tối thiểu không được lớn hơn số thành viên tối đa.' : ''
+        if (Number(v.min_group_members) > Number(v.max_group_members)) return 'Số thành viên tối thiểu không được lớn hơn số thành viên tối đa.'
+        return Number(v.trung_can_xem) >= Number(v.trung_cao) ? 'Mức “Cần xem lại” phải nhỏ hơn mức “Trùng cao”.' : ''
       },
       fields: [
         F('min_group_members', 'Số thành viên tối thiểu mỗi nhóm (1 đến 10)', { type: 'number', min: 1, max: 10 }),
@@ -44,6 +47,8 @@ export const quanTri = {
         F('pass_score', 'Điểm tổng kết tối thiểu để Đạt (0 đến 10)', { type: 'number', min: 0, max: 10 }),
         F('max_pdf_mb', 'Dung lượng báo cáo, slide tối đa (MB, tối đa 200)', { type: 'number', min: 1, max: 200 }),
         F('max_zip_mb', 'Dung lượng mã nguồn .zip tối đa (MB, tối đa 200)', { type: 'number', min: 1, max: 200 }),
+        F('trung_can_xem', 'Trùng đề tài: “Cần xem lại” từ (%, 1 đến 100)', { type: 'number', min: 1, max: 100 }),
+        F('trung_cao', 'Trùng đề tài: “Trùng cao” từ (%, 1 đến 100)', { type: 'number', min: 1, max: 100 }),
       ],
       body: (v, s) => ({ cau_hinh_trong_so_json: Object.fromEntries(Object.entries({ ...rulesNow(s), ...v }).map(([k, x]) => [k, Number(x)])) }),
     },

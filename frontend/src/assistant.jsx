@@ -74,12 +74,13 @@ export default function Assistant({ topic, reportUrl, notify }) {
             <button className="btn primary" disabled={busy || !reportUrl} onClick={analyze}>{busy ? 'Đang phân tích…' : 'Phân tích báo cáo'}</button>
             <button className="btn" onClick={() => show(SAMPLE, true)}>Xem bố cục mẫu</button>
           </div>
+          {busy && <p role="status" className="muted">AI đang đọc báo cáo, có thể mất một đến hai phút. Bạn cứ để cửa sổ này mở.</p>}
           {error && <p role="alert" className="alert">{error}</p>}
           {result && (
             <div>
               {sample && <p className="warning">DỮ LIỆU MINH HỌA, không phải kết quả phân tích báo cáo này.</p>}
               <p>Đã ẩn {result.da_an} thông tin cá nhân.</p>
-              <h4>Rà bố cục</h4>
+              <h4>Rà bố cục (không dùng AI)</h4>
               <table>
                 <thead><tr><th>Mục</th><th>Kết quả</th><th>Ghi chú</th></tr></thead>
                 <tbody>
@@ -88,10 +89,12 @@ export default function Assistant({ topic, reportUrl, notify }) {
                   ))}
                 </tbody>
               </table>
-              {!sample && !result.ai && <p className="warning">Chưa có dịch vụ AI (chưa cấu hình hoặc đang lỗi): chỉ rà bố cục, không có tóm tắt và câu hỏi gợi ý.</p>}
-              <h4>Tóm tắt</h4>
+              {!sample && !result.ai && result.sai_dinh_dang && <p className="warning">AI trả lời không đúng định dạng. Bấm Phân tích báo cáo để thử lại.</p>}
+              {!sample && !result.ai && !result.sai_dinh_dang && <p className="warning">Chưa có dịch vụ AI (chưa cấu hình hoặc đang lỗi): chỉ rà bố cục, không có tóm tắt và câu hỏi gợi ý.</p>}
+              {result.ai && result.da_cat && <p className="warning">Báo cáo dài nên AI chỉ đọc phần đầu và phần cuối.</p>}
+              <h4>Tóm tắt (AI viết)</h4>
               <p>{result.tom_tat}</p>
-              <h4>Câu hỏi gợi ý</h4>
+              <h4>Câu hỏi AI gợi ý</h4>
               {result.cau_hoi.map((q) => (
                 <label key={q} className="check">
                   <input type="checkbox" checked={picked.includes(q)} onChange={(e) => toggle(q, e.target.checked)} />{q}

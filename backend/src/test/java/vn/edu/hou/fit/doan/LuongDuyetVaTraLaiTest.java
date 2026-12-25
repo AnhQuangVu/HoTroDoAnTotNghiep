@@ -358,6 +358,8 @@ class LuongDuyetVaTraLaiTest {
         hoiDongBaoVe(911, 30);
         send(sv, 409, "/topics/910/bm11", ban);
         hoiDongBaoVe(913, 2);
+        send(sv, 409, "/topics/910/bm11", ban); // Chủ tịch chưa ký thì chưa có yêu cầu chỉnh sửa chính thức
+        db.update("UPDATE bien_ban_hoi_dong SET ky_chu_tich = true WHERE ma_de_tai = 910");
         send(sv, 200, "/topics/910/bm11", ban);
         db.update("UPDATE dot_do_an SET han_chinh_sua_bm11 = CURRENT_DATE WHERE ma_dot = 'DOT-2026-1'");
     }

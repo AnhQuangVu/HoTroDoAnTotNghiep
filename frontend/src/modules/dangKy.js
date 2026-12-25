@@ -17,13 +17,13 @@ const readOutline = (s, v) => {
   const t = topic(s, v.id)
   if (!t) return null
   const last = (s.lich_su_tai_lieu || []).filter((x) => x.ma_de_tai === t.ma_de_tai && x.loai_tai_lieu === 'DE_CUONG_BM03').sort((a, b) => b.phien_ban - a.phien_ban)[0]
-  return { lines: [['Mục tiêu', t.muc_tieu], ['Phạm vi', t.pham_vi], ['Công nghệ', t.cong_nghe]], file: last && [`Đề cương (bản ${last.phien_ban})`, last.tep_url] }
+  return { lines: [['Mục tiêu', t.muc_tieu], ['Phạm vi', t.pham_vi], ['Công nghệ', t.cong_nghe]], file: last && [`Đề cương (bản ${last.phien_ban})`, last.tep_url], empty: 'Chưa có tệp đề cương.' }
 }
 const groups = (s) => (s.nhom_sv || []).map((g) => [String(g.ma_nhom), g.ten_nhom])
 const num = (name, text) => F(name, text, { type: 'number' })
 
 // sinh viên được làm đồ án (Khoa đã duyệt danh sách hoặc duyệt đơn xét riêng) mà chưa có nhóm
-const ungrouped = (s) => {
+export const ungrouped = (s) => {
   const grouped = new Set((s.nhom_sv || []).filter((g) => g.ma_dot === s.dot_do_an?.ma_dot).flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
   const petition = new Set((s.don_bm01 || []).filter((d) => d.trang_thai === 'DA_DUYET').map((d) => d.ma_sv))
   return (s.nguoi_dung || []).filter((u) => u.roles.includes('SV') && !grouped.has(u.ma_nd) && ((u.dk_trang_thai === 'DA_DUYET' && u.dk_ma_dot === s.dot_do_an?.ma_dot) || petition.has(u.ma_nd)))
@@ -221,7 +221,7 @@ export const dangKy = {
     },
     { title: 'Đăng ký đề tài và nộp đề cương', submitLabel: 'Nộp đề cương', roles: ['SV'], when: (s) => canRegister(s) && !closedOn(s, 'Đăng ký đề tài và nộp đề cương'), initial: fromForm, path: () => '/topics', body: (v, s) => ({ ...fromForm(s), ...v }), fields: (s) => [F('ten_de_tai', 'Tên đề tài'), ...(fromForm(s).loai_hoc_phan ? [] : [Sel('loai_hoc_phan', 'Loại', fixed([['DATN', 'Đồ án'], ['KLTN', 'Khóa luận']]))]), F('muc_tieu', 'Mục tiêu', { type: 'textarea' }), F('pham_vi', 'Phạm vi', { type: 'textarea' }), F('cong_nghe', 'Công nghệ sử dụng'), F('de_cuong_bm03_url', 'Tệp đề cương')] },
     { title: 'Nộp đơn xét riêng', submitLabel: 'Nộp đơn', roles: ['SV'], when: canPetition, path: () => '/bm01', fields: [F('ly_do', 'Lý do', { type: 'textarea' }), Opt('ma_gvhd_du_kien', 'Giảng viên dự kiến', { type: 'select', options: lecturers })] },
-    { title: 'Phê duyệt đơn xét riêng', submitLabel: 'Gửi quyết định', roles: ['GV', 'BCN'], path: (v) => `/bm01/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Đơn', (s) => (s.don_bm01 || []).map((d) => [String(d.ma_bm01), `${person(s, d.ma_sv)} (${d.trang_thai})`])), approve(), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
+    { title: 'Phê duyệt đơn xét riêng', submitLabel: 'Gửi quyết định', roles: ['BCN'], path: (v) => `/bm01/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Đơn', (s) => (s.don_bm01 || []).map((d) => [String(d.ma_bm01), `${person(s, d.ma_sv)} (${d.trang_thai})`])), approve(), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
     { title: 'Rời nhóm hoặc gỡ thành viên', roles: ['SV', 'GVU', 'BCN'], submitLabel: (s) => (s.activeRole === 'SV' ? 'Rời nhóm' : 'Gỡ thành viên'), warn: (s, v) => (lastMember(s, v) ? 'Nhóm chỉ còn một người. Gỡ người này thì nhóm bị giải thể.' : s.activeRole === 'SV' ? `Chính bạn sẽ rời khỏi “${s.nhom_sv?.find((g) => String(g.ma_nhom) === v.id)?.ten_nhom || 'nhóm'}”. Muốn vào lại, bạn phải nhờ Giáo vụ Khoa thêm.` : ''), path: (v) => `/groups/${v.id}/remove-member`, fields: (s) => [Sel('id', 'Nhóm', groups), ...(s.activeRole === 'SV' ? [] : [Sel('ma_sv', 'Sinh viên', groupMembers)])], body: without('id') },
     {
       title: 'Đề xuất định mức hướng dẫn', submitLabel: 'Gửi đề xuất',

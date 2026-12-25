@@ -22,9 +22,9 @@
 | 4. Quản lý xét bảo vệ | Đăng ký bảo vệ, hồ sơ BM-09, điều kiện sức khỏe/kỷ luật/học phí, phân phản biện, vòng góp ý sửa, BM-07, BM-08 | ✅ |
 | 5. Quản lý hội đồng | Lập, duyệt, hoãn, phân bổ đề tài | ✅ |
 | 6. Quản lý điểm | Phiếu chấm cá nhân, biên bản, Chủ tịch ký chốt, điều kiện họp hợp lệ | ✅ |
-| | Đối chiếu biên bản, BM-11 (ký hoặc yêu cầu sửa tiếp), Khoa ký bảng điểm, khóa sổ, xuất bảng điểm CSV | ✅ |
-| 7. Hỗ trợ tra cứu | Kiểm tra trùng tên đề tài: so từ khóa, thêm so ngữ nghĩa bằng pgvector khi có cấu hình AI (FR-09.1) | ✅ mới thử với dịch vụ AI giả |
-| | Trợ lý phản biện (FR-09.2): ẩn thông tin cá nhân, rà bố cục, tóm tắt và gợi ý câu hỏi | ✅ phần AI mới thử với dịch vụ giả |
+| | Đối chiếu biên bản, BM-11 (ký hoặc yêu cầu sửa tiếp), Khoa ký bảng điểm, khóa sổ, xuất bảng điểm Excel | ✅ |
+| 7. Hỗ trợ tra cứu | Kiểm tra trùng tên đề tài: so từ khóa, thêm so ngữ nghĩa bằng pgvector khi có cấu hình AI (FR-09.1) | ✅ đã chạy với Ollama trên máy (bge-m3); chưa thử dịch vụ trả phí |
+| | Trợ lý phản biện (FR-09.2): ẩn thông tin cá nhân, rà bố cục, tóm tắt và gợi ý câu hỏi | ✅ đã chạy với Ollama trên máy (gemma3:4b); chưa thử dịch vụ trả phí |
 | | Danh sách người dùng, kho đề tài đã hoàn thành, nhật ký (quản trị) | ✅ |
 | | Thông báo nhắc hạn (FR-09.4): màn hình Tổng quan và email (tự gửi 7 giờ sáng khi còn 3 và 1 ngày, hoặc bấm gửi) | ✅ mới thử với máy chủ thư giả |
 | Dùng chung | Xuất biểu mẫu BM-01 đến BM-11 ra Word (BM-03 là đề cương do sinh viên tự soạn) | ✅ |
@@ -76,6 +76,16 @@ JDK 17 trở lên, Maven, Node.js 20 trở lên, Docker Desktop.
 
 ### AI và email (tùy chọn)
 Điền các biến `AI_*`, `SMTP_*` trong `.env` (xem `.env.example`). Để trống thì hệ thống vẫn chạy: không so ngữ nghĩa, trợ lý chỉ rà bố cục, không gửi thư.
+
+Chạy AI ngay trên máy bằng [Ollama](https://ollama.com), không cần mua API (cần khoảng 5 GB đĩa):
+
+```bash
+ollama pull gemma3:4b
+ollama pull bge-m3
+ollama create tro-ly-phan-bien -f deploy/ollama/Modelfile
+```
+
+Rồi đặt `AI_BASE_URL=http://127.0.0.1:11434/v1`, `AI_API_KEY=ollama`, `AI_MODEL=tro-ly-phan-bien`, `AI_EMBED_MODEL=bge-m3`, `AI_TIMEOUT_SECONDS=180`. Bản `tro-ly-phan-bien` đọc được báo cáo dài hơn cấu hình mặc định của Ollama.
 
 ### Triển khai
 - Tự chạy lại: `scripts/chay-may-chu.ps1` giữ máy chủ (và Caddy nếu đã cài) luôn chạy, dừng vì lỗi thì chạy lại sau khoảng 10 giây; thêm `-CaiDat` để tự chạy khi đăng nhập Windows. PostgreSQL do Docker tự chạy lại.

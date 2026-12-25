@@ -21,8 +21,10 @@ public class SimilarityService {
     private final NhomSvRepo groups;
 
     private final SemanticSearch semantic;
+    private final DotDoAnRepo cohorts;
 
-    public SimilarityService(DeTaiRepo topics, NhomSvRepo groups, SemanticSearch semantic) {
+    public SimilarityService(DeTaiRepo topics, NhomSvRepo groups, SemanticSearch semantic, DotDoAnRepo cohorts) {
+        this.cohorts = cohorts;
         this.semantic = semantic;
         this.topics = topics;
         this.groups = groups;
@@ -58,19 +60,28 @@ public class SimilarityService {
         return max;
     }
 
-    public Map<String, Object> check(String title, String goal) {
+    /** Mức "Cần xem lại" do Quản trị viên đặt cho đợt hiện tại; đề tài giống từ mức này mới được liệt kê. */
+    private double mucCanXem() {
+        Object v = cohorts.hienTai().map(d -> d.cauHinhTrongSoJson.get("trung_can_xem")).orElse(null);
+        return v instanceof Number n ? n.doubleValue() : 15;
+    }
+
+    public Map<String, Object> check(String title, String goal, long self) {
+        double from = mucCanXem();
         List<Map<String, Object>> matches = new ArrayList<>();
         double max = 0;
         for (DeTai t : topics.findAll()) {
+            if (t.maDeTai == self) continue; // kiểm tra lại tên của chính đề tài đó
             double pct = jaccard(title, t.tenDeTai);
             if (!goal.isBlank() && t.mucTieu != null) pct = Math.max(pct, jaccard(goal, t.mucTieu));
             max = Math.max(max, pct);
-            if (pct >= 15) {
+            if (pct >= from) {
                 NhomSv g = groups.findById(t.maNhom).orElseThrow();
                 matches.add(Map.of("ma_de_tai", t.maDeTai, "ten_de_tai", t.tenDeTai, "ma_dot", g.maDot, "similarity", pct));
             }
         }
         matches.sort((p, q) -> Double.compare((double) q.get("similarity"), (double) p.get("similarity")));
-        return Map.of("max_similarity", max, "matches", matches.stream().limit(5).toList(), "ngu_nghia", semantic.closest(goal.isBlank() ? title : title + ". " + goal));
+        var near = semantic.closest(goal.isBlank() ? title : title + ". " + goal, self);
+        return Map.of("max_similarity", max, "matches", matches.stream().limit(5).toList(), "ngu_nghia", near.orElse(List.of()), "ai", near.isPresent());
     }
 }

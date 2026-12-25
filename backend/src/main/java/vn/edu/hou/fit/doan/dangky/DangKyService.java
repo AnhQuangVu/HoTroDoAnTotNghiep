@@ -76,26 +76,23 @@ public class DangKyService {
         d.maSv = me.id();
         d.maGvhdDuKien = in.orNull("ma_gvhd_du_kien");
         d.lyDo = reason;
-        d.trangThai = d.maGvhdDuKien != null ? "CHO_GV" : "CHO_DUYET";
+        d.trangThai = "CHO_DUYET"; // giảng viên dự kiến chỉ để Khoa tham khảo, không phải một bước duyệt
         petitions.save(d);
         audit.log("NOP_DON_BM01", "don_bm01", d.maBm01, null, Map.of("ma_sv", me.id()));
         return Res.ok(Map.of("ma_bm01", d.maBm01), "Đã nộp đơn xét riêng.");
     }
 
     public Res decideBm01(long id, Body in) {
-        me.require("GV", "BCN");
+        me.require("BCN");
         boolean ok = in.requireBool("approve", "Thiếu quyết định đồng ý hoặc từ chối.");
         DonBm01 d = petitions.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đơn xét riêng."));
-        boolean lecturer = me.is("GV");
-        if (lecturer) {
-            if (!me.id().equals(d.maGvhdDuKien) || !d.trangThai.equals("CHO_GV")) throw ApiException.cam("Đơn này không chờ ý kiến của bạn.");
-        } else if (!d.trangThai.equals("CHO_DUYET") && !d.trangThai.equals("CHO_GV")) {
+        if (!List.of("CHO_DUYET", "CHO_GV").contains(d.trangThai)) { // CHO_GV: đơn cũ còn chờ giảng viên
             throw ApiException.xungDot("Đơn này đã được xử lý.");
         }
         String lyDo = ok ? "" : in.lyDoTraLai("sinh viên biết vì sao đơn bị từ chối");
         String old = d.trangThai;
-        d.trangThai = !ok ? "TU_CHOI" : lecturer ? "CHO_DUYET" : "DA_DUYET";
-        audit.log(!ok ? "TU_CHOI_BM01" : lecturer ? "GV_Y_KIEN_BM01" : "DUYET_BM01", "don_bm01", id,
+        d.trangThai = ok ? "DA_DUYET" : "TU_CHOI";
+        audit.log(ok ? "DUYET_BM01" : "TU_CHOI_BM01", "don_bm01", id,
                 Map.of("trang_thai", old), ok ? Map.of("trang_thai", d.trangThai) : Map.of("trang_thai", d.trangThai, "ly_do", lyDo));
         return Res.ok(Map.of("trang_thai", d.trangThai), "Đã cập nhật trạng thái đơn xét riêng.");
     }
@@ -425,6 +422,10 @@ public class DangKyService {
         if (members.findByMaNhom(maNhom).size() >= maxMembers) {
             throw ApiException.xungDot("Nhóm đã đạt số thành viên tối đa (" + maxMembers + ").");
         }
+        if (u.dkLoaiHocPhan != null && members.findByMaNhom(maNhom).stream().map(x -> users.findById(x.maSv).orElseThrow().dkLoaiHocPhan)
+                .anyMatch(l -> l != null && !l.equals(u.dkLoaiHocPhan))) {
+            throw ApiException.xungDot("Sinh viên " + u.hoTen + " đăng ký " + (u.dkLoaiHocPhan.equals("KLTN") ? "khóa luận" : "đồ án") + ", khác với các bạn trong nhóm.");
+        }
         ThanhVienNhom m = new ThanhVienNhom();
         m.maNhom = maNhom;
         m.maDot = g.maDot;
@@ -452,7 +453,7 @@ public class DangKyService {
         var deadline = rules.currentCohort().hanNopDeCuong; // quá hạn thì khóa nộp (FR-04.1)
         if (deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp đề cương.");
 
-        Map<String, Object> sim = similarity.check(title, goal);
+        double overlap = similarity.titleOverlap(title, goal, 0); // chỉ so từ, không chờ AI khi nộp
         DeTai dt = new DeTai();
         dt.maNhom = g.maNhom;
         // Theo loại sinh viên đã khai trên form; không khai thì lấy loại chọn khi đăng ký.
@@ -464,7 +465,7 @@ public class DangKyService {
         dt.phamVi = scope;
         dt.congNghe = tech;
         dt.deCuongBm03Url = url;
-        dt.tyLeTrungAi = BigDecimal.valueOf((double) sim.get("max_similarity"));
+        dt.tyLeTrungAi = BigDecimal.valueOf(overlap);
         topics.save(dt);
         addVersion(dt.maDeTai, "DE_CUONG_BM03", url);
         for (String sv : rules.memberIds(g.maNhom)) {
@@ -474,7 +475,7 @@ public class DangKyService {
             scores.save(d);
         }
         audit.log("DANG_KY_BM03", "de_tai", dt.maDeTai, null, Map.of("ten_de_tai", title, "trung_ai", dt.tyLeTrungAi));
-        return Res.ok(Map.of("ma_de_tai", dt.maDeTai, "similarity", sim), "Đã đăng ký đề tài và nộp đề cương.");
+        return Res.ok(Map.of("ma_de_tai", dt.maDeTai), "Đã đăng ký đề tài và nộp đề cương.");
     }
 
     private void addVersion(Long topic, String kind, String url) {

@@ -267,6 +267,10 @@ public class StateService {
         // đề tài có người được đồng ý hoãn; phần lớn đề tài không có nên khỏi phải tra từng sinh viên
         Set<Long> hoan = new HashSet<>();
         postponements.findAll().stream().filter(x -> x.trangThai.equals("DA_DUYET")).forEach(x -> hoan.add(x.maDeTai));
+        List<BienBanHoiDong> bienBan = keep(minutes.findAll(), x -> x.maDeTai, ids);
+        // Chủ tịch chưa ký thì điểm còn có thể sửa, nên sinh viên chưa thấy điểm và nội dung biên bản.
+        Set<String> chuaKy = new HashSet<>();
+        if (role.equals("SV")) bienBan.stream().filter(b -> !b.kyChuTich).forEach(b -> chuaKy.add(b.maHd + ":" + b.maDeTai));
         List<Map<String, Object>> topicRows = new ArrayList<>();
         for (DeTai t : visible) {
             Map<String, Object> m = asMap(t);
@@ -280,6 +284,12 @@ public class StateService {
             // sinh viên còn được bảo vệ (chưa đạt lần 1 hoặc được hoãn), để Trưởng bộ môn xếp buổi sau; và những người được hoãn chưa có điểm
             m.put("sv_cho_bao_ve", after ? defense.conCho(t.maDeTai, java.time.LocalDate.now()) : List.of());
             m.put("sv_hoan_bao_ve", !hoan.contains(t.maDeTai) ? List.of() : rules.memberIds(t.maNhom).stream().filter(sv -> defense.choSauHoan(t.maDeTai, sv)).toList());
+            if (role.equals("SV") && defense.chuaKyChot(t.maDeTai)) { // chưa ký thì kết quả buổi này cũng chưa hiện
+                List<String> daKy = phanBo.stream().filter(p -> p.maDeTai.equals(t.maDeTai) && !chuaKy.contains(p.maHd + ":" + p.maDeTai))
+                        .map(p -> p.ketLuanHd).filter(k -> "DAT_CHO_SUA".equals(k) || "KHONG_DAT".equals(k)).toList();
+                m.put("trang_thai_de_tai", daKy.isEmpty() ? "DU_DK_BAO_VE" : daKy.contains("DAT_CHO_SUA") ? "DA_BAO_VE_CHO_SUA" : "CHO_BAO_VE_LAI");
+                m.put("cho_bao_ve_lan_2", false);
+            }
             topicRows.add(m);
         }
 
@@ -295,16 +305,14 @@ public class StateService {
             councilRows.add(m);
         }
 
-        List<BienBanHoiDong> bienBan = keep(minutes.findAll(), x -> x.maDeTai, ids);
-        // Chủ tịch chưa ký thì điểm còn có thể sửa, nên sinh viên chưa thấy điểm và nội dung biên bản.
-        Set<String> chuaKy = new HashSet<>();
-        if (role.equals("SV")) bienBan.stream().filter(b -> !b.kyChuTich).forEach(b -> chuaKy.add(b.maHd + ":" + b.maDeTai));
-
         List<Map<String, Object>> slotRows = new ArrayList<>();
         for (PhanBoDeTai p : myPhanBo) {
             Map<String, Object> m = asMap(p);
             // danh sách chấm chỉ dùng cho giảng viên trong hội đồng và sinh viên
             if (!manager) councils.findById(p.maHd).ifPresent(h -> m.put("sv_du_cham", defense.examinees(h, p.maDeTai)));
+            // người chưa đủ điều kiện bảo vệ nhận 0 điểm, hội đồng không phải nhập; không nêu lý do riêng
+            if (role.equals("GV")) councils.findById(p.maHd).filter(h -> h.loaiHd.equals("BAO_VE")).ifPresent(h -> m.put("sv_khong_du_dk", defense.examinees(h, p.maDeTai).stream()
+                    .filter(sv -> !vn.edu.hou.fit.doan.common.TopicRules.eligible(users.findById(sv).orElseThrow())).toList()));
             if (chuaKy.contains(p.maHd + ":" + p.maDeTai)) m.put("ket_luan_hd", "CHO_BAO_VE");
             slotRows.add(m);
         }

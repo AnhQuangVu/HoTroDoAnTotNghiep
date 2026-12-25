@@ -1,5 +1,5 @@
 // Xem danh sách người sắp đến hạn hoặc trễ hạn và gửi email nhắc (FR-09.4).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import { saveXlsx } from './exports.js'
 
@@ -8,6 +8,7 @@ export default function Reminders({ notify }) {
   const [sent, setSent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const ask = useRef(null)
 
   async function load() {
     setError('')
@@ -24,13 +25,15 @@ export default function Reminders({ notify }) {
   useEffect(() => { load() }, [])
 
   async function send() {
+    ask.current.close()
     setError('')
     setBusy(true)
     try {
       const res = await api('/admin/reminders', {})
       setData(res.data)
       setSent(true)
-      notify(res.message)
+      if (res.data.da_gui > 0) notify(res.message)
+      else setError(res.data.smtp ? 'Chưa gửi được thư nào. Người nhận chưa có email hoặc máy chủ thư đang lỗi.' : res.message)
     } catch (err) {
       setError(err.message)
     }
@@ -51,11 +54,21 @@ export default function Reminders({ notify }) {
               ...list.map((r) => [r.ma_nd, r.ho_ten, r.email || '', r.viec.join('; ')]),
             ], 'Danh sách nhắc hạn và cảnh báo chậm').catch((e) => setError(e.message))}>Xuất Excel</button>
           )}
-          <button type="button" className="btn small primary" disabled={busy || !list.length} onClick={send}>
+          <button type="button" className="btn small primary" disabled={busy || !list.length} onClick={() => ask.current.showModal()}>
             {busy ? 'Đang xử lý…' : 'Gửi email nhắc hạn'}
           </button>
         </div>
       </div>
+      <dialog ref={ask} aria-label="Xác nhận gửi email nhắc hạn">
+        <div className="assistant">
+          <h3>Gửi email nhắc hạn</h3>
+          <p>Gửi email nhắc cho {list.length} người trong danh sách?</p>
+          <div className="dialog-foot">
+            <button type="button" className="btn ghost" onClick={() => ask.current.close()}>Hủy</button>
+            <button type="button" className="btn primary" onClick={send}>Gửi email</button>
+          </div>
+        </div>
+      </dialog>
       <div className="reminders-body">
         {error && <p role="alert" className="alert">{error}</p>}
         {data && (

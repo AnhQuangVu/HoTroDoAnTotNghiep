@@ -1,7 +1,7 @@
 // Việc đang chờ chính người đăng nhập, kèm hạn của đợt (FR-09.4: nhắc hạn trên màn hình).
 // Dùng lại điều kiện của nút trên từng dòng (rows.js), thêm điều kiện "chưa làm".
 import { cohortOf, defenseDay, closedOn, oldCohort, ROW_ACTIONS, signable } from './rows.js'
-import { canRegister, pendingQuotas } from './modules/dangKy.js'
+import { canRegister, pendingQuotas, ungrouped } from './modules/dangKy.js'
 import { needCouncil } from './modules/hoiDong.js'
 
 const groupOf = (s, t) => s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)
@@ -41,6 +41,7 @@ const RULES = [
   ['Hội đồng', 'Duyệt đơn xin hoãn bảo vệ', 'Duyệt đơn xin hoãn bảo vệ', 'don_hoan_bao_ve', null, null],
   ['Hội đồng', 'Xếp phòng hội đồng', 'Xếp phòng hội đồng', 'hoi_dong', (s, h) => h.trang_thai === 'CHO_XEP_PHONG', 'han_bao_ve'],
   ['Hội đồng', 'Công bố lịch hội đồng', 'Công bố lịch hội đồng', 'hoi_dong', (s, h) => h.trang_thai === 'DA_DUYET_CHO_CONG_BO', 'han_bao_ve'],
+  ['Điểm', 'Chấm điểm hội đồng', 'Chấm điểm hội đồng', 'phan_bo_de_tai_hoi_dong', (s, p) => !s.phieu_cham_hoi_dong?.some((x) => x.ma_hd === p.ma_hd && x.ma_de_tai === p.ma_de_tai && x.ma_gv === s.currentUserId), 'han_bao_ve'],
   ['Điểm', 'Nhập điểm và lập biên bản hội đồng', 'Nhập điểm và lập biên bản hội đồng', 'phan_bo_de_tai_hoi_dong', (s, p) => !scored(s, p), 'han_bao_ve'],
   ['Điểm', 'Ký xác nhận biên bản hội đồng', 'Ký xác nhận biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
   ['Điểm', 'Đối chiếu biên bản giấy', 'Đối chiếu biên bản giấy', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
@@ -101,6 +102,20 @@ export function tasks(state, allowed) {
       const due = again ? null : list.map((t) => cohortOf(state, t)?.[deadline]).filter(Boolean).sort()[0]
       out.push({ module: 'Hội đồng', title, focus: { action: 'Lập hội đồng' }, about: `${list.length} đề tài${again ? `, trong đó ${again} đề tài có sinh viên chờ bảo vệ buổi sau` : ''}`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
     }
+  }
+  // hội đồng đã công bố mà mình phải dự, từ ngày mai trở đi (hôm nay đã có việc chấm điểm)
+  if (state.activeRole === 'GV') {
+    for (const h of state.hoi_dong || []) {
+      const day = h.ca_hop?.slice(0, 10)
+      const days = Math.round((Date.parse(day) - today) / DAY)
+      if (h.trang_thai !== 'DA_CONG_BO' || !(days > 0) || !h.thanh_vien?.some((m) => m.ma_gv === state.currentUserId)) continue
+      out.push({ module: 'Hội đồng', title: 'Dự họp hội đồng', about: `${h.ten_hd}, ${h.ca_hop.slice(11, 16)}${h.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}`, due: day, days })
+    }
+  }
+  if (allowed('Lập nhóm sinh viên')) {
+    const n = ungrouped(state).length
+    const due = state.dot_do_an?.han_dang_ky_nhom
+    if (n) out.push({ module: 'Đăng ký đề tài', title: 'Lập nhóm sinh viên', about: `${n} sinh viên chưa có nhóm`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: { action: 'Lập nhóm sinh viên' } })
   }
   if (allowed('Ký duyệt bảng điểm')) {
     const n = signable(state).length
