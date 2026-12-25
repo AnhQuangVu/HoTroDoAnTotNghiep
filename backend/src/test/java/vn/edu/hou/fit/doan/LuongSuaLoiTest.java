@@ -278,9 +278,22 @@ class LuongSuaLoiTest {
     @Test
     void khongChoBaoVeThiSinhVienDuocBao() throws Exception {
         db.update("INSERT INTO ho_so_bao_ve_bm09 (ma_de_tai, du_dieu_kien_ho_so) VALUES (940,true)");
-        Map<String, Object> d = Map.of("a11", 5, "a22", 0);
+        Map<String, Object> d = Map.of("a11", 5, "a12", 0);
         send(hd, 200, T + "/reviews", Map.of("loai_phieu", "BM07_GVHD", "noi_dung_nhan_xet", "Khong lam duoc", "ket_luan_cho_bao_ve", false, "diem_hd", Map.of(A, d, B, d)));
         assertTrue(read(a, "/notifications").contains("không cho nhóm bảo vệ. Lý do: Khong lam duoc"), read(a, "/notifications"));
+    }
+
+    /** A12 là điểm người hướng dẫn cho trên phiếu nhận xét, không có điểm đề cương. */
+    @Test
+    void phieuHuongDanChoDiemA11VaA12() throws Exception {
+        trangThai("DA_CHAM_BC2");
+        db.update("INSERT INTO ho_so_bao_ve_bm09 (ma_de_tai, du_dieu_kien_ho_so) VALUES (940,true)");
+        db.update("UPDATE diem_hoc_phan_sv SET a11_5 = NULL, a12_10 = NULL WHERE ma_de_tai = 940");
+        Map<String, Object> du = Map.of("a11", 9, "a12", 7.5), thieu = Map.of("a11", 9);
+        assertTrue(send(hd, 422, T + "/reviews", Map.of("loai_phieu", "BM07_GVHD", "noi_dung_nhan_xet", "Tot", "ket_luan_cho_bao_ve", true, "diem_hd", Map.of(A, du, B, thieu))).contains("A11 và A12"));
+        send(hd, 200, T + "/reviews", Map.of("loai_phieu", "BM07_GVHD", "noi_dung_nhan_xet", "Tot", "ket_luan_cho_bao_ve", true, "diem_hd", Map.of(A, du, B, du)));
+        assertEquals("9.00|7.50", diem("a11_5") + "|" + diem("a12_10"));
+        send(hd, 404, T + "/score-outline", Map.of("a12_scores", Map.of(A, 8, B, 8)));
     }
 
     // B2

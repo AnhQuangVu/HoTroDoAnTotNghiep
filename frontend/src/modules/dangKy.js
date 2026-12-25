@@ -1,7 +1,7 @@
 import { api } from '../api.js'
 import { date } from '../labels.js'
 import { closedOn } from '../rows.js'
-import { person, topic, label, lecturers, departments, candidates, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, perStudent, cohortTable, candidateTable, approved, ineligible } from './chung.js'
+import { person, topic, label, lecturers, departments, candidates, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, cohortTable, candidateTable, approved, ineligible } from './chung.js'
 
 const lecturersWithLoad = (s) => {
   const dot = s.dot_do_an?.ma_dot
@@ -54,7 +54,6 @@ const fromForm = (s) => {
 }
 
 // điểm đề cương đã chấm, điền sẵn khi mở lại
-const outlineScores = (s, id) => Object.fromEntries((s.diem_hoc_phan_sv || []).filter((d) => String(d.ma_de_tai) === String(id) && d.a12_10 != null).map((d) => ['a12:' + d.ma_sv, d.a12_10]))
 // nội dung đang có của đề tài, điền sẵn khi nộp lại đề cương
 const outline = (s, id) => {
   const t = topic(s, id) || {}
@@ -276,7 +275,6 @@ export const dangKy = {
     { title: 'Phân công giảng viên hướng dẫn', submitLabel: 'Gửi đề xuất', roles: ['TBM'], path: (v) => `/groups/${v.id}/assign-gvhd`, fields: [Sel('id', 'Nhóm', groups), Sel('ma_gvhd', 'Giảng viên (kèm tải hiện tại)', lecturersWithLoad), Opt('ly_do', 'Lý do (khi đổi người hướng dẫn)')], body: without('id') },
     { title: 'Duyệt phân công GVHD', submitLabel: 'Gửi quyết định', roles: ['BCN'], path: (v) => `/groups/${v.id}/decide-gvhd`, warn: gvhdChange, fields: (_s, v) => [Sel('id', 'Nhóm', (s) => (s.nhom_sv || []).filter((g) => g.ma_gvhd_de_xuat).map((g) => [String(g.ma_nhom), `${g.ten_nhom} (${person(s, g.ma_gvhd_de_xuat)})`])), approve('Quyết định', { yes: 'Duyệt', no: 'Trả lại' }), ...(v.approve === '0' ? [F('ly_do', 'Lý do trả lại', { type: 'textarea' })] : [])], body: without('id') },
     { title: 'Duyệt đề cương', submitLabel: 'Gửi quyết định', roles: ['GV'], read: readOutline, path: (v) => `/topics/${v.id}/approve-outline`, fields: (s, v) => [pickTopic, approve('Quyết định', { no: 'Yêu cầu sửa' }), ...(v.approve === '0' ? [F('ly_do', 'Lý do cần sửa', { type: 'textarea' })] : [])], body: without('id') },
-    { title: 'Chấm điểm đề cương', submitLabel: 'Lưu điểm', roles: ['GV'], initial: (s, v) => outlineScores(s, v.id), path: (v) => `/topics/${v.id}/score-outline`, fields: (s, v) => [pickTopic, ...perStudent(s, v.id, 'a12:', 'Điểm đề cương')], body: (v, s) => ({ a12_scores: collect({ ...outlineScores(s, v.id), ...v }, 'a12:') }) },
     { title: 'Nộp lại đề cương', submitLabel: 'Nộp lại đề cương', roles: ['SV'], warn: (s, v) => { const r = topic(s, v.id)?.yeu_cau_sua_de_cuong; return r ? `Cần sửa: ${r}` : '' }, initial: (s, v) => outline(s, v.id), path: (v) => `/topics/${v.id}/resubmit-outline`, fields: [pickTopic, F('ten_de_tai', 'Tên đề tài'), F('muc_tieu', 'Mục tiêu', { type: 'textarea' }), F('pham_vi', 'Phạm vi', { type: 'textarea' }), F('cong_nghe', 'Công nghệ sử dụng'), F('de_cuong_bm03_url', 'Đề cương mới')], body: ({ id, ...v }, s) => ({ ...outline(s, id), ...v }) },
   ],
 }

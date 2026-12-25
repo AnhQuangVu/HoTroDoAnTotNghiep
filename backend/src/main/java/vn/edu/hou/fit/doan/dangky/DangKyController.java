@@ -93,10 +93,6 @@ public class DangKyController {
         return in == null || in.isEmpty() ? s.approveEligibleList() : s.approveEligibleOne(new Body(in));
     }
 
-    @Operation(summary = "Chấm điểm đề cương (A12)")
-    @PostMapping("/topics/{id}/score-outline")
-    public Res scoreOutline(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.scoreOutline(id, new Body(in)); }
-
     @Operation(summary = "Nộp lại đề cương")
     @PostMapping("/topics/{id}/resubmit-outline")
     public Res resubmit(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.resubmitOutline(id, new Body(in)); }

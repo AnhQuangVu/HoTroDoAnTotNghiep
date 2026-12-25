@@ -245,12 +245,8 @@ class LuongDuyetVaTraLaiTest {
         send(gvu, 409, "/groups/910/add-member", Map.of("ma_sv", "24T9")); // đề cương đã chấm: vào sau sẽ thiếu điểm
         state("MOI_DANG_KY");
         send(gvu, 200, "/groups/910/add-member", Map.of("ma_sv", "24T9"));
-        send(hd, 409, "/topics/910/score-outline", Map.of("a12_scores", Map.of("22A1001D0102", 8, "24T9", 7.5))); // chưa duyệt thì chưa chấm
         send(hd, 200, "/topics/910/approve-outline", Map.of("approve", true));
         assertEquals(0, db.queryForObject("SELECT count(*) FROM diem_hoc_phan_sv WHERE ma_de_tai = 910 AND a12_10 IS NOT NULL", Integer.class));
-        send(hd, 422, "/topics/910/score-outline", Map.of("a12_scores", Map.of("22A1001D0102", 8))); // thiếu một bạn
-        send(hd, 200, "/topics/910/score-outline", Map.of("a12_scores", Map.of("22A1001D0102", 8, "24T9", 7.5)));
-        assertEquals(2, db.queryForObject("SELECT count(*) FROM diem_hoc_phan_sv WHERE ma_de_tai = 910 AND a12_10 IS NOT NULL", Integer.class));
         db.update("DELETE FROM diem_hoc_phan_sv WHERE ma_de_tai = 910");
         db.update("DELETE FROM thanh_vien_nhom WHERE ma_sv = '24T9'");
     }

@@ -103,7 +103,7 @@ export const diem = {
     slotTable,
     { ...topicTable, roles: ['SV', 'GVU'] }, // sinh viên nộp bản chỉnh sửa, Giáo vụ khóa sổ ở bảng này
     { title: 'Biên bản', rows: (s) => s.bien_ban_hoi_dong, cols: [['Hội đồng', 'ma_hd'], ['Đề tài', 'ma_de_tai'], ['Yêu cầu chỉnh sửa', 'yeu_cau_chinh_sua'], ['Chủ tịch ký', 'ky_chu_tich'], ['Đã đối chiếu', 'giao_vu_doi_chieu_ban_cung'], ['Sai lệch chờ sửa', 'sai_lech']] },
-    { title: 'Điểm học phần', rows: (s) => s.diem_hoc_phan_sv, cols: [['Đề tài', 'ma_de_tai'], ['Sinh viên', 'ma_sv'], ['Quá trình 5% (A11)', 'a11_5'], ['Đề cương 10% (A12)', 'a12_10'], ['BC1 15% (A13)', 'a13_15'], ['BC2 15% (A14)', 'a14_15'], ['Bảo vệ 55% (A22)', 'a22_55'], ['Tổng kết', 'diem_tong_ket'], ['Kết quả', 'ket_qua_bao_ve'], ['Khoa ký', 'bcn_ky_duyet'], ['Khóa sổ', 'da_khoa_so_hoc_phan']] },
+    { title: 'Điểm học phần', rows: (s) => s.diem_hoc_phan_sv, cols: [['Đề tài', 'ma_de_tai'], ['Sinh viên', 'ma_sv'], ['Quá trình 5% (A11)', 'a11_5'], ['Người hướng dẫn 10% (A12)', 'a12_10'], ['BC1 15% (A13)', 'a13_15'], ['BC2 15% (A14)', 'a14_15'], ['Bảo vệ 55% (A22)', 'a22_55'], ['Tổng kết', 'diem_tong_ket'], ['Kết quả', 'ket_qua_bao_ve'], ['Khoa ký', 'bcn_ky_duyet'], ['Khóa sổ', 'da_khoa_so_hoc_phan']] },
     { title: 'Giấy xác nhận chỉnh sửa sau bảo vệ', kind: 'bm11', rows: (s) => s.xac_nhan_chinh_sua_bm11, cols: [['Đề tài', 'ma_de_tai'], ['Nội dung đã sửa', 'noi_dung_da_sua'], ['GVHD', 'xac_nhan_gvhd'], ['Thư ký', 'xac_nhan_thu_ky_hd'], ['Giáo vụ', 'giao_vu_nhan_luu_chieu'], ['Cần sửa tiếp', 'yeu_cau_sua_tiep']] },
     { ...topicTable, roles: ['GV', 'TBM', 'BCN', 'ADMIN'] },
   ],

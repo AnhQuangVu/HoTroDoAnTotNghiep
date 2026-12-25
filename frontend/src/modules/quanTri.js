@@ -71,7 +71,7 @@ export const quanTri = {
       },
       fields: [
         ['a11', 'A11 – Quá trình hướng dẫn (0 đến 1)'],
-        ['a12', 'A12 – Đề cương (0 đến 1)'],
+        ['a12', 'A12 – Điểm người hướng dẫn (0 đến 1)'],
         ['a13', 'A13 – Báo cáo giữa kỳ (BC1) (0 đến 1)'],
         ['a14', 'A14 – Báo cáo chuyên môn (BC2) (0 đến 1)'],
         ['a22', 'A22 – Bảo vệ (phản biện và hội đồng) (0 đến 1)'],

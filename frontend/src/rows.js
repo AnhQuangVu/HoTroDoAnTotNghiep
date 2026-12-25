@@ -209,7 +209,6 @@ export const ROW_ACTIONS = {
   'Phân công giảng viên hướng dẫn': byId('group', 'ma_nhom', 'Phân công GVHD', (g, s) => { const t = s.de_tai?.find((x) => x.ma_nhom === g.ma_nhom); return ofDepartment(s, g.ma_bo_mon) && (!t || (rank(t) <= 4 && !signed(s, t, 'BM07_GVHD'))) }),
   'Duyệt phân công GVHD': byId('group', 'ma_nhom', 'Duyệt GVHD', (g) => !!g.ma_gvhd_de_xuat),
   'Duyệt đề cương': topic('Duyệt đề cương', (t, s) => t.trang_thai_de_tai === 'MOI_DANG_KY' && supervises(s, t)),
-  'Chấm điểm đề cương': topic('Chấm điểm đề cương', (t, s) => !!t.de_cuong_duyet && !['MOI_DANG_KY', 'CHO_SUA_DE_CUONG'].includes(t.trang_thai_de_tai) && rank(t) <= 5 && supervises(s, t) && !s.diem_hoc_phan_sv?.some((d) => d.ma_de_tai === t.ma_de_tai && d.diem_tong_ket != null)),
   'Nộp lại đề cương': topic('Nộp lại đề cương', (t) => t.trang_thai_de_tai === 'CHO_SUA_DE_CUONG'),
   'Đề nghị đổi tên đề tài': topic('Đề nghị đổi tên', (t, s) => rank(t) >= 2 && rank(t) <= 3
     && !s.yeu_cau_doi_de_tai?.some((y) => y.ma_de_tai === t.ma_de_tai && ['CHO_GVHD', 'CHO_KHOA'].includes(y.trang_thai))),

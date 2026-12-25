@@ -171,7 +171,6 @@ Tên nhóm trùng với tên nhóm trên Swagger UI. `POST /api/admin/cohort` d�
 | POST | `/api/groups/{id}/remove-member` | SV, GVU, BCN | Sinh viên này không thuộc nhóm.; Không thể rút nhóm trưởng. Hãy nhờ Giáo vụ Khoa đổi nhóm trưởng trước.; Đề cương đã được duyệt, không thể thay đổi thành viên nhóm. |
 | POST | `/api/topics` | SV | Vui lòng nhập tên đề tài và tải lên tệp đề cương BM-03.; Bạn chưa thuộc nhóm nào trong đợt này.; Nhóm phải được phân công GVHD trước khi đăng ký đề tài (QT-02 → QT-03).; Nhóm này đã đăng ký đề tài rồi. |
 | POST | `/api/topics/{id}/approve-outline` | GV | Chỉ GVHD của đề tài mới được duyệt đề cương.; Đề cương này không ở trạng thái chờ duyệt.; Vui lòng ghi rõ nội dung cần sinh viên chỉnh sửa.; Thành công: Đã duyệt đề cương. Đề tài chờ Ban Chủ nhiệm Khoa phê duyệt.; Thành công: Đã gửi yêu cầu chỉnh sửa đề cương. |
-| POST | `/api/topics/{id}/score-outline` | GV | Chỉ giảng viên hướng dẫn của đề tài mới được chấm điểm đề cương.; Đề cương chưa được duyệt nên chưa chấm điểm được.; Vui lòng nhập điểm đề cương cho tất cả thành viên (thang 0–10).; Đã có điểm tổng kết, không sửa điểm đề cương được nữa.; Thành công: Đã lưu điểm đề cương. |
 | POST | `/api/topics/{id}/resubmit-outline` | — | Đề cương hiện không có yêu cầu chỉnh sửa.; Vui lòng tải lên bản đề cương đã chỉnh sửa.; Thành công: Đã nộp lại đề cương, chờ giảng viên hướng dẫn duyệt. Sửa được `ten_de_tai`, `muc_tieu`, `pham_vi`, `cong_nghe`; ô không gửi giữ nguyên. |
 
 ### 3. Quản lý thực hiện đề tài

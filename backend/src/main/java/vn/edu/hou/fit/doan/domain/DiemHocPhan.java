@@ -26,8 +26,6 @@ public class DiemHocPhan {
     public BigDecimal a13_15;
     @Column(name = "a14_15") @JsonProperty("a14_15")
     public BigDecimal a14_15;
-    @Column(name = "a22_gvhd") @JsonProperty("a22_gvhd")
-    public BigDecimal a22Gvhd;
     @Column(name = "diem_tbc_hd") @JsonProperty("diem_tbc_hd")
     public BigDecimal diemTbcHd;
     @Column(name = "a22_55") @JsonProperty("a22_55")

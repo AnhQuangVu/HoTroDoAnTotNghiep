@@ -529,25 +529,6 @@ public class DangKyService {
         return Res.ok("Đã gửi yêu cầu chỉnh sửa đề cương.");
     }
 
-    /** Chấm điểm đề cương A12 (2.13): việc riêng, làm sau khi đã duyệt đề cương và trước khi có điểm tổng kết. */
-    public Res scoreOutline(long id, Body in) {
-        me.require("GV");
-        var t = rules.topic(id);
-        if (!me.id().equals(t.nhom().maGvhd)) throw ApiException.cam("Chỉ giảng viên hướng dẫn của đề tài mới được chấm điểm đề cương.");
-        if (!Boolean.TRUE.equals(t.dt().deCuongDuyet) || List.of("MOI_DANG_KY", "CHO_SUA_DE_CUONG").contains(t.dt().trangThaiDeTai)) throw ApiException.xungDot("Đề cương chưa được duyệt nên chưa chấm điểm được.");
-        if (TopicRules.rank(t.dt()) >= 6) throw ApiException.xungDot("Đề tài đã bảo vệ, không sửa điểm đề cương được nữa.");
-        Map<String, Object> a12 = in.map("a12_scores"), cu = new LinkedHashMap<>();
-        for (String sv : rules.memberIds(t.dt().maNhom)) {
-            if (!Body.isNumber(a12.get(sv))) throw ApiException.sai("Vui lòng nhập điểm đề cương cho tất cả thành viên (thang 0–10).");
-            DiemHocPhan d = rules.editableScore(id, sv);
-            if (d.diemTongKet != null) throw ApiException.xungDot("Đã có điểm tổng kết, không sửa điểm đề cương được nữa.");
-            if (d.a12_10 != null) cu.put(sv, d.a12_10);
-            d.a12_10 = Body.score(a12.get(sv));
-        }
-        audit.log("CHAM_DIEM_DE_CUONG", "de_tai", id, cu.isEmpty() ? null : Map.of("a12", cu), Map.of("a12", a12));
-        return Res.ok("Đã lưu điểm đề cương.");
-    }
-
     /** QT-04: Ban Chủ nhiệm Khoa phê duyệt đề tài. */
     public Res approveTopic(long id, Body in) {
         me.require("BCN");

@@ -19,7 +19,6 @@ const RULES = [
   ['Đăng ký đề tài', 'Phân công giảng viên hướng dẫn', 'Phân công giảng viên hướng dẫn', 'nhom_sv', (s, g) => !g.ma_gvhd && !g.ma_gvhd_de_xuat, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt phân công GVHD', 'Duyệt phân công GVHD', 'nhom_sv', null, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt đề cương', 'Duyệt đề cương', 'de_tai', null, 'han_nop_de_cuong'],
-  ['Đăng ký đề tài', 'Chấm điểm đề cương', 'Chấm điểm đề cương', 'de_tai', (s, t) => groupOf(s, t)?.thanh_vien.some((m) => s.diem_hoc_phan_sv?.find((d) => d.ma_de_tai === t.ma_de_tai && d.ma_sv === m.ma_sv)?.a12_10 == null), null],
   ['Đăng ký đề tài', 'Nộp lại đề cương', 'Sửa và nộp lại đề cương', 'de_tai', null, 'han_nop_de_cuong'],
   ['Thực hiện đề tài', 'Duyệt đổi tên đề tài', 'Duyệt đổi tên đề tài', 'yeu_cau_doi_de_tai', null, 'han_doi_de_tai'],
   ['Thực hiện đề tài', 'Xét điều kiện dự báo cáo BC1, BC2', 'Xét điều kiện dự BC1', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DANG_THUC_HIEN', 'han_nop_bc1'],

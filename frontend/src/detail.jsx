@@ -126,7 +126,7 @@ export default function TopicDetail({ topic, state }) {
                 </li>
               ))} />
               <Block title={defenses.length > 1 ? 'Điểm học phần (kết quả mới nhất)' : 'Điểm học phần'} rows={of('diem_hoc_phan_sv').map((d) => (
-                <li key={d.ma_sv}>{person(d.ma_sv)}: quá trình {d.a11_5 ?? '—'}, đề cương {d.a12_10 ?? '—'}, BC1 {d.a13_15 ?? '—'}, BC2 {d.a14_15 ?? '—'}, bảo vệ {d.a22_55 ?? '—'}, tổng kết <b>{d.diem_tong_ket ?? '—'}</b></li>
+                <li key={d.ma_sv}>{person(d.ma_sv)}: quá trình {d.a11_5 ?? '—'}, người hướng dẫn {d.a12_10 ?? '—'}, BC1 {d.a13_15 ?? '—'}, BC2 {d.a14_15 ?? '—'}, bảo vệ {d.a22_55 ?? '—'}, tổng kết <b>{d.diem_tong_ket ?? '—'}</b></li>
               ))} />
               {progress.length > 0 && <Block title="Hội đồng báo cáo tiến độ" rows={progress.map((p) => attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd))} />}
               {defenses.length === 0 && <Block title="Bảo vệ" rows={[]} />}

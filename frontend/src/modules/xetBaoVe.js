@@ -12,7 +12,7 @@ const savedReview = (s, id) => {
   for (const d of s.diem_hoc_phan_sv || []) {
     if (n.loai_phieu !== 'BM07_GVHD' || String(d.ma_de_tai) !== String(id)) continue
     if (d.a11_5 != null) out['a11:' + d.ma_sv] = d.a11_5
-    if (d.a22_gvhd != null) out['a22:' + d.ma_sv] = d.a22_gvhd
+    if (d.a12_10 != null) out['a12:' + d.ma_sv] = d.a12_10
   }
   for (const d of s.diem_phan_bien_sv || []) if (d.ma_nx === n.ma_nx) out['pb:' + d.ma_sv] = d.diem_phan_bien
   return out
@@ -53,7 +53,7 @@ export const xetBaoVe = {
         return [pickTopic, F('noi_dung_nhan_xet', 'Nhận xét', { type: 'textarea' }),
           Opt('cau_hoi', guide ? 'Câu hỏi (mỗi dòng một câu)' : 'Câu hỏi phản biện (mỗi dòng một câu, ít nhất 2 câu khi cho bảo vệ)', { type: 'textarea' }),
           approve('Kết luận', { yes: 'Cho bảo vệ', no: 'Không cho bảo vệ' }),
-          ...(guide ? [...perStudent(s, v.id, 'a11:', 'Điểm quá trình (A11)'), ...perStudent(s, v.id, 'a22:', 'Điểm bảo vệ do người hướng dẫn chấm (A22)')] : perStudent(s, v.id, 'pb:', 'Điểm phản biện'))]
+          ...(guide ? [...perStudent(s, v.id, 'a11:', 'Điểm quá trình (A11)'), ...perStudent(s, v.id, 'a12:', 'Điểm người hướng dẫn cho trước bảo vệ (A12)')] : perStudent(s, v.id, 'pb:', 'Điểm phản biện'))]
       },
       body: (given, s) => {
         const saved = savedReview(s, given.id) // phiếu đã lưu được điền sẵn, chỉ ô vừa sửa mới có trong given
@@ -61,7 +61,7 @@ export const xetBaoVe = {
         return {
           loai_phieu: reviewKind(s, v.id), noi_dung_nhan_xet: v.noi_dung_nhan_xet, ket_luan_cho_bao_ve: given.approve ?? saved.approve === '1',
           cau_hoi_phan_bien: (v.cau_hoi || '').split('\n').filter(Boolean),
-          diem_hd: Object.fromEntries(students(s, v.id).map((sv) => [sv, { a11: v['a11:' + sv], a22: v['a22:' + sv] }])), diem_pb: collect(v, 'pb:'),
+          diem_hd: Object.fromEntries(students(s, v.id).map((sv) => [sv, { a11: v['a11:' + sv], a12: v['a12:' + sv] }])), diem_pb: collect(v, 'pb:'),
         }
       },
     },

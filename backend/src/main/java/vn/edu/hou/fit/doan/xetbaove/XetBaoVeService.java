@@ -313,16 +313,12 @@ public class XetBaoVeService {
         if (!agree && inDefenseCouncil(id)) throw ApiException.xungDot("Đề tài đã được xếp vào hội đồng bảo vệ, không đổi kết luận được nữa.");
 
         List<String> team = rules.memberIds(t.dt().maNhom);
-        Map<String, Object> hd = in.map("diem_hd");   // BM-07: {ma_sv: {a11, a22}}
+        Map<String, Object> hd = in.map("diem_hd");   // BM-07: {ma_sv: {a11, a12}}
         Map<String, Object> pb = in.map("diem_pb");   // BM-08: {ma_sv: điểm}
         if (agree) {
             for (String sv : team) {
-                if (bm07 && (!Body.isNumber(Body.asMap(hd.get(sv)).get("a11")) || !Body.isNumber(Body.asMap(hd.get(sv)).get("a22")))) {
-                    throw ApiException.sai("Phiếu nhận xét hướng dẫn phải có điểm A11 và A22 của tất cả sinh viên (thang 0–10).");
-                }
-                // thiếu điểm đề cương thì điểm tổng kết tính sai, nên phải chấm xong trước khi cho bảo vệ
-                if (bm07 && rules.editableScore(id, sv).a12_10 == null) {
-                    throw ApiException.xungDot("Bạn chưa chấm điểm đề cương cho nhóm này. Hãy vào Đăng ký đề tài, bấm Chấm điểm đề cương rồi lập phiếu nhận xét.");
+                if (bm07 && (!Body.isNumber(Body.asMap(hd.get(sv)).get("a11")) || !Body.isNumber(Body.asMap(hd.get(sv)).get("a12")))) {
+                    throw ApiException.sai("Phiếu nhận xét hướng dẫn phải có điểm A11 và A12 của tất cả sinh viên (thang 0–10).");
                 }
                 if (!bm07 && !Body.isNumber(pb.get(sv))) throw ApiException.sai("Vui lòng nhập điểm phản biện cho tất cả sinh viên (thang 0–10).");
             }
@@ -339,10 +335,10 @@ public class XetBaoVeService {
         for (String sv : team) {
             if (bm07) {
                 Map<String, Object> s = Body.asMap(hd.get(sv));
-                if (!Body.isNumber(s.get("a11")) && !Body.isNumber(s.get("a22"))) continue;
+                if (!Body.isNumber(s.get("a11")) && !Body.isNumber(s.get("a12"))) continue;
                 DiemHocPhan d = rules.editableScore(id, sv);
                 if (Body.isNumber(s.get("a11"))) d.a11_5 = Body.score(s.get("a11"));
-                if (Body.isNumber(s.get("a22"))) d.a22Gvhd = Body.score(s.get("a22"));
+                if (Body.isNumber(s.get("a12"))) d.a12_10 = Body.score(s.get("a12"));
             } else if (Body.isNumber(pb.get(sv))) {
                 DiemPhanBien d = reviewScores.findByMaNxAndMaSv(n.maNx, sv).orElseGet(DiemPhanBien::new);
                 d.maNx = n.maNx;

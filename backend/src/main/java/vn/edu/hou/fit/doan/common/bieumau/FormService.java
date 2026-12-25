@@ -320,11 +320,11 @@ public class FormService {
         students(d, t).bold("Nội dung nhận xét").p(n.noiDungNhanXet)
                 .bold("Kết luận: " + (n.ketLuanChoBaoVe ? "ĐỒNG Ý" : "KHÔNG ĐỒNG Ý") + " cho sinh viên bảo vệ.")
                 .bold("Điểm đánh giá cho từng sinh viên");
-        List<List<String>> rows = new ArrayList<>(List.of(List.of("Sinh viên", "A11 – Tuân thủ kế hoạch (5%)", "Bằng chữ", "A22 – Báo cáo tổng kết", "Bằng chữ")));
+        List<List<String>> rows = new ArrayList<>(List.of(List.of("Sinh viên", "A11 – Tuân thủ kế hoạch (5%)", "Bằng chữ", "A12 – Điểm người hướng dẫn (10%)", "Bằng chữ")));
         for (NguoiDung sv : team(t)) {
             var s = score(t, sv);
-            BigDecimal a11 = s.map(z -> z.a11_5).orElse(null), a22 = s.map(z -> z.a22Gvhd).orElse(null);
-            rows.add(List.of(sv.hoTen, num(a11), words(a11), num(a22), words(a22)));
+            BigDecimal a11 = s.map(z -> z.a11_5).orElse(null), a12 = s.map(z -> z.a12_10).orElse(null);
+            rows.add(List.of(sv.hoTen, num(a11), words(a11), num(a12), words(a12)));
         }
         NguoiDung gv = user(n.maGv);
         d.table(rows).p("Người hướng dẫn: " + gv.hoTen + "    Học vị: " + blank(gv.hocVi))
