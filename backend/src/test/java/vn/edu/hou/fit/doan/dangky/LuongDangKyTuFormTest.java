@@ -86,7 +86,10 @@ class LuongDangKyTuFormTest {
         Map<String, Object> ghep = Map.of("members", thieu, "ma_truong_nhom", "23T0000005", "ma_bo_mon", "CNPM");
         send(gvu, 409, "/groups", ghep); // Khoa chưa duyệt danh sách
         send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_ky_su", 130, "so_tc_cu_nhan", 110));
+        String choDuyet = "Ban Chủ nhiệm Khoa";
+        assertTrue(send(gvu, 409, "/course-registration/send-accounts", Map.of("ma_sv", "23T0000001")).at("/message").asText().contains(choDuyet), "đủ điều kiện nhưng Khoa chưa duyệt thì chưa gửi");
         send(bcn, 200, "/course-registration/approve", Map.of());
+        assertTrue(send(gvu, 409, "/course-registration/send-accounts", Map.of("ma_sv", "23T0000001")).at("/message").asText().contains("SMTP"), "Khoa duyệt rồi thì chỉ còn thiếu máy chủ thư");
 
         send(sv, 403, "/groups", ghep);
         send(sv, 403, "/groups/from-form", Map.of("ma_bo_mon", "DPT"));

@@ -20,9 +20,9 @@ export const councilTopics = (s, v) => (s.phan_bo_de_tai_hoi_dong || []).filter(
 // chỉ danh sách đăng ký của đợt hiện tại; máy chủ từ chối xét sinh viên đăng ký ở đợt khác
 export const candidates = (s) => (s.nguoi_dung || []).filter((u) => u.dk_trang_thai && u.dk_ma_dot === s.dot_do_an?.ma_dot)
 
-// sinh viên có đơn xét riêng được duyệt thì coi như đủ điều kiện; khớp với NhapDangKyService.duDieuKien
+// sinh viên có đơn xét riêng được duyệt thì coi như Khoa đã duyệt; khớp với NhapDangKyService.daDuyet
 const petitioned = (s, u) => (s.don_bm01 || []).some((d) => d.ma_sv === u.ma_nd && d.trang_thai === 'DA_DUYET')
-export const eligible = (s) => candidates(s).filter((u) => ['DU_DK', 'DA_DUYET'].includes(u.dk_trang_thai) || petitioned(s, u))
+export const approved = (s) => candidates(s).filter((u) => u.dk_trang_thai === 'DA_DUYET' || petitioned(s, u))
 export const ineligible = (s) => candidates(s).filter((u) => u.dk_trang_thai === 'KHONG_DU_DK' && !petitioned(s, u))
 
 export const F = (name, text, more = {}) => ({ name, label: text, required: true, ...more })

@@ -10,6 +10,8 @@ import java.util.function.IntPredicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailParseException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -63,7 +65,7 @@ public class ReminderService {
         this.councils = councils;
         this.slots = slots;
         this.seats = seats;
-        this.from = from.isBlank() ? user : from;
+        this.from = !from.isBlank() ? from : !user.isBlank() ? user : "fithou@localhost";
         if (host.isBlank()) {
             this.mail = null;
             return;
@@ -74,6 +76,9 @@ public class ReminderService {
         var p = mail.getJavaMailProperties();
         p.put("mail.smtp.connectiontimeout", "5000");
         p.put("mail.smtp.timeout", "10000");
+        // khai sẵn tên máy và người gửi: không khai thì mỗi thư phải chờ Windows tra tên máy vài giây
+        p.put("mail.smtp.localhost", "localhost");
+        p.put("mail.from", this.from);
         if (!user.isBlank()) {
             mail.setUsername(user);
             mail.setPassword(password);
@@ -85,20 +90,34 @@ public class ReminderService {
 
     public boolean configured() { return mail != null; }
 
-    /** Gửi một thư; không gửi được thì trả false và ghi nhật ký máy chủ (không ghi nội dung thư). */
-    public boolean sendMail(String to, String subject, String text) {
-        if (mail == null) return false;
-        var message = new SimpleMailMessage();
-        message.setFrom(from);
-        message.setTo(to);
-        message.setSubject(subject);
-        message.setText(text);
+    public record Thu(String to, String subject, String text) {}
+
+    /** Gửi nhiều thư trong một lần kết nối; trả về từng thư gửi được hay không, ghi nhật ký máy chủ (không ghi nội dung thư). */
+    public List<Boolean> sendMails(List<Thu> list) {
+        if (mail == null) return Collections.nCopies(list.size(), false);
+        if (list.isEmpty()) return List.of();
+        var messages = list.stream().map(t -> {
+            var m = new SimpleMailMessage();
+            m.setFrom(from);
+            m.setTo(t.to());
+            m.setSubject(t.subject());
+            m.setText(t.text());
+            return m;
+        }).toList();
         try {
-            mail.send(message);
-            return true;
+            mail.send(messages.toArray(SimpleMailMessage[]::new));
+            return Collections.nCopies(list.size(), true);
+        } catch (MailParseException ex) {
+            // một địa chỉ sai làm cả đợt chưa gửi thư nào: gửi lại từng thư để chỉ thư đó bị bỏ
+            if (list.size() > 1) return list.stream().map(t -> sendMails(List.of(t)).get(0)).toList();
+            LOG.warn("Địa chỉ email không hợp lệ.");
+            return List.of(false);
+        } catch (MailSendException ex) {
+            LOG.warn("Máy chủ thư từ chối {}/{} thư.", ex.getFailedMessages().size(), list.size());
+            return messages.stream().map(m -> !ex.getFailedMessages().containsKey(m)).toList();
         } catch (RuntimeException ex) {
             LOG.warn("Máy chủ thư từ chối: {}", ex.getClass().getSimpleName());
-            return false;
+            return Collections.nCopies(list.size(), false);
         }
     }
 
@@ -216,23 +235,24 @@ public class ReminderService {
 
     public Result send(Map<String, List<String>> tasks) {
         List<Recipient> items = new ArrayList<>();
-        int sent = 0;
+        List<NguoiDung> nhan = new ArrayList<>();
         for (var e : tasks.entrySet()) {
             NguoiDung u = users.findById(e.getKey()).orElse(null);
             if (u == null || u.email == null || Boolean.TRUE.equals(u.trangThaiKhoa)) {
                 items.add(new Recipient(e.getKey(), u != null ? u.hoTen : e.getKey(), u != null ? u.email : null, e.getValue(), false));
-                continue;
+            } else {
+                nhan.add(u);
             }
-            boolean ok = false;
-            if (mail != null) {
-                ok = sendMail(u.email, "[FITHOU] Nhắc hạn đồ án, khóa luận tốt nghiệp", "Chào " + u.hoTen + ",\n\nBạn còn các việc sau:\n- " + String.join("\n- ", e.getValue())
-                        + "\n\nVui lòng đăng nhập hệ thống để thực hiện. Đây là thư tự động, không cần trả lời.");
-                if (ok) sent++;
-                else LOG.warn("Không gửi được thư nhắc hạn tới tài khoản {}.", u.maNd);
-            }
-            items.add(new Recipient(u.maNd, u.hoTen, u.email, e.getValue(), ok));
         }
-        return new Result(tasks.size(), sent, items);
+        List<Boolean> ok = sendMails(nhan.stream().map(u -> new Thu(u.email, "[FITHOU] Nhắc hạn đồ án, khóa luận tốt nghiệp",
+                "Chào " + u.hoTen + ",\n\nBạn còn các việc sau:\n- " + String.join("\n- ", tasks.get(u.maNd))
+                        + "\n\nVui lòng đăng nhập hệ thống để thực hiện. Đây là thư tự động, không cần trả lời.")).toList());
+        for (int i = 0; i < nhan.size(); i++) {
+            NguoiDung u = nhan.get(i);
+            if (mail != null && !ok.get(i)) LOG.warn("Không gửi được thư nhắc hạn tới tài khoản {}.", u.maNd);
+            items.add(new Recipient(u.maNd, u.hoTen, u.email, tasks.get(u.maNd), ok.get(i)));
+        }
+        return new Result(tasks.size(), (int) ok.stream().filter(x -> x).count(), items);
     }
 
     public Result sendUpcoming() { return send(pending(n -> n <= WINDOW, true)); }

@@ -1,5 +1,6 @@
 package vn.edu.hou.fit.doan.dangky;
 
+import vn.edu.hou.fit.doan.tracuu.ReminderService;
 import vn.edu.hou.fit.doan.tracuu.SimilarityService;
 import java.math.BigDecimal;
 import java.util.*;
@@ -30,6 +31,7 @@ public class DangKyService {
     private final DiemHocPhanRepo scores;
     private final SimilarityService similarity;
     private final TopicRules rules;
+    private final ReminderService mail;
     private final AuditService audit;
     private final Me me;
 
@@ -37,7 +39,8 @@ public class DangKyService {
                          BoMonRepo departments, NguoiDungRepo users, DeTaiRepo topics, LichSuTaiLieuRepo history,
                          DiemHocPhanRepo scores, SimilarityService similarity,
                          TopicRules rules, AuditService audit, Me me, DotDoAnRepo cohorts, NhanXetRepo reviews,
-                         PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats, HoiDongRepo councils) {
+                         PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats, HoiDongRepo councils, ReminderService mail) {
+        this.mail = mail;
         this.cohorts = cohorts;
         this.reviews = reviews;
         this.slots = slots;
@@ -323,7 +326,25 @@ public class DangKyService {
         g.trangThaiNhom = "DA_PHAN_GVHD";
         wishes.findByMaNhom(maNhom).forEach(w -> w.trangThai = w.maGv.equals(gv) ? "DUOC_CHON" : "TU_CHOI");
         audit.log("PHAN_CONG_GVHD_UC09A", "nhom_sv", maNhom, Collections.singletonMap("ma_gvhd", old), Map.of("ma_gvhd", gv));
-        return Res.ok("Đã duyệt phân công giảng viên hướng dẫn.");
+        groups.flush(); // dữ liệu ghi được rồi mới gửi thư
+        return Res.ok("Đã duyệt phân công giảng viên hướng dẫn." + baoGiangVien(g, gv));
+    }
+
+    /** Khoa duyệt xong thì báo giảng viên qua email. Thư không gửi được thì quyết định duyệt vẫn giữ, chỉ nói rõ trong thông báo. */
+    private String baoGiangVien(NhomSv g, String gv) {
+        NguoiDung u = users.findById(gv).orElseThrow();
+        if (!mail.configured()) return " Chưa cấu hình máy chủ thư nên chưa gửi được email báo giảng viên.";
+        StringBuilder ds = new StringBuilder();
+        for (ThanhVienNhom m : members.findByMaNhom(g.maNhom)) {
+            NguoiDung sv = users.findById(m.maSv).orElseThrow();
+            ds.append("\n- ").append(sv.hoTen).append(" (").append(sv.maNd).append(")");
+            if (sv.lopHanhChinh != null) ds.append(", lớp ").append(sv.lopHanhChinh);
+            if (Boolean.TRUE.equals(m.laTruongNhom)) ds.append(", nhóm trưởng");
+        }
+        boolean ok = u.email != null && !u.email.isBlank() && mail.sendMails(List.of(new ReminderService.Thu(u.email, "[FITHOU] Phân công hướng dẫn: " + g.tenNhom,
+                "Kính gửi thầy/cô " + u.hoTen + ",\n\nBan Chủ nhiệm Khoa đã duyệt phân công thầy/cô hướng dẫn nhóm sinh viên sau, đợt " + g.maDot + ".\n\nTên nhóm: " + g.tenNhom + "\nThành viên:" + ds
+                        + "\n\nThầy/cô đăng nhập hệ thống để xem nhóm và duyệt đề cương khi nhóm nộp. Đây là thư tự động, không cần trả lời."))).get(0);
+        return ok ? " Đã gửi email báo " + u.hoTen + "." : " Chưa gửi được email báo " + u.hoTen + ".";
     }
 
     private void kiemTraGvhd(NhomSv g, String gv, String lyDo) {

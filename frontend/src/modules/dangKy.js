@@ -1,7 +1,7 @@
 import { api } from '../api.js'
 import { date } from '../labels.js'
 import { closedOn } from '../rows.js'
-import { person, topic, label, lecturers, departments, candidates, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, perStudent, cohortTable, candidateTable, eligible, ineligible } from './chung.js'
+import { person, topic, label, lecturers, departments, candidates, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, perStudent, cohortTable, candidateTable, approved, ineligible } from './chung.js'
 
 const lecturersWithLoad = (s) => {
   const dot = s.dot_do_an?.ma_dot
@@ -61,8 +61,8 @@ const outline = (s, id) => {
   return { ten_de_tai: t.ten_de_tai || '', muc_tieu: t.muc_tieu || '', pham_vi: t.pham_vi || '', cong_nghe: t.cong_nghe || '' }
 }
 
-// sinh viên đủ điều kiện mà chưa được gửi tài khoản
-const waitingAccount = (s) => eligible(s).filter((u) => !u.da_cap_tai_khoan)
+// sinh viên Khoa đã duyệt mà chưa được gửi tài khoản
+const waitingAccount = (s) => approved(s).filter((u) => !u.da_cap_tai_khoan)
 const myDepartment = (s) => s.bo_mon?.find((b) => b.ma_bo_mon === s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)?.ma_bo_mon)
 const myQuota = (s) => ({ ma_bo_mon: myDepartment(s)?.ma_bo_mon || '', value: String(myDepartment(s)?.dinh_muc_de_xuat ?? '') })
 export const pendingQuotas = (s) => (s.bo_mon || []).filter((b) => b.dinh_muc_de_xuat !== b.dinh_muc_duyet)
@@ -188,7 +188,7 @@ export const dangKy = {
     { title: 'Nhập danh sách đăng ký và tạo tài khoản', roles: ['GVU'], submitLabel: 'Nhập danh sách', path: () => '/course-registration/import', fields: [F('rows', 'Tệp Excel xuất từ form đăng ký', { type: 'xlsx' })], confirm: 'Học phí và kỷ luật của sinh viên mới được để là đạt. Ai còn nợ học phí hoặc đang bị kỷ luật thì ghi nhận lại trước khi rà soát.' },
     {
       title: 'Thêm sinh viên vào danh sách đăng ký', roles: ['GVU'], submitLabel: 'Thêm sinh viên', grid: true, send: addStudent,
-      confirm: 'Học phí và kỷ luật được để là đạt; nếu bạn này còn nợ hoặc đang bị kỷ luật thì ghi nhận lại trước khi rà soát. Mật khẩu được gửi qua email ở bước “Gửi tài khoản cho sinh viên”.',
+      confirm: 'Học phí và kỷ luật được để là đạt; nếu bạn này còn nợ hoặc đang bị kỷ luật thì ghi nhận lại trước khi rà soát. Mật khẩu được gửi qua email sau khi Khoa duyệt.',
       validate: (v, s) => {
         const ma = v.ma_sv.trim().toUpperCase()
         return candidates(s).some((u) => u.ma_nd.toUpperCase() === ma) ? `Mã ${ma} đã có trong danh sách đăng ký của đợt này.` : ''
@@ -203,9 +203,12 @@ export const dangKy = {
       ],
     },
     { title: 'Gửi tài khoản cho sinh viên', roles: ['GVU'], submitLabel: 'Gửi email', initial: () => ({ ma_sv: 'TAT_CA' }), confirm: 'Mỗi sinh viên nhận tên đăng nhập và mật khẩu tạm mới qua email. Mật khẩu tạm gửi trước đó (nếu có) hết hiệu lực.',
-      warn: (s) => (ineligible(s).length ? `${ineligible(s).length} sinh viên chưa đủ điều kiện không được gửi. Xem ở thẻ “Chưa đủ điều kiện”.` : ''),
+      warn: (s) => {
+        const n = candidates(s).length - approved(s).length
+        return n ? `${n} sinh viên chưa được Ban Chủ nhiệm Khoa duyệt nên chưa gửi được.` : ''
+      },
       path: () => '/course-registration/send-accounts',
-      fields: [Sel('ma_sv', 'Gửi cho', (s) => [['TAT_CA', `Tất cả sinh viên đủ điều kiện chưa có tài khoản (${waitingAccount(s).length} bạn)`], ...eligible(s).map((u) => [u.ma_nd, `${label(u)[1]}${u.da_cap_tai_khoan ? ' · đã có tài khoản' : ''}`])])],
+      fields: [Sel('ma_sv', 'Gửi cho', (s) => [['TAT_CA', `Tất cả sinh viên Khoa đã duyệt, chưa có tài khoản (${waitingAccount(s).length} bạn)`], ...approved(s).map((u) => [u.ma_nd, `${label(u)[1]}${u.da_cap_tai_khoan ? ' · đã có tài khoản' : ''}`])])],
       body: (v) => ({ ma_sv: !v.ma_sv || v.ma_sv === 'TAT_CA' ? '' : v.ma_sv }) },
     { title: 'Gửi email nhắc sinh viên', roles: ['GVU'], tab: 'thieu', when: (s) => ineligible(s).length > 0, submitLabel: 'Gửi email', initial: () => ({ ma_sv: 'TAT_CA' }), path: () => '/course-registration/remind',
       confirm: 'Email ghi điều kiện còn thiếu của từng bạn. Còn hạn nộp đơn xét riêng thì email kèm tài khoản để bạn đó đăng nhập nộp đơn.',

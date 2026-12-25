@@ -200,6 +200,14 @@ class LuongDuyetVaTraLaiTest {
         String tin = notices(sv);
         assertTrue(tin.contains("Khoa trả lại đề xuất giảng viên hướng dẫn"), tin);
         assertFalse(tin.contains("Chọn người cùng hướng"), tin);
+
+        // chỉ khi Khoa duyệt mới gửi email cho giảng viên được phân công
+        String email = db.queryForObject("SELECT email FROM nguoi_dung WHERE ma_nd = 'GV_TUAN'", String.class);
+        NGUOI_NHAN.clear();
+        send(tbm, 200, "/groups/910/assign-gvhd", Map.of("ma_gvhd", "GV_TUAN", "ly_do", "Thầy Dũng đi công tác"));
+        assertTrue(NGUOI_NHAN.isEmpty(), "bộ môn mới đề xuất thì chưa báo");
+        assertTrue(send(bcn, 200, "/groups/910/decide-gvhd", Map.of("approve", true)).at("/message").asText().contains("Đã gửi email"));
+        assertEquals(List.of(email), NGUOI_NHAN);
     }
 
     @Test
@@ -526,7 +534,9 @@ class LuongDuyetVaTraLaiTest {
         for (int i = 1; i <= 6; i++) db.update("INSERT INTO nguoi_dung_vai_tro (ma_nd, ma_vai_tro) VALUES (?, 'SV')", "25T" + i);
         String capMk = "SELECT mat_khau_hash <> '!' FROM nguoi_dung WHERE ma_nd = ?";
 
-        // gửi tài khoản: chỉ bạn đủ điều kiện hoặc có đơn xét riêng được duyệt
+        // gửi tài khoản: chỉ bạn Khoa đã duyệt hoặc có đơn xét riêng được duyệt
+        send(gvu, 409, "/course-registration/send-accounts", Map.of("ma_sv", "25T1"));
+        db.update("UPDATE nguoi_dung SET dk_trang_thai = 'DA_DUYET' WHERE ma_nd = '25T1'");
         send(gvu, 409, "/course-registration/send-accounts", Map.of("ma_sv", "25T4"));
         NGUOI_NHAN.clear();
         send(gvu, 200, "/course-registration/send-accounts", Map.of("ma_sv", ""));

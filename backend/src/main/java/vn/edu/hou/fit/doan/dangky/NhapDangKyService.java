@@ -14,6 +14,7 @@ import vn.edu.hou.fit.doan.tracuu.ReminderService;
 public class NhapDangKyService {
     /** Tài khoản chưa được cấp mật khẩu: không chuỗi nào khớp nên chưa đăng nhập được. */
     public static final String CHUA_CAP_MAT_KHAU = "!";
+    private static final int MOI_DOT_THU = 20;
 
     private final NguoiDungRepo users;
     private final NguoiDungVaiTroRepo userRoles;
@@ -138,48 +139,70 @@ public class NhapDangKyService {
     }
 
     /**
-     * Gửi tài khoản và mật khẩu tạm qua email. Chỉ gửi cho sinh viên đủ điều kiện; không chọn sinh viên thì gửi cho mọi bạn đủ điều kiện chưa được cấp mật khẩu.
-     * Không chạy trong một giao dịch: thư nào gửi được thì mật khẩu của tài khoản đó phải được lưu ngay.
+     * Gửi tài khoản và mật khẩu tạm qua email. Chỉ gửi cho sinh viên đã được Ban Chủ nhiệm Khoa duyệt; không chọn sinh viên thì gửi cho mọi bạn đã duyệt mà chưa được cấp mật khẩu.
+     * Không chạy trong một giao dịch: đợt thư nào gửi xong thì mật khẩu của các tài khoản đó phải được lưu ngay.
      */
     public Res sendAccounts(Body in) {
         me.require("GVU");
         String maDot = rules.currentCohort().maDot, ma = in.str("ma_sv");
         List<NguoiDung> list;
         if (ma.isEmpty()) {
-            list = users.findByDkMaDotAndMatKhauHash(maDot, CHUA_CAP_MAT_KHAU).stream().filter(u -> duDieuKien(u, maDot)).toList();
-            if (list.isEmpty()) throw ApiException.xungDot("Không có sinh viên đủ điều kiện nào đang chờ cấp tài khoản.");
+            list = users.findByDkMaDotAndMatKhauHash(maDot, CHUA_CAP_MAT_KHAU).stream().filter(u -> daDuyet(u, maDot)).toList();
+            if (list.isEmpty()) throw ApiException.xungDot("Không có sinh viên nào đã được Ban Chủ nhiệm Khoa duyệt mà đang chờ cấp tài khoản.");
         } else {
             NguoiDung u = users.findById(ma).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
             if (!maDot.equals(u.dkMaDot) || !rules.hasRole(u.maNd, "SV")) throw ApiException.xungDot("Sinh viên này không có trong danh sách đăng ký của đợt.");
-            if (!duDieuKien(u, maDot)) throw ApiException.xungDot("Sinh viên này chưa đủ điều kiện nên chưa được gửi tài khoản.");
+            if (!daDuyet(u, maDot)) throw ApiException.xungDot("Ban Chủ nhiệm Khoa chưa duyệt sinh viên này nên chưa được gửi tài khoản.");
             if (!Boolean.TRUE.equals(u.phaiDoiMatKhau)) throw ApiException.xungDot("Sinh viên đã tự đặt mật khẩu. Nếu quên mật khẩu, hãy nhờ Quản trị viên đặt lại.");
             list = List.of(u);
         }
         if (!mail.configured()) throw ApiException.xungDot("Chưa cấu hình máy chủ thư (SMTP) nên chưa gửi được tài khoản. Có " + list.size() + " sinh viên đang chờ.");
         List<String> loi = new ArrayList<>();
         int sent = 0;
+        List<NguoiDung> nhan = new ArrayList<>();
         for (NguoiDung u : list) {
-            String pw = QuanTriService.matKhauTam();
-            boolean ok = !Boolean.TRUE.equals(u.trangThaiKhoa) && mail.sendMail(u.email, "[FITHOU] Tài khoản hệ thống đồ án, khóa luận tốt nghiệp",
-                    "Chào " + u.hoTen + ",\n\nTài khoản của bạn trên hệ thống đồ án, khóa luận tốt nghiệp:\n- Tên đăng nhập: " + u.maNd
-                            + "\n- Mật khẩu tạm: " + pw + "\n\nHệ thống sẽ yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên."
-                            + " Không chuyển thư này cho người khác. Đây là thư tự động, không cần trả lời.");
-            if (!ok) {
-                loi.add(u.hoTen + " (" + u.maNd + "): chưa gửi được.");
-                continue;
+            if (Boolean.TRUE.equals(u.trangThaiKhoa)) loi.add(u.hoTen + " (" + u.maNd + "): tài khoản đang bị khóa.");
+            else nhan.add(u);
+        }
+        for (int dau = 0; dau < nhan.size(); dau += MOI_DOT_THU) {
+            List<NguoiDung> dot = nhan.subList(dau, Math.min(nhan.size(), dau + MOI_DOT_THU));
+            List<String> pw = dot.stream().map(u -> QuanTriService.matKhauTam()).toList();
+            List<ReminderService.Thu> thu = new ArrayList<>();
+            for (int i = 0; i < dot.size(); i++) {
+                NguoiDung u = dot.get(i);
+                thu.add(new ReminderService.Thu(u.email, "[FITHOU] Tài khoản hệ thống đồ án, khóa luận tốt nghiệp",
+                        "Chào " + u.hoTen + ",\n\nTài khoản của bạn trên hệ thống đồ án, khóa luận tốt nghiệp:\n- Tên đăng nhập: " + u.maNd
+                                + "\n- Mật khẩu tạm: " + pw.get(i) + "\n\nHệ thống sẽ yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên."
+                                + " Không chuyển thư này cho người khác. Đây là thư tự động, không cần trả lời."));
             }
-            u.matKhauHash = passwords.encode(pw);
-            u.phaiDoiMatKhau = true;
-            users.save(u);
-            sent++;
+            sent += ghiKetQua(dot, pw, mail.sendMails(thu), loi);
         }
         audit.log("GUI_TAI_KHOAN_SV", "nguoi_dung", ma.isEmpty() ? maDot : ma, null, Map.of("da_gui", sent, "loi", loi.size()));
         return Res.ok(Map.of("sent", sent, "errors", loi), "Đã gửi tài khoản cho " + sent + "/" + list.size() + " sinh viên.");
     }
 
-    /** Đủ điều kiện nhận tài khoản: đã rà soát đủ, đã được Khoa duyệt, hoặc có đơn xét riêng BM-01 được chấp thuận. */
-    private boolean duDieuKien(NguoiDung u, String maDot) {
-        return List.of("DU_DK", "DA_DUYET").contains(String.valueOf(u.dkTrangThai))
+    /** Thư gửi được thì lưu mật khẩu tạm kèm trong thư (nếu có), không gửi được thì báo tên. Trả về số thư đã gửi. */
+    private int ghiKetQua(List<NguoiDung> dot, List<String> pw, List<Boolean> ok, List<String> loi) {
+        int sent = 0;
+        for (int i = 0; i < dot.size(); i++) {
+            NguoiDung u = dot.get(i);
+            if (!ok.get(i)) {
+                loi.add(u.hoTen + " (" + u.maNd + "): chưa gửi được.");
+                continue;
+            }
+            if (pw.get(i) != null) {
+                u.matKhauHash = passwords.encode(pw.get(i));
+                u.phaiDoiMatKhau = true;
+                users.save(u);
+            }
+            sent++;
+        }
+        return sent;
+    }
+
+    /** Được nhận tài khoản: Ban Chủ nhiệm Khoa đã duyệt danh sách có bạn đó, hoặc đã duyệt đơn xét riêng BM-01. */
+    private boolean daDuyet(NguoiDung u, String maDot) {
+        return "DA_DUYET".equals(u.dkTrangThai)
                 || petitions.existsByMaDotAndMaSvAndTrangThai(maDot, u.maNd, "DA_DUYET");
     }
 
@@ -192,12 +215,14 @@ public class NhapDangKyService {
         DotDoAn dot = rules.currentCohort();
         String maDot = dot.maDot, ma = in.str("ma_sv"), loiNhan = in.str("loi_nhan");
         List<NguoiDung> list = users.findByDkMaDotAndDkTrangThai(maDot, "KHONG_DU_DK").stream()
-                .filter(u -> !Boolean.TRUE.equals(u.trangThaiKhoa) && !duDieuKien(u, maDot) && (ma.isEmpty() || ma.equals(u.maNd))).toList();
+                .filter(u -> !Boolean.TRUE.equals(u.trangThaiKhoa) && !daDuyet(u, maDot) && (ma.isEmpty() || ma.equals(u.maNd))).toList();
         if (list.isEmpty()) throw ApiException.xungDot(ma.isEmpty() ? "Không có sinh viên nào chưa đủ điều kiện cần nhắc." : "Sinh viên này không thuộc danh sách chưa đủ điều kiện.");
         if (!mail.configured()) throw ApiException.xungDot("Chưa cấu hình máy chủ thư (SMTP) nên chưa gửi được email nhắc. Có " + list.size() + " sinh viên cần nhắc.");
         boolean conHan = dot.hanNopDonBm01 == null || !java.time.LocalDate.now().isAfter(dot.hanNopDonBm01);
         List<String> loi = new ArrayList<>();
-        int sent = 0;
+        List<NguoiDung> nhan = new ArrayList<>();
+        List<String> matKhau = new ArrayList<>();
+        List<ReminderService.Thu> thu = new ArrayList<>();
         for (NguoiDung u : list) {
             if (u.email == null || u.email.isBlank()) {
                 loi.add(u.hoTen + " (" + u.maNd + "): không có email.");
@@ -216,17 +241,15 @@ public class NhapDangKyService {
                     viec += "\n- Mật khẩu tạm: " + pw + "\nHệ thống sẽ yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên. Không chuyển thư này cho người khác.";
                 }
             }
-            if (!mail.sendMail(u.email, "[FITHOU] Nhắc bổ sung điều kiện làm đồ án, khóa luận tốt nghiệp", "Chào " + u.hoTen + ",\n\n" + viec
-                    + (loiNhan.isEmpty() ? "" : "\n\nLời nhắn của Giáo vụ Khoa: " + loiNhan))) {
-                loi.add(u.hoTen + " (" + u.maNd + "): chưa gửi được.");
-                continue;
-            }
-            if (pw != null) {
-                u.matKhauHash = passwords.encode(pw);
-                u.phaiDoiMatKhau = true;
-                users.save(u);
-            }
-            sent++;
+            nhan.add(u);
+            matKhau.add(pw);
+            thu.add(new ReminderService.Thu(u.email, "[FITHOU] Nhắc bổ sung điều kiện làm đồ án, khóa luận tốt nghiệp", "Chào " + u.hoTen + ",\n\n" + viec
+                    + (loiNhan.isEmpty() ? "" : "\n\nLời nhắn của Giáo vụ Khoa: " + loiNhan)));
+        }
+        int sent = 0;
+        for (int dau = 0; dau < nhan.size(); dau += MOI_DOT_THU) {
+            int cuoi = Math.min(nhan.size(), dau + MOI_DOT_THU);
+            sent += ghiKetQua(nhan.subList(dau, cuoi), matKhau.subList(dau, cuoi), mail.sendMails(thu.subList(dau, cuoi)), loi);
         }
         audit.log("GUI_EMAIL_NHAC_SV", "nguoi_dung", ma.isEmpty() ? maDot : ma, null, Map.of("da_gui", sent, "loi", loi.size()));
         return Res.ok(Map.of("sent", sent, "errors", loi), "Đã gửi email nhắc cho " + sent + "/" + list.size() + " sinh viên.");
