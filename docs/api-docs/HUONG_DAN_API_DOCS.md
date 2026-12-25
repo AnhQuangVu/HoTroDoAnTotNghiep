@@ -77,6 +77,8 @@ Gửi token ở header `Authorization: Bearer <token>`. Chỉ `login` và `refre
 | 501 | Chức năng chưa cài đặt |
 | 500 | Lỗi máy chủ, cần báo lỗi |
 
+Các quyết định duyệt, trả lại, yêu cầu bổ sung (`decide`, `approve-*`, `gate`, `verify`, `publish`, `sign`…) được gửi email cho người liên quan ngay sau khi lưu. Thư gửi ở luồng riêng nên API trả lời ngay; thư lỗi thì quyết định vẫn giữ và máy chủ ghi cảnh báo. Thư không kèm điểm.
+
 ## 5. API đăng nhập (đã cài đặt)
 
 Trên Swagger UI, các API này nằm trong nhóm `1. Quản trị hệ thống`.

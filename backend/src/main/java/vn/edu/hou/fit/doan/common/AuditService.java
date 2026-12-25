@@ -1,6 +1,7 @@
 package vn.edu.hou.fit.doan.common;
 
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,10 +13,12 @@ import vn.edu.hou.fit.doan.domain.NhatKyRepo;
 public class AuditService {
     private final NhatKyRepo repo;
     private final Me me;
+    private final ApplicationEventPublisher events;
 
-    public AuditService(NhatKyRepo repo, Me me) {
+    public AuditService(NhatKyRepo repo, Me me, ApplicationEventPublisher events) {
         this.repo = repo;
         this.me = me;
+        this.events = events;
     }
 
     public void log(String action, String table, Object recordId, Map<String, Object> oldData, Map<String, Object> newData) {
@@ -32,6 +35,7 @@ public class AuditService {
         n.duLieuMoiJson = newData;
         n.diaChiIp = me.ip();
         repo.save(n);
+        events.publishEvent(n); // BaoKetQuaService gửi email cho người liên quan
     }
 
     /** Lý do của lần trả lại gần nhất nếu người nhận chưa làm lại (chưa có việc "xong" nào sau đó), không thì null. */

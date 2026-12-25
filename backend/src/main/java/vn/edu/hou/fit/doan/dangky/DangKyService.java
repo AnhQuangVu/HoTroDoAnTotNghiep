@@ -340,6 +340,8 @@ public class DangKyService {
             ds.append("\n- ").append(sv.hoTen).append(" (").append(sv.maNd).append(")");
             if (sv.lopHanhChinh != null) ds.append(", lớp ").append(sv.lopHanhChinh);
             if (Boolean.TRUE.equals(m.laTruongNhom)) ds.append(", nhóm trưởng");
+            if (sv.email != null && !sv.email.isBlank()) ds.append(", email ").append(sv.email);
+            if (sv.soDienThoai != null && !sv.soDienThoai.isBlank()) ds.append(", điện thoại ").append(sv.soDienThoai);
         }
         boolean ok = u.email != null && !u.email.isBlank() && mail.sendMails(List.of(new ReminderService.Thu(u.email, "[FITHOU] Phân công hướng dẫn: " + g.tenNhom,
                 "Kính gửi thầy/cô " + u.hoTen + ",\n\nBan Chủ nhiệm Khoa đã duyệt phân công thầy/cô hướng dẫn nhóm sinh viên sau, đợt " + g.maDot + ".\n\nTên nhóm: " + g.tenNhom + "\nThành viên:" + ds

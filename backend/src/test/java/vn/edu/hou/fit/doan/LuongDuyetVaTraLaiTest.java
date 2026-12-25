@@ -73,6 +73,8 @@ class LuongDuyetVaTraLaiTest {
         }
     }
 
+    // thư báo kết quả gửi ở luồng riêng, có kiểm thử riêng ở LuongBaoKetQuaTest
+    @org.springframework.test.context.bean.override.mockito.MockitoBean vn.edu.hou.fit.doan.tracuu.BaoKetQuaService baoKetQua;
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
