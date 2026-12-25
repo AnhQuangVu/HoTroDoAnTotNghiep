@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.tracuu.ReminderService;
 
 /**
  * Phân hệ 4 Quản lý xét bảo vệ, chức năng 4.1–4.10.
@@ -25,9 +26,13 @@ public class XetBaoVeService {
     private final LichSuTaiLieuRepo history;
     private final AuditService audit;
     private final Me me;
+    private final ThanhVienNhomRepo members;
+    private final DeTaiRepo topics;
+    private final ReminderService mail;
 
     public XetBaoVeService(HoSoBaoVeRepo dossiers, NhanXetRepo reviews, DiemPhanBienRepo reviewScores, NguoiDungRepo users,
-                           PhanBoDeTaiRepo slots, HoiDongRepo councils, LichSuTaiLieuRepo history, TopicRules rules, AuditService audit, Me me) {
+                           PhanBoDeTaiRepo slots, HoiDongRepo councils, LichSuTaiLieuRepo history, TopicRules rules, AuditService audit, Me me,
+                           ThanhVienNhomRepo members, DeTaiRepo topics, ReminderService mail) {
         this.dossiers = dossiers;
         this.reviews = reviews;
         this.reviewScores = reviewScores;
@@ -38,6 +43,9 @@ public class XetBaoVeService {
         this.rules = rules;
         this.audit = audit;
         this.me = me;
+        this.members = members;
+        this.topics = topics;
+        this.mail = mail;
     }
 
     private boolean verified(long topic) { return dossiers.findByMaDeTai(topic).map(h -> h.duDieuKienHoSo).orElse(false); }
@@ -278,8 +286,44 @@ public class XetBaoVeService {
         }
         audit.log("BCN_PHE_DUYET_GVPB_UC09B", "de_tai", id, Collections.singletonMap("ma_gvpb", t.dt().maGvpb), Map.of("ma_gvpb", gv));
         t.dt().maGvpb = gv;
-        return Res.ok("Đã phê duyệt giảng viên phản biện.");
+        topics.flush(); // dữ liệu ghi được rồi mới gửi thư
+        return Res.ok("Đã phê duyệt giảng viên phản biện." + baoPhanBien(t, gv));
     }
+
+    /** Báo giảng viên phản biện và từng sinh viên, kèm cách liên hệ để hẹn gặp xem sản phẩm. Thư không gửi được thì quyết định duyệt vẫn giữ. */
+    private String baoPhanBien(TopicRules.Topic t, String gv) {
+        if (!mail.configured()) return " Chưa cấu hình máy chủ thư nên chưa gửi được email báo phản biện và sinh viên.";
+        NguoiDung pb = users.findById(gv).orElseThrow();
+        List<ThanhVienNhom> nhom = members.findByMaNhom(t.nhom().maNhom);
+        StringBuilder ds = new StringBuilder();
+        for (ThanhVienNhom m : nhom) {
+            NguoiDung sv = users.findById(m.maSv).orElseThrow();
+            ds.append("\n- ").append(sv.hoTen).append(" (").append(sv.maNd).append(")");
+            if (sv.lopHanhChinh != null) ds.append(", lớp ").append(sv.lopHanhChinh);
+            if (Boolean.TRUE.equals(m.laTruongNhom)) ds.append(", nhóm trưởng");
+            if (coGiaTri(sv.email)) ds.append(", email ").append(sv.email);
+            if (coGiaTri(sv.soDienThoai)) ds.append(", điện thoại ").append(sv.soDienThoai);
+        }
+        String hd = t.nhom().maGvhd == null ? "" : users.findById(t.nhom().maGvhd).map(u -> "\nGiảng viên hướng dẫn: " + u.hoTen + (coGiaTri(u.email) ? ", email " + u.email : "")).orElse("");
+        String deTai = "\n\nĐề tài: " + t.dt().tenDeTai + "\nNhóm: " + t.nhom().tenNhom + hd, cuoi = " Đây là thư tự động, vui lòng không trả lời thư này.";
+        List<NguoiDung> nhan = new ArrayList<>(List.of(pb));
+        nhom.forEach(m -> nhan.add(users.findById(m.maSv).orElseThrow()));
+        List<String> chuaGui = new ArrayList<>();
+        nhan.removeIf(u -> !coGiaTri(u.email) && chuaGui.add(u.hoTen));
+        List<Boolean> ok = mail.sendMails(nhan.stream().map(u -> u == pb
+                ? new ReminderService.Thu(u.email, "[FITHOU] Phân công phản biện: " + t.dt().tenDeTai, "Kính gửi thầy/cô " + pb.hoTen
+                        + ",\n\nBan Chủ nhiệm Khoa đã duyệt phân công thầy/cô phản biện đề tài sau." + deTai + "\nThành viên:" + ds
+                        + "\n\nNếu cần gặp nhóm để xem sản phẩm, thầy/cô liên hệ theo thông tin trên. Hồ sơ và phiếu nhận xét có trên hệ thống, trang Xét bảo vệ." + cuoi)
+                : new ReminderService.Thu(u.email, "[FITHOU] Giảng viên phản biện: " + t.dt().tenDeTai, "Chào " + u.hoTen
+                        + ",\n\nBan Chủ nhiệm Khoa đã phân công giảng viên phản biện cho đề tài của nhóm bạn." + deTai
+                        + "\nGiảng viên phản biện: " + pb.hoTen + (coGiaTri(pb.email) ? ", email " + pb.email : "") + (coGiaTri(pb.soDienThoai) ? ", điện thoại " + pb.soDienThoai : "")
+                        + "\n\nNhóm chủ động liên hệ thầy/cô phản biện nếu cần hẹn gặp để trình bày sản phẩm." + cuoi)).toList());
+        for (int i = 0; i < nhan.size(); i++) if (!ok.get(i)) chuaGui.add(nhan.get(i).hoTen);
+        if (chuaGui.isEmpty()) return " Đã gửi email báo " + pb.hoTen + " và " + nhom.size() + " sinh viên.";
+        return " Chưa gửi được email báo " + String.join(", ", chuaGui) + "." + (chuaGui.size() <= nhom.size() ? " Những người còn lại đã nhận email." : "");
+    }
+
+    private static boolean coGiaTri(String s) { return s != null && !s.isBlank(); }
 
     /** QT-11: Ban Chủ nhiệm Khoa không đồng ý thì trả lại để Trưởng bộ môn đề xuất người khác. */
     private Res returnGvpb(long id, Body in) {

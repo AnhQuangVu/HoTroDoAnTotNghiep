@@ -54,6 +54,17 @@ const quorum = (s, v) => {
   return away.length && (away.some((m) => m.vai_tro_hd !== 'UY_VIEN') || away.length * 3 >= seats.length)
     ? 'Buổi họp không hợp lệ vì vắng Chủ tịch, Thư ký hoặc từ 1/3 số thành viên. Hãy báo Giáo vụ Khoa đổi thành viên hoặc hoãn buổi họp.' : ''
 }
+// buổi bảo vệ: Thư ký công bố nhận xét của hai giảng viên và câu hỏi phản biện, sinh viên trả lời trước hội đồng
+const readReviews = (s, v) => {
+  if (!isDefense(s, v)) return null
+  const of = (kind) => s.nhan_xet_bm07_bm08?.find((n) => String(n.ma_de_tai) === v.topic && n.loai_phieu === kind)
+  const guide = of('BM07_GVHD'), reviewer = of('BM08_GVPB')
+  return { lines: [
+    ['Câu hỏi của phản biện, sinh viên phải trả lời', (reviewer?.cau_hoi_phan_bien || []).map((q, i) => `\n${i + 1}. ${q}`).join('')],
+    [`Nhận xét của phản biện${reviewer ? ` (${person(s, reviewer.ma_gv)})` : ''}`, reviewer?.noi_dung_nhan_xet],
+    [`Nhận xét của người hướng dẫn${guide ? ` (${person(s, guide.ma_gv)})` : ''}`, guide?.noi_dung_nhan_xet],
+  ] }
+}
 const dot = (x) => x ?? '—'
 // điểm và biên bản để Chủ tịch xem lại ngay trong hộp thoại ký
 const readMinutes = (s, v) => {
@@ -110,6 +121,7 @@ export const diem = {
   actions: [
     {
       title: 'Chấm điểm hội đồng', submitLabel: 'Lưu điểm',
+      read: readReviews,
       roles: ['GV'],
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/my-score`,
       warn: (s, v) => pendingPostpone(s, v) || ineligibleNote(s, v),
@@ -120,6 +132,7 @@ export const diem = {
     },
     {
       title: 'Nhập điểm và lập biên bản hội đồng', submitLabel: 'Lưu điểm và biên bản',
+      read: readReviews,
       roles: ['GV'],
       grid: true,
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/scores`,

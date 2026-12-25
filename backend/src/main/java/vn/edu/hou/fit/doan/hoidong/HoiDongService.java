@@ -2,18 +2,23 @@ package vn.edu.hou.fit.doan.hoidong;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.*;
 import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.tracuu.ReminderService;
 
 /** Phân hệ 5 Quản lý hội đồng: 5.1 lập, 5.2 phân bổ đề tài, 5.3 kiểm tra trùng, 5.4 duyệt, 5.5 xếp phòng, 5.6 công bố. */
 @Service
 @Transactional
 public class HoiDongService {
     private static final int RETAKE_DAYS = 45;
+    private static final Map<String, String> VAI_TRO = Map.of("CHU_TICH", "Chủ tịch", "THU_KY", "Thư ký", "UY_VIEN", "Ủy viên");
+    private static final Map<String, String> VIEC = Map.of("CHU_TICH", "chấm điểm và ký xác nhận biên bản",
+            "THU_KY", "nhập điểm và lập biên bản", "UY_VIEN", "chấm điểm");
     private final HoiDongRepo councils;
     private final ThanhVienHoiDongRepo seats;
     private final PhanBoDeTaiRepo slots;
@@ -25,10 +30,11 @@ public class HoiDongService {
     private final TopicRules rules;
     private final AuditService audit;
     private final Me me;
+    private final ReminderService mail;
 
     public HoiDongService(HoiDongRepo councils, ThanhVienHoiDongRepo seats, PhanBoDeTaiRepo slots, PhieuChamHoiDongRepo sheets,
                           BienBanHoiDongRepo minutes, NguoiDungRepo users, DonHoanBaoVeRepo hoan, DiemHocPhanRepo scores,
-                          TopicRules rules, AuditService audit, Me me) {
+                          TopicRules rules, AuditService audit, Me me, ReminderService mail) {
         this.councils = councils;
         this.seats = seats;
         this.slots = slots;
@@ -40,6 +46,7 @@ public class HoiDongService {
         this.rules = rules;
         this.audit = audit;
         this.me = me;
+        this.mail = mail;
     }
 
     public HoiDong council(long id) {
@@ -208,16 +215,19 @@ public class HoiDongService {
         List<String> before = seats.findByMaHd(id).stream().map(x -> x.maGv + ":" + x.vaiTroHd).toList();
         seats.deleteAll(seats.findByMaHd(id));
         seats.flush();
+        List<ThanhVienHoiDong> moi = new ArrayList<>(); // người mới vào hoặc đổi vai trò
         for (var m : list) {
             ThanhVienHoiDong seat = new ThanhVienHoiDong();
             seat.maHd = id;
             seat.maGv = Body.text(m.get("ma_gv"));
             seat.vaiTroHd = Body.text(m.get("vai_tro_hd"));
             seats.save(seat);
+            if (!before.contains(seat.maGv + ":" + seat.vaiTroHd)) moi.add(seat);
         }
         audit.log("THAY_DOI_THANH_VIEN_HOI_DONG", "hoi_dong", id, Map.of("thanh_vien", before),
                 Map.of("thanh_vien", list, "ly_do", reason));
-        return Res.ok("Đã thay đổi thành viên hội đồng.");
+        seats.flush();
+        return Res.ok("Đã thay đổi thành viên hội đồng." + (h.trangThai.equals("DA_CONG_BO") ? baoThanhVien(h, moi) : ""));
     }
 
     public Res create(Body in) {
@@ -357,7 +367,39 @@ public class HoiDongService {
         conDeTai(h);
         h.trangThai = "DA_CONG_BO";
         audit.log("CONG_BO_LICH_HOI_DONG", "hoi_dong", id, null, Map.of("trang_thai", h.trangThai));
-        return Res.ok("Đã công bố lịch hội đồng.");
+        List<ThanhVienHoiDong> board = seats.findByMaHd(id);
+        councils.flush(); // dữ liệu ghi được rồi mới gửi thư
+        return Res.ok("Đã công bố lịch hội đồng." + baoThanhVien(h, board));
+    }
+
+    /** Báo từng thành viên qua email, ghi đúng vai trò của người đó. Thư không gửi được thì lịch vẫn được công bố, chỉ nói rõ trong thông báo. */
+    private String baoThanhVien(HoiDong h, List<ThanhVienHoiDong> board) {
+        if (board.isEmpty()) return "";
+        if (!mail.configured()) return " Chưa cấu hình máy chủ thư nên chưa gửi được email báo thành viên hội đồng.";
+        String luc = h.caHop.format(DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy"));
+        StringBuilder deTai = new StringBuilder();
+        slots.findByMaHd(h.maHd).stream().sorted(Comparator.comparing((PhanBoDeTai p) -> p.thuTuBaoCao))
+                .forEach(p -> deTai.append("\n- ").append(rules.topic(p.maDeTai).dt().tenDeTai));
+        List<String> chuaGui = new ArrayList<>();
+        List<NguoiDung> nhan = new ArrayList<>();
+        List<ReminderService.Thu> thu = new ArrayList<>();
+        for (ThanhVienHoiDong m : board) {
+            NguoiDung u = users.findById(m.maGv).orElseThrow();
+            if (u.email == null || u.email.isBlank()) {
+                chuaGui.add(u.hoTen);
+                continue;
+            }
+            nhan.add(u);
+            thu.add(new ReminderService.Thu(u.email, "[FITHOU] Lịch hội đồng: " + h.tenHd + ", " + luc,
+                    "Kính gửi thầy/cô " + u.hoTen + ",\n\nThầy/cô được phân công làm " + VAI_TRO.get(m.vaiTroHd) + " của hội đồng sau.\n\nHội đồng: " + h.tenHd
+                            + "\nThời gian: " + luc + "\nPhòng: " + h.phongHoc + "\nĐề tài:" + deTai
+                            + "\n\nTại buổi họp, thầy/cô đăng nhập bằng tài khoản giảng viên của mình để " + VIEC.get(m.vaiTroHd) + ". Đây là thư tự động, không cần trả lời."));
+        }
+        List<Boolean> ok = mail.sendMails(thu);
+        for (int i = 0; i < nhan.size(); i++) if (!ok.get(i)) chuaGui.add(nhan.get(i).hoTen);
+        int daGui = board.size() - chuaGui.size();
+        return (daGui > 0 ? " Đã gửi email báo " + daGui + " thành viên hội đồng." : "")
+                + (chuaGui.isEmpty() ? "" : " Chưa gửi được email báo " + String.join(", ", chuaGui) + ".");
     }
 
     private boolean graded(long maHd, long maDeTai, String sv) {

@@ -139,7 +139,7 @@ export const hoiDong = {
     LAP,
     LAP_LAI,
     { title: 'Phê duyệt hội đồng', submitLabel: 'Gửi quyết định', roles: ['BCN'], path: (v) => `/councils/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Hội đồng', councils), approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa' }), ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần sửa', { type: 'textarea' })] : [])], body: without('id') },
-    { title: 'Công bố lịch hội đồng', submitLabel: 'Công bố lịch', confirm: 'Sinh viên và thành viên sẽ thấy lịch ngay, không rút công bố được.', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
+    { title: 'Công bố lịch hội đồng', submitLabel: 'Công bố lịch', confirm: 'Sinh viên và thành viên sẽ thấy lịch ngay, từng thành viên nhận email ghi vai trò của mình. Không rút công bố được.', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
     { title: 'Xếp phòng hội đồng', submitLabel: 'Lưu phòng', warn: (s, v) => {
       const mine = s.hoi_dong?.find((h) => String(h.ma_hd) === v.id)
       const room = v.phong_hoc?.trim().toLowerCase()

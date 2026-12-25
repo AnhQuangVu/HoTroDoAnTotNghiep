@@ -182,8 +182,14 @@ class LuongDuyetVaTraLaiTest {
         send(bcn, 200, "/topics/910/gvpb", Map.of("approve", false, "ly_do", "Cô Hà đang quá tải"));
         assertTrue(notices(tbm).contains("giảng viên phản biện. Lý do: Cô Hà đang quá tải"), notices(tbm));
         assertFalse(notices(sv).contains("Cô Hà đang quá tải"), "lý do nội bộ không gửi cho sinh viên");
+        NGUOI_NHAN.clear();
         send(tbm, 200, "/topics/910/gvpb", Map.of("ma_gv", "GV_HA"));
-        send(bcn, 200, "/topics/910/gvpb", Map.of("approve", true));
+        assertTrue(NGUOI_NHAN.isEmpty(), "bộ môn mới đề xuất thì chưa báo");
+        // Khoa duyệt: phản biện và sinh viên đều nhận email
+        String tin = send(bcn, 200, "/topics/910/gvpb", Map.of("approve", true)).at("/message").asText();
+        assertTrue(tin.contains("Đã gửi email báo") && tin.contains("1 sinh viên"), tin);
+        assertEquals(java.util.Set.copyOf(db.queryForList("SELECT email FROM nguoi_dung WHERE ma_nd IN ('GV_HA','22A1001D0102')", String.class)), java.util.Set.copyOf(NGUOI_NHAN));
+        assertEquals(2, NGUOI_NHAN.size());
         assertEquals("GV_HA", db.queryForObject("SELECT ma_gvpb FROM de_tai WHERE ma_de_tai = 910", String.class));
         send(bcn, 409, "/topics/910/gvpb", Map.of("approve", true));
     }
@@ -208,6 +214,31 @@ class LuongDuyetVaTraLaiTest {
         assertTrue(NGUOI_NHAN.isEmpty(), "bộ môn mới đề xuất thì chưa báo");
         assertTrue(send(bcn, 200, "/groups/910/decide-gvhd", Map.of("approve", true)).at("/message").asText().contains("Đã gửi email"));
         assertEquals(List.of(email), NGUOI_NHAN);
+    }
+
+    @Test
+    void congBoLichThiGuiEmailChoThanhVien() throws Exception {
+        db.update("INSERT INTO hoi_dong (ma_hd, ma_dot, ma_bo_mon, ten_hd, loai_hd, ca_hop, phong_hoc, trang_thai) VALUES (912,'DOT-2026-1','CNPM','HD bao thu','BC1','2099-10-02 08:00','P.301','DA_DUYET_CHO_CONG_BO')");
+        db.update("INSERT INTO phan_bo_de_tai_hoi_dong (ma_hd, ma_de_tai, thu_tu_bao_cao) VALUES (912,910,1)");
+        db.update("INSERT INTO thanh_vien_hoi_dong (ma_hd, ma_gv, vai_tro_hd) VALUES (912,'GV_TUAN','CHU_TICH'), (912,'GV_HA','THU_KY'), (912,'GV_NAM','UY_VIEN')");
+        String cu = db.queryForObject("SELECT email FROM nguoi_dung WHERE ma_nd = 'GV_NAM'", String.class);
+        db.update("UPDATE nguoi_dung SET email = 'loi@example.test' WHERE ma_nd = 'GV_NAM'");
+        try {
+            NGUOI_NHAN.clear();
+            String tin = send(gvu, 200, "/councils/912/publish", Map.of()).at("/message").asText();
+            assertEquals(java.util.Set.copyOf(db.queryForList("SELECT email FROM nguoi_dung WHERE ma_nd IN ('GV_TUAN','GV_HA')", String.class)), java.util.Set.copyOf(NGUOI_NHAN));
+            assertTrue(tin.contains("Đã gửi email báo 2 thành viên") && tin.contains("Chưa gửi được email báo"), tin);
+            assertEquals("DA_CONG_BO", db.queryForObject("SELECT trang_thai FROM hoi_dong WHERE ma_hd = 912", String.class), "thư lỗi vẫn công bố");
+            NGUOI_NHAN.clear();
+            send(gvu, 409, "/councils/912/publish", Map.of());
+            assertTrue(NGUOI_NHAN.isEmpty(), "bấm lại không gửi lần nữa");
+        } finally {
+            db.update("UPDATE nguoi_dung SET email = ? WHERE ma_nd = 'GV_NAM'", cu);
+        }
+        // đổi vai trò sau khi công bố: chỉ người bị đổi nhận thư
+        send(bcn, 200, "/councils/912/members", Map.of("ly_do", "Đổi việc cho nhau", "thanh_vien", List.of(
+                Map.of("ma_gv", "GV_TUAN", "vai_tro_hd", "CHU_TICH"), Map.of("ma_gv", "GV_HA", "vai_tro_hd", "UY_VIEN"), Map.of("ma_gv", "GV_NAM", "vai_tro_hd", "THU_KY"))));
+        assertEquals(java.util.Set.copyOf(db.queryForList("SELECT email FROM nguoi_dung WHERE ma_nd IN ('GV_HA','GV_NAM')", String.class)), java.util.Set.copyOf(NGUOI_NHAN));
     }
 
     @Test
