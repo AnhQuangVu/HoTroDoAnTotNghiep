@@ -155,7 +155,7 @@ class LuongDotCuTest {
         List<String> cua = notices(a);
         assertEquals(2, cua.size(), cua.toString());
         assertEquals("Chủ tịch hội đồng đã ký chốt biên bản|De tai 930", cua.get(0));
-        assertTrue(cua.get(1).startsWith("Giảng viên hướng dẫn đã xét điều kiện dự BC1"), cua.toString());
+        assertTrue(cua.get(1).startsWith("Giảng viên hướng dẫn đã xét điều kiện tham gia BC1"), cua.toString());
         assertEquals(100, notices(login(B, "SV")).size());
         assertEquals(List.of("Khoa đã duyệt định mức hướng dẫn|" + db.queryForObject("SELECT ten_bo_mon FROM bo_mon WHERE ma_bo_mon = 'CNPM'", String.class)), notices(tbm));
         assertTrue(notices(tk).isEmpty());

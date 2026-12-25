@@ -99,7 +99,7 @@ final class FormDangKy {
         };
         List<String> canhBao = new ArrayList<>();
         String ma = o.apply("ma_sv").toUpperCase(), ten = o.apply("ho_ten"), email = o.apply("email");
-        String lop = o.apply("lop"), nhom = maNhom(o.apply("ma_nhom")), gv = trong(o.apply("giang_vien")), loai = loai(o.apply("loai"));
+        String lop = o.apply("lop"), nhom = maNhom(o.apply("ma_nhom"), ma), gv = trong(o.apply("giang_vien")), loai = loai(o.apply("loai"));
 
         LocalDate sinh = ngay(o.apply("ngay_sinh"));
         if (sinh == null && !o.apply("ngay_sinh").isEmpty()) canhBao.add("ngày sinh không đọc được");
@@ -120,7 +120,7 @@ final class FormDangKy {
         else if (ten.isEmpty() || ten.length() > 100) loi = "thiếu họ tên";
         else if (!email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+") || email.length() > 120) loi = "email không hợp lệ";
         else if (loai == null) loi = "chưa rõ đăng ký đồ án hay khóa luận";
-        else if (nhom != null && nhom.length() > 20) loi = "mã nhóm dài quá 20 ký tự";
+        else if (nhom != null && nhom.length() > 120) loi = "mã nhóm dài quá 120 ký tự";
         else if (gv != null && gv.length() > 100) loi = "tên giảng viên dài quá 100 ký tự";
         String nganh = o.apply("chuyen_nganh").replaceFirst("^\\d+[.)]?\\s*", "");
         return new Dong(so, ma, ten, email, sinh, rong(lop), rong(dt), tc, rong(chuaHoc), hetMon, rong(o.apply("dang_ky")),
@@ -133,9 +133,25 @@ final class FormDangKy {
     /** Form quy ước điền 0 khi chưa có nhóm hoặc không có nguyện vọng. */
     private static String trong(String s) { return s.isEmpty() || khongDau(s).matches("0+|khong|khong co|chua co") ? null : s; }
 
-    private static String maNhom(String s) {
+    private static final Pattern MA_SV = Pattern.compile("\\d{2}[A-Z]\\d{4}[A-Z]\\d{4}|\\d{2}[A-Z]\\d{7}");
+
+    /**
+     * Sinh viên nối mã sinh viên của cả nhóm thành mã nhóm. Xếp lại theo thứ tự và thêm mã của chính người khai,
+     * nên khai thứ tự nào, ngăn cách kiểu gì cũng ra cùng một mã. Mã tự đặt (ĐA_ABC) thì giữ nguyên.
+     */
+    private static String maNhom(String s, String maSv) {
         String v = trong(s);
-        return v == null ? null : v.toUpperCase().replaceAll("\\s+", "");
+        if (v == null) return null;
+        String ma = v.toUpperCase().replaceAll("\\s+", " ");
+        TreeSet<String> ds = new TreeSet<>(cacMaSv(ma));
+        if (ds.isEmpty() || !MA_SV.matcher(ma).replaceAll("").matches("[^A-Z0-9Đ]*")) return ma.replace(" ", "");
+        ds.add(maSv);
+        return String.join("-", ds);
+    }
+
+    /** Các mã sinh viên có trong mã nhóm; rỗng nếu là mã tự đặt. */
+    static List<String> cacMaSv(String maNhom) {
+        return maNhom == null ? List.of() : MA_SV.matcher(maNhom).results().map(java.util.regex.MatchResult::group).distinct().toList();
     }
 
     /** Cùng nhóm nhưng gõ "ĐA_CAL", "DA-CAL" vẫn tính là một mã. */

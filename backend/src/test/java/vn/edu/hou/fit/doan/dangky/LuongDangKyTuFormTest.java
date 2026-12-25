@@ -112,6 +112,24 @@ class LuongDangKyTuFormTest {
 
     /** Mỗi hệ một mức tín chỉ, hệ theo đuôi KS của lớp; lớp không khớp loại đăng ký hoặc thiếu lớp thì để rà tay. */
     @Test
+    void lapNhomTheoMaGhepTuMaSinhVien() throws Exception {
+        String gvu = login("GVU01", "GVU"), bcn = login("BCN01", "BCN");
+        String a = "23T0000001", b = "23T0000002", c = "23T0000003", d = "23T0000004", e = "23T0000005", f = "23T0000006";
+        List<List<String>> rows = new ArrayList<>(List.of(FormDangKyTest.TIEU_DE));
+        String[][] khai = {{a, a + "-" + b + "-" + c}, {b, c + " " + b + " " + a}, {c, a + "," + b}, {d, d + "-" + e + "-" + f}, {e, d + "-" + e + "-" + f}, {f, "0"}};
+        for (String[] x : khai) rows.add(FormDangKyTest.dong(x[0], "Sinh Viên " + x[0], "2310A01KS", x[1], "0"));
+        assertEquals(6, send(gvu, 200, "/course-registration/import", Map.of("rows", rows)).at("/data/created").asInt());
+        send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_ky_su", 130, "so_tc_cu_nhan", 110));
+        send(bcn, 200, "/course-registration/approve", Map.of());
+        JsonNode r = send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "CNPM")).get("data");
+        assertEquals(1, r.get("created").asInt());
+        assertEquals(1, r.get("errors").size());
+        assertTrue(r.get("errors").get(0).asText().contains(": " + f + " chưa khai cùng nhóm"), r.toString());
+        assertEquals(3, db.queryForObject("SELECT count(*) FROM thanh_vien_nhom WHERE ma_nhom = (SELECT ma_nhom FROM thanh_vien_nhom WHERE ma_sv = '23T0000001')", Integer.class));
+        assertTrue(db.queryForObject("SELECT ten_nhom FROM nhom_sv JOIN thanh_vien_nhom USING (ma_nhom) WHERE ma_sv = '23T0000001'", String.class).startsWith("Nhóm "));
+    }
+
+    @Test
     void doiChieuTinChiTheoHe() throws Exception {
         String gvu = login("GVU01", "GVU");
         String[][] sv = {{"1", "2310A01KS", "140", "1"}, {"2", "2310A01KS", "139", "1"}, {"3", "2310A01", "115", "2"}, {"4", "2310A01", "114", "2"},

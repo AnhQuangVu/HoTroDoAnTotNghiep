@@ -356,6 +356,7 @@ public class FormService {
         String[][] items = {{"Phiếu thông tin đề tài", h.bm02Url}, {"Báo cáo toàn văn", h.baoCaoUrl},
                 {"Bản tóm tắt", h.tomTatUrl}, {"Slide", h.slideUrl}, {"Mã nguồn", h.sourceCodeUrl}};
         for (String[] x : items) rows.add(List.of(x[0], x[1] == null || x[1].isBlank() ? "Chưa nộp" : "Đã nộp trên hệ thống"));
+        rows.add(List.of("Phiếu nhận xét của giảng viên hướng dẫn", reviews.findByMaDeTaiAndLoaiPhieu(h.maDeTai, "BM07_GVHD").isPresent() ? "Có trên hệ thống" : "Chưa có"));
         for (String paper : List.of("Biên lai học phí", "Sổ theo dõi tiến độ", "03 quyển tóm tắt A5", "02 quyển báo cáo bìa mềm có chữ ký GVHD")) {
             rows.add(List.of(paper + " (bản giấy)", "☐"));
         }

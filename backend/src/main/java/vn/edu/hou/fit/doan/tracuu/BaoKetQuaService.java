@@ -176,10 +176,10 @@ public class BaoKetQuaService {
                 boolean ok = Boolean.TRUE.equals(d.get("dong_y")), khongCho = Boolean.TRUE.equals(d.get("khong_cho_du"));
                 DeTai t = topics.findById(maCuoi(log.maBanGhi)).orElseThrow();
                 nguoiCuaDeTai(t, "SV", nhan);
-                tieuDe = (ok ? "Đã đồng ý cho dự " : khongCho ? "Không được dự " : "Chưa được dự ") + moc;
+                tieuDe = (ok ? "Đã đồng ý cho tham gia " : khongCho ? "Không được tham gia " : "Chưa được tham gia ") + moc;
                 ve = "Đề tài: " + t.tenDeTai;
-                noiDung = "Giảng viên hướng dẫn " + (ok ? "đã đồng ý cho nhóm dự " + moc + ". Nhóm nộp báo cáo trên hệ thống." : khongCho ? "không cho nhóm dự " + moc + "."
-                        : "chưa đồng ý cho nhóm dự " + moc + ". Nhóm hoàn thiện theo nhận xét.") + (nhanXet.isEmpty() ? "" : "\nNhận xét: " + nhanXet);
+                noiDung = "Giảng viên hướng dẫn " + (ok ? "đã đồng ý cho nhóm tham gia " + moc + ". Nhóm nộp báo cáo trên hệ thống." : khongCho ? "không cho nhóm tham gia " + moc + "."
+                        : "chưa đồng ý cho nhóm tham gia " + moc + ". Nhóm hoàn thiện theo nhận xét.") + (nhanXet.isEmpty() ? "" : "\nNhận xét: " + nhanXet);
             }
             case "DUYET_DON_HOAN_BAO_VE", "TU_CHOI_DON_HOAN_BAO_VE" -> {
                 boolean ok = log.hanhDong.equals("DUYET_DON_HOAN_BAO_VE");

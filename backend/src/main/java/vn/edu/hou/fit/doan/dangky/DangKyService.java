@@ -153,6 +153,14 @@ public class DangKyService {
         int created = 0;
         for (List<NguoiDung> list : byCode.values()) {
             String code = list.get(0).dkMaNhom, conflict = khongHopLe(dot, list);
+            List<String> khai = FormDangKy.cacMaSv(code);
+            // mã nhóm ghép từ mã sinh viên thì biết đích danh bạn nào còn thiếu
+            List<String> thieu = khai.stream().filter(id -> list.stream().noneMatch(u -> u.maNd.equals(id))).toList();
+            if (!thieu.isEmpty()) {
+                problems.add("Nhóm " + String.join(", ", khai) + ": " + String.join(", ", thieu)
+                        + " chưa khai cùng nhóm này, chưa đủ điều kiện hoặc đã thuộc nhóm khác.");
+                continue;
+            }
             if (conflict != null) {
                 problems.add("Mã nhóm " + code + ": " + conflict + ".");
                 continue;
@@ -161,7 +169,7 @@ public class DangKyService {
             NguoiDung gv = timGiangVien(lecturers, wish);
             if (wish != null && gv == null) notes.add("Mã nhóm " + code + ": không khớp được giảng viên \"" + wish + "\", chưa ghi nguyện vọng.");
             String dept = gv != null && gv.maBoMon != null ? gv.maBoMon : boMonTheoNganh(depts, list.get(0).chuyenNganh, fallback);
-            saveGroup(dot, code, dept, list, list.get(0).maNd, gv == null ? null : gv.maNd);
+            saveGroup(dot, khai.isEmpty() ? code : "", dept, list, list.get(0).maNd, gv == null ? null : gv.maNd);
             created++;
         }
         String message = "Đã lập " + created + " nhóm theo mã nhóm trên form"

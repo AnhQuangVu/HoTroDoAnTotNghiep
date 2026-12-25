@@ -23,7 +23,7 @@ public class ThucHienController {
     @PostMapping("/gate")
     public Res gate(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.review(id, new Body(in)); }
 
-    @Operation(summary = "Tiếp nhận đăng ký báo cáo")
+    @Operation(summary = "Tiếp nhận hồ sơ báo cáo")
     @PostMapping("/gvu-bc")
     public Res sign(@PathVariable long id, @RequestBody Map<String, Object> in) { return s.gvuSignBc(id, new Body(in)); }
 

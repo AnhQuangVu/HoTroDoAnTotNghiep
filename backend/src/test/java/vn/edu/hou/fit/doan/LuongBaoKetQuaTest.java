@@ -150,7 +150,7 @@ class LuongBaoKetQuaTest {
         assertTrue(nhan(SV).contains("Nhận xét: Thiếu sơ đồ"));
         send(hd, 200, "/topics/910/gate", Map.of("moc", "BC1", "approve", false, "khong_cho_du", true, "nhan_xet", "Không nộp bài"));
         String t = nhan(SV);
-        assertTrue(t.contains("không cho nhóm dự BC1") && !t.contains("điểm"), t);
+        assertTrue(t.contains("không cho nhóm tham gia BC1") && !t.contains("điểm"), t);
     }
 
     @Test

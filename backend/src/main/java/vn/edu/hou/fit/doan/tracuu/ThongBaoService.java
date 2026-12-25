@@ -32,8 +32,8 @@ public class ThongBaoService {
             m("KHOA_KHONG_DUYET_DOI_TEN", "Khoa không duyệt đổi tên đề tài", "SV HD"),
             m("NOP_SAN_PHAM_DOT", "Sinh viên vừa nộp bài tiến độ", "HD"),
             m("XAC_NHAN_TIEN_DO_TUAN", "Giảng viên hướng dẫn đã đánh giá nhật ký tiến độ, hãy xem kết quả", "SV"),
-            m("XET_DIEU_KIEN_BC1", "Giảng viên hướng dẫn đã xét điều kiện dự BC1", "SV"),
-            m("XET_DIEU_KIEN_BC2", "Giảng viên hướng dẫn đã xét điều kiện dự BC2", "SV"),
+            m("XET_DIEU_KIEN_BC1", "Giảng viên hướng dẫn đã xét điều kiện tham gia BC1", "SV"),
+            m("XET_DIEU_KIEN_BC2", "Giảng viên hướng dẫn đã xét điều kiện tham gia BC2", "SV"),
             m("PHE_DUYET_HOI_DONG_UC11", "Khoa đã phê duyệt hội đồng", "BM"),
             m("YEU_CAU_SUA_HOI_DONG", "Khoa yêu cầu lập lại hội đồng", "BM"),
             m("GHI_YEU_CAU_MOC", "Giảng viên hướng dẫn ghi yêu cầu cho một mốc", "SV"),
@@ -173,7 +173,7 @@ public class ThongBaoService {
         if (!log.hanhDong.startsWith("XET_DIEU_KIEN_BC") || log.duLieuMoiJson == null) return "";
         var d = log.duLieuMoiJson;
         String nhanXet = Objects.toString(d.get("nhan_xet"), "");
-        return (Boolean.TRUE.equals(d.get("dong_y")) ? ": đồng ý" : Boolean.TRUE.equals(d.get("khong_cho_du")) ? ": không cho dự, điểm 0" : ": chưa đồng ý")
+        return (Boolean.TRUE.equals(d.get("dong_y")) ? ": đồng ý" : Boolean.TRUE.equals(d.get("khong_cho_du")) ? ": không cho tham gia, điểm 0" : ": chưa đồng ý")
                 + (nhanXet.isBlank() ? "" : ". Nhận xét: " + nhanXet);
     }
 

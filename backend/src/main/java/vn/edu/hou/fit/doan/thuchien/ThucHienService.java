@@ -44,7 +44,7 @@ public class ThucHienService {
         if (week < 1 || week > 15) throw ApiException.sai("Tuần thực hiện phải từ 1 đến 15.");
         if (!moc.equals("TUAN_BM04")) {
             if (!t.dt().trangThaiDeTai.equals("DU_DK_" + moc)) {
-                throw ApiException.xungDot("Cần được giảng viên hướng dẫn đồng ý cho dự " + moc + " trước khi đăng ký và nộp hồ sơ.");
+                throw ApiException.xungDot("Cần được giảng viên hướng dẫn đồng ý cho tham gia " + moc + " trước khi đăng ký và nộp hồ sơ.");
             }
             // Hội đồng chấm đúng bản Giáo vụ đã nhận, nên nhận rồi thì không thay tệp nữa.
             if (Boolean.TRUE.equals(moc.equals("BC2") ? t.dt().kyNhanBc2 : t.dt().kyNhanBc1)) throw ApiException.xungDot("Giáo vụ đã tiếp nhận " + moc + " của nhóm nên không nộp lại được.");
@@ -65,7 +65,7 @@ public class ThucHienService {
     }
 
     /**
-     * Giảng viên hướng dẫn xác nhận tiến độ hằng tuần, và đồng ý hay không cho nhóm dự BC1, BC2.
+     * Giảng viên hướng dẫn xác nhận tiến độ hằng tuần, và đồng ý hay không cho nhóm tham gia BC1, BC2.
      * Điểm A11 ghi trên BM-07; điểm A13, A14 do hội đồng chấm.
      */
     public Res review(long id, Body in) {
@@ -94,7 +94,7 @@ public class ThucHienService {
         }
         String waiting = moc.equals("BC1") ? "DANG_THUC_HIEN" : "DA_CHAM_BC1";
         if (!t.dt().trangThaiDeTai.equals(waiting)) {
-            throw ApiException.xungDot(moc.equals("BC1") ? "Đề tài đã được xét điều kiện dự BC1." : "Chỉ xét điều kiện dự BC2 sau khi đã chấm BC1.");
+            throw ApiException.xungDot(moc.equals("BC1") ? "Đề tài đã được xét điều kiện tham gia BC1." : "Chỉ xét điều kiện tham gia BC2 sau khi đã chấm BC1.");
         }
         // Không cho dự và không cho bổ sung: nhóm không báo cáo trước Hội đồng, điểm mốc đó bằng 0, đề tài đi tiếp.
         boolean refused = !ok && Boolean.TRUE.equals(in.bool("khong_cho_du"));

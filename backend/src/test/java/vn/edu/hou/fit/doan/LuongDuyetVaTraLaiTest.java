@@ -252,7 +252,7 @@ class LuongDuyetVaTraLaiTest {
         assertTrue(notices(tbm).contains("lập lại hội đồng. Lý do: Đổi Chủ tịch"), notices(tbm));
         state("DANG_THUC_HIEN");
         send(hd, 200, "/topics/910/gate", Map.of("moc", "BC1", "approve", false, "nhan_xet", "Thiếu sơ đồ"));
-        assertTrue(notices(sv).contains("dự BC1: chưa đồng ý. Nhận xét: Thiếu sơ đồ"), notices(sv));
+        assertTrue(notices(sv).contains("tham gia BC1: chưa đồng ý. Nhận xét: Thiếu sơ đồ"), notices(sv));
     }
 
     @Test

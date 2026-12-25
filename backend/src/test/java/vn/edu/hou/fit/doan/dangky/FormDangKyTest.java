@@ -47,6 +47,16 @@ class FormDangKyTest {
     }
 
     @Test
+    void ghepMaSinhVienThanhMotMaNhom() {
+        String a = "22A1001D0601", b = "22A1001D0602", c = "22A1001D0603", du = a + "-" + b + "-" + c;
+        for (String[] x : new String[][] {{a, du}, {b, c + ", " + a + " " + b}, {c, a + b + c}, {c, a.toLowerCase() + "_" + b}}) {
+            assertEquals(du, FormDangKy.doc(List.of(TIEU_DE, dong(x[0], "Sinh Viên", "2210A01KS", x[1], "0"))).get(0).maNhom(), x[1]);
+        }
+        assertEquals(List.of(a, b, c), FormDangKy.cacMaSv(du));
+        assertEquals(List.of(), FormDangKy.cacMaSv("ĐA_ABC"));
+    }
+
+    @Test
     void soKhongLaChuaCoNhomVaKhongCoNguyenVong() {
         var d = FormDangKy.doc(List.of(TIEU_DE, dong("23A1001D0901", "Sinh Viên Một", "23A1001D0901", "0", "0"))).get(0);
         assertNull(d.maNhom());

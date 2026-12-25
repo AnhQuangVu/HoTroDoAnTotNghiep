@@ -353,7 +353,8 @@ public class XetBaoVeService {
         if (!bm07 && !me.id().equals(t.dt().maGvpb)) throw ApiException.cam("Chỉ giảng viên phản biện được phân công mới ghi được phiếu nhận xét phản biện.");
         if (TopicRules.rank(t.dt()) < 4) throw ApiException.xungDot("Đề tài chưa hoàn thành BC2 nên chưa thể ghi phiếu nhận xét.");
         if (TopicRules.rank(t.dt()) >= 6) throw ApiException.xungDot("Đề tài đã bảo vệ, không thể sửa phiếu nhận xét.");
-        if (!verified(id)) throw ApiException.xungDot("Hồ sơ bảo vệ chưa được Giáo vụ xác nhận nên chưa thể ghi phiếu nhận xét.");
+        // GVHD đã cho đăng ký bảo vệ thì ghi phiếu được luôn, để hồ sơ lấy phiếu này từ hệ thống
+        if (!verified(id) && !(bm07 && agree && t.dt().dkBaoVeQt10 == 2)) throw ApiException.xungDot("Hồ sơ bảo vệ chưa được Giáo vụ xác nhận nên chưa thể ghi phiếu nhận xét.");
         if (!agree && inDefenseCouncil(id)) throw ApiException.xungDot("Đề tài đã được xếp vào hội đồng bảo vệ, không đổi kết luận được nữa.");
 
         List<String> team = rules.memberIds(t.dt().maNhom);
