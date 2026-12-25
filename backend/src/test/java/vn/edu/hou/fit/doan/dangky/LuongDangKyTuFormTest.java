@@ -127,5 +127,13 @@ class LuongDangKyTuFormTest {
                 db.queryForList("SELECT dk_trang_thai FROM nguoi_dung WHERE ma_nd LIKE '23T%' ORDER BY ma_nd", String.class));
         assertEquals("mới tích lũy 139/140 tín chỉ", db.queryForObject("SELECT dk_ghi_chu FROM nguoi_dung WHERE ma_nd = '23T0000002'", String.class));
         send(gvu, 200, "/course-registration/23T0000005/review", Map.of("eligible", true));
+
+        // nhập nhầm mức tín chỉ thì sửa rồi đối chiếu lại được; kết luận Giáo vụ tự ghi thì giữ nguyên
+        send(gvu, 200, "/course-registration/23T0000004/review", Map.of("eligible", false, "ghi_chu", "còn nợ học phí"));
+        send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_ky_su", 139, "so_tc_cu_nhan", 110));
+        assertEquals(List.of("DU_DK", "DU_DK", "DU_DK", "KHONG_DU_DK", "DU_DK", "CHO_RA_SOAT", "CHO_RA_SOAT"),
+                db.queryForList("SELECT dk_trang_thai FROM nguoi_dung WHERE ma_nd LIKE '23T%' ORDER BY ma_nd", String.class));
+        assertTrue(send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_ky_su", 140, "so_tc_cu_nhan", 110)).at("/data/warnings").toString()
+                .contains("23T0000002): đang ghi đủ điều kiện nhưng mới tích lũy 139/140"), "nâng mức thì nhắc, không tự đổi");
     }
 }

@@ -590,10 +590,14 @@ public class DangKyService {
         return Res.ok("Đã duyệt danh sách " + list.size() + " sinh viên đủ điều kiện.");
     }
 
+    /** Ghi chú do lần đối chiếu tự động trước ghi khi thiếu tín chỉ. */
+    private static final String MAY_KET_LUAN = "mới tích lũy \\d+/\\d+ tín chỉ(; (chưa học xong môn bắt buộc|còn nợ học phí|đang bị kỷ luật))*";
+
     /**
      * Đối chiếu tự động 4 điều kiện (FR-02.1) cho các form đang chờ: tín chỉ, môn bắt buộc, học phí, kỷ luật.
      * Tín chỉ so theo hệ của sinh viên: {so_tc_ky_su, so_tc_cu_nhan}, hệ lấy theo đuôi KS của lớp.
      * Thiếu dữ liệu hoặc lớp không khớp loại đăng ký thì để Giáo vụ rà tay, không tự kết luận.
+     * Bạn trước đó bị máy kết luận thiếu tín chỉ thì xét lại, vì mức tín chỉ hoặc số tín chỉ có thể đã đổi; kết luận do người ghi thì giữ nguyên.
      */
     public Res autoCheck(Body in) {
         me.require("GVU");
@@ -601,7 +605,15 @@ public class DangKyService {
         if (kySu < 1 || cuNhan < 1) throw ApiException.sai("Vui lòng nhập số tín chỉ tối thiểu của cả hệ kỹ sư và hệ cử nhân.");
         List<String> raTay = new ArrayList<>();
         int passed = 0, failed = 0, unknown = 0;
-        for (NguoiDung u : users.findByDkMaDotAndDkTrangThai(rules.currentCohort().maDot, "CHO_RA_SOAT")) {
+        String maDot = rules.currentCohort().maDot;
+        List<NguoiDung> list = new ArrayList<>(users.findByDkMaDotAndDkTrangThai(maDot, "CHO_RA_SOAT"));
+        users.findByDkMaDotAndDkTrangThai(maDot, "KHONG_DU_DK").stream().filter(u -> u.dkGhiChu != null && u.dkGhiChu.matches(MAY_KET_LUAN)).forEach(list::add);
+        for (NguoiDung u : users.findByDkMaDotAndDkTrangThai(maDot, "DU_DK")) {
+            int min = "KY_SU_DATN".equals(FormDangKy.heTheoLop(u.lopHanhChinh)) ? kySu : cuNhan;
+            if (u.soTcTichLuy != null && u.soTcTichLuy < min) raTay.add(u.hoTen + " (" + u.maNd + "): đang ghi đủ điều kiện nhưng mới tích lũy " + u.soTcTichLuy + "/" + min + " tín chỉ.");
+        }
+        if (list.isEmpty()) return Res.ok(Map.of("warnings", raTay), "Không có sinh viên nào chờ đối chiếu.");
+        for (NguoiDung u : list) {
             List<String> missing = new ArrayList<>();
             String lech = FormDangKy.lechHe(u.lopHanhChinh, u.dkLoaiHocPhan);
             int min = "KY_SU_DATN".equals(FormDangKy.heTheoLop(u.lopHanhChinh)) ? kySu : cuNhan;
@@ -618,6 +630,7 @@ public class DangKyService {
                 if (lech != null) lyDo.add(lech);
                 if (u.soTcTichLuy == null) lyDo.add("chưa có số tín chỉ");
                 if (u.monBatBuocOk == null) lyDo.add(u.dkMonChuaHoc != null ? "còn môn chưa học: " + u.dkMonChuaHoc : "chưa có thông tin môn bắt buộc");
+                u.dkTrangThai = "CHO_RA_SOAT";
                 u.dkGhiChu = "Cần rà tay: " + String.join("; ", lyDo);
                 raTay.add(u.hoTen + " (" + u.maNd + "): " + String.join("; ", lyDo) + ".");
                 unknown++;
