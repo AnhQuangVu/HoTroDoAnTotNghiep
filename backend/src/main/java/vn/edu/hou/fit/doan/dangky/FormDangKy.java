@@ -54,9 +54,12 @@ final class FormDangKy {
                 .replace('đ', 'd').replace('Đ', 'D').toLowerCase().replaceAll("\\s+", " ").trim();
     }
 
-    /** Tên người bỏ học hàm, học vị: "ThS. Trần Tiến Dũng" và "Trần Tiến Dũng" là một. */
+    /** Tên người bỏ học hàm, học vị và lời ghi thêm: "Th.S Trần Tiến Dũng (đã làm việc)" và "Trần Tiến Dũng" là một. */
     static String tenNguoi(String s) {
-        String t = khongDau(s).replaceAll("\\([^)]*\\)", " ").replace('.', ' ').replaceAll("\\s+", " ").trim();
+        String t = khongDau(s).replaceAll("\\([^)]*\\)?", " ").replaceAll("\\b(th|t)\\s*\\.\\s*s\\b", "$1s")
+                .replaceAll("[^a-z0-9]+", " ").trim()
+                .replaceFirst("^(em |nhom )?da (co|lien he|lam viec|trao doi)( voi)? ", "")
+                .replaceFirst(" (da (co|lien he|lam viec|trao doi|dong y)|huong dan)( .*)?$", "");
         return t.replaceFirst("^((thay|co|giang vien|gv|pgs|gs|ts|ths|cn|ks|tien si|thac si)\\s+)+", "");
     }
 
@@ -116,8 +119,9 @@ final class FormDangKy {
         boolean hetMon = khongDau(chuaHoc).matches("0|khong|het.*|khong (con|co).*");
 
         String loi = null;
-        if (!ma.matches("[A-Z0-9._-]{3,20}")) loi = "mã sinh viên không hợp lệ";
+        if (!ma.matches("[A-Z0-9._-]{3,20}")) loi = "mã sinh viên không hợp lệ, hãy sửa lại cho đúng rồi nhập lại";
         else if (ten.isEmpty() || ten.length() > 100) loi = "thiếu họ tên";
+        else if (khacEmail(ma, email)) loi = "mã sinh viên " + ma + " khác với email " + email + ", hãy sửa lại cho đúng rồi nhập lại";
         else if (!email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+") || email.length() > 120) loi = "email không hợp lệ";
         else if (loai == null) loi = "chưa rõ đăng ký đồ án hay khóa luận";
         else if (nhom != null && nhom.length() > 120) loi = "mã nhóm dài quá 120 ký tự";
@@ -133,7 +137,7 @@ final class FormDangKy {
     /** Form quy ước điền 0 khi chưa có nhóm hoặc không có nguyện vọng. */
     private static String trong(String s) { return s.isEmpty() || khongDau(s).matches("0+|khong|khong co|chua co") ? null : s; }
 
-    private static final Pattern MA_SV = Pattern.compile("\\d{2}[A-Z]\\d{4}[A-Z]\\d{4}|\\d{2}[A-Z]\\d{7}");
+    private static final Pattern MA_SV = Pattern.compile("\\d{2}[A-Z]\\d{4}[A-Z]\\d{4}|\\d{2}[A-Z]\\d{7,9}(?=\\d{2}[A-Z]|[^A-Z0-9]|$)");
 
     /**
      * Sinh viên nối mã sinh viên của cả nhóm thành mã nhóm. Xếp lại theo thứ tự và thêm mã của chính người khai,
@@ -147,6 +151,12 @@ final class FormDangKy {
         if (ds.isEmpty() || !MA_SV.matcher(ma).replaceAll("").matches("[^A-Z0-9Đ]*")) return ma.replace(" ", "");
         ds.add(maSv);
         return String.join("-", ds);
+    }
+
+    /** Email trường cấp có phần trước @ là mã sinh viên. Lệch với mã đã khai là gõ sai một trong hai; email cá nhân thì không so được. */
+    private static boolean khacEmail(String ma, String email) {
+        String ten = email.replaceFirst("@.*", "").toUpperCase();
+        return MA_SV.matcher(ten).matches() && !ten.equals(ma);
     }
 
     /** Các mã sinh viên có trong mã nhóm; rỗng nếu là mã tự đặt. */

@@ -353,8 +353,13 @@ public class HoiDongService {
                 throw ApiException.xungDot("Phòng " + room + " đã xếp cho hội đồng \"" + other.tenHd + "\" trong cùng buổi " + tenBuoi(h.caHop) + ".");
             }
         }
-        audit.log("XEP_PHONG_UC12", "hoi_dong", id, Collections.singletonMap("phong_hoc", h.phongHoc), Map.of("phong_hoc", room));
+        if (room.equals(h.phongHoc) && !h.trangThai.equals("CHO_XEP_PHONG")) throw ApiException.xungDot("Hội đồng đang ở đúng phòng " + room + ", chưa có gì thay đổi.");
+        // Lịch đã công bố thì mọi người đã nhận thư ghi phòng cũ, phải báo lại (BaoKetQuaService gửi thư).
+        boolean daCongBo = h.trangThai.equals("DA_CONG_BO");
+        audit.log(daCongBo ? "DOI_PHONG_HOI_DONG" : "XEP_PHONG_UC12", "hoi_dong", id, Collections.singletonMap("phong_hoc", h.phongHoc), Map.of("phong_hoc", room));
         h.phongHoc = room;
+        if (daCongBo) return Res.ok("Đã đổi phòng." + (mail.configured() ? " Hệ thống đang gửi email báo phòng mới cho sinh viên, giảng viên và thành viên hội đồng."
+                : " Chưa cấu hình máy chủ thư nên chưa gửi được email báo phòng mới."));
         if (h.trangThai.equals("CHO_XEP_PHONG")) h.trangThai = "CHO_PHE_DUYET";
         return Res.ok(h.trangThai.equals("CHO_PHE_DUYET") ? "Đã xếp phòng, chờ Ban Chủ nhiệm Khoa phê duyệt." : "Đã cập nhật phòng.");
     }

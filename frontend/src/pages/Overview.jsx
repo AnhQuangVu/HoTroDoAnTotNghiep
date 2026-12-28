@@ -4,7 +4,7 @@ import Icon, { IconButton } from '../icon.jsx'
 import { PanelSlot } from '../panel.jsx'
 import Due from '../due.jsx'
 import { badge, date } from '../labels.js'
-import { rank, waitingFor } from '../rows.js'
+import { myCase, rank, waitingFor } from '../rows.js'
 
 const REGISTRATION = 'Đăng ký đề tài'
 const PROGRESS = 'Thực hiện đề tài'
@@ -33,6 +33,7 @@ const STAGES = [
 function stepOf(topic, state) {
   if (!topic) return 0
   const status = topic.trang_thai_de_tai, level = rank(topic)
+  if (myCase(state, topic)) return 7 // chưa bảo vệ xong dù cả nhóm đã sang bước sau
   if (status === 'HOAN_THANH_LUU_CHIEU') return 10
   if (status === 'KHONG_DAT' || status === 'CHO_BAO_VE_LAI') return 7
   if (level < 2) return 1
@@ -44,10 +45,14 @@ function stepOf(topic, state) {
   return state.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === topic.ma_de_tai && x.xac_nhan_gvhd && x.xac_nhan_thu_ky_hd) ? 9 : 8
 }
 
+// kết quả riêng của sinh viên khi khác với cả nhóm
+const MY_CASE = { HOAN: ['Bạn được hoãn bảo vệ', 'amber'], LAN_2: ['Bạn chưa đạt, chờ bảo vệ lần 2', 'amber'], KHONG_DAT: ['Bạn không đạt', 'red'] }
+
 function StudentProgress({ topic, state, open, waiting }) {
   const at = stepOf(topic, state)
-  const status = badge(topic?.trang_thai_de_tai)
-  const stopped = ['KHONG_DU_DK', 'KHONG_DAT'].includes(topic?.trang_thai_de_tai)
+  const mine = topic && myCase(state, topic)
+  const status = MY_CASE[mine] || badge(topic?.trang_thai_de_tai)
+  const stopped = mine === 'KHONG_DAT' || ['KHONG_DU_DK', 'KHONG_DAT'].includes(topic?.trang_thai_de_tai)
   return (
     <>
       <section className="card dashboard-card">

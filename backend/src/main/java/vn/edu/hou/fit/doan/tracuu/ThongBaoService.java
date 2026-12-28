@@ -48,6 +48,7 @@ public class ThongBaoService {
             m("SV_NOP_BAN_SUA_PHAN_BIEN", "Sinh viên đã nộp bản sửa theo góp ý", "PB HD"),
             m("CONG_BO_LICH_HOI_DONG", "Giáo vụ đã công bố lịch hội đồng", "SV HD PB TV"),
             m("XEP_PHONG_UC12", "Hội đồng đã được xếp phòng", "TV"),
+            m("DOI_PHONG_HOI_DONG", "Giáo vụ đã đổi phòng họp của hội đồng", "SV HD PB TV"),
             m("THAY_DOI_THANH_VIEN_HOI_DONG", "Thành viên hội đồng thay đổi", "TV"),
             m("DUYET_DON_HOAN_BAO_VE", "Khoa đồng ý đơn xin hoãn bảo vệ trong nhóm", "SV HD"),
             m("TU_CHOI_DON_HOAN_BAO_VE", "Khoa từ chối đơn xin hoãn bảo vệ trong nhóm", "SV"),
@@ -168,8 +169,9 @@ public class ThongBaoService {
         }
     }
 
-    /** Kết quả và nhận xét khi xét cho dự BC1, BC2. */
+    /** Kết quả và nhận xét khi xét cho dự BC1, BC2; phòng mới khi đổi phòng. */
     private static String ketQua(NhatKy log) {
+        if (log.hanhDong.equals("DOI_PHONG_HOI_DONG") && log.duLieuMoiJson != null) return ", phòng mới: " + log.duLieuMoiJson.get("phong_hoc");
         if (!log.hanhDong.startsWith("XET_DIEU_KIEN_BC") || log.duLieuMoiJson == null) return "";
         var d = log.duLieuMoiJson;
         String nhanXet = Objects.toString(d.get("nhan_xet"), "");

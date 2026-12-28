@@ -192,5 +192,11 @@ class LuongBaoKetQuaTest {
         send(gvu, 200, "/councils/910/publish", Map.of());
         String t = nhan(SV, "GV_DUNG", "GV_TUAN", "GV_HA", "GV_NAM"); // thành viên hội đồng chỉ nhận một thư
         assertTrue(t.contains("Lịch báo cáo BC1") && t.contains("Phòng: P.301"), t);
+
+        // đổi phòng sau khi công bố: mọi người đã nhận lịch đều được báo; nhập lại đúng phòng cũ thì không gửi
+        send(gvu, 200, "/councils/910/room", Map.of("phong_hoc", "P.501"));
+        t = nhan(SV, "GV_DUNG", "GV_TUAN", "GV_HA", "GV_NAM");
+        assertTrue(t.contains("Đổi phòng sang P.501") && t.contains("Phòng mới: P.501") && t.contains("Phòng cũ: P.301"), t);
+        send(gvu, 409, "/councils/910/room", Map.of("phong_hoc", "P.501"));
     }
 }

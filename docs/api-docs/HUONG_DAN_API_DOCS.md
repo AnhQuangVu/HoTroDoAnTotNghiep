@@ -164,7 +164,7 @@ Tên nhóm trùng với tên nhóm trên Swagger UI. `POST /api/admin/cohort` d�
 | POST | `/api/course-registration/import` | GVU | Nhập các dòng tệp Excel của form đăng ký, tạo tài khoản sinh viên; nhận cột theo tiêu đề. Trả `errors` (dòng không nhập) và `warnings` (dòng cần xem lại). |
 | POST | `/api/course-registration/send-accounts` | GVU | Gửi tên đăng nhập và mật khẩu tạm qua email cho sinh viên đủ điều kiện (đã rà soát đủ, Khoa đã duyệt, hoặc đơn BM-01 được duyệt). Để trống `ma_sv` thì gửi cho mọi bạn đủ điều kiện chưa được cấp mật khẩu. Cần cấu hình SMTP. |
 | POST | `/api/course-registration/remind` | GVU | Gửi email nhắc sinh viên chưa đủ điều kiện. Để trống `ma_sv` thì nhắc tất cả; `loi_nhan` không bắt buộc. Còn hạn nộp BM-01 thì email kèm tài khoản cho bạn chưa có. Cần cấu hình SMTP. |
-| POST | `/api/groups/from-form` | GVU | Lập nhóm hàng loạt theo mã nhóm khai trên form; mã chưa đủ người hoặc khai không thống nhất thì báo lại. |
+| POST | `/api/groups/from-form` | GVU | Lập nhóm hàng loạt theo mã nhóm khai trên form, đối chiếu giảng viên, số người và chữ cái đầu tên. `xem_truoc: true` chỉ trả về nhóm dự kiến; `chon` là khóa các nhóm được lập, bỏ trống thì lập các nhóm khớp. |
 | POST | `/api/groups/{id}/leader` | GVU | Nhóm trưởng phải là một thành viên của nhóm. |
 | POST | `/api/groups` | GVU | Mỗi nhóm có 3–5 sinh viên (theo cấu hình đợt).; Danh sách thành viên có tài khoản không phải sinh viên.; đã thuộc một nhóm khác trong đợt này. |
 | POST | `/api/quota` | TBM, BCN | TBM đề xuất: `ma_bo_mon`, `value` từ 2 đến 3, chỉ bộ môn của mình. BCN duyệt hoặc trả lại đề xuất đang chờ: `ma_bo_mon`, `approve`, trả lại thì bắt buộc `ly_do`; không có đề xuất thì báo 409. |

@@ -101,6 +101,24 @@ public class ChamDiemService {
         });
     }
 
+    /** Thiếu điểm thành phần thì tổng kết sai, mà bảo vệ xong lại không bổ sung được nữa. */
+    private void chanThieuDiem(long maDeTai, List<String> team) {
+        List<String> thieu = new ArrayList<>();
+        boolean cuaHuongDan = false;
+        for (String sv : team) {
+            DiemHocPhan d = rules.editableScore(maDeTai, sv);
+            List<String> cot = new ArrayList<>();
+            if (d.a11_5 == null) cot.add("A11");
+            if (d.a12_10 == null) cot.add("A12");
+            cuaHuongDan |= !cot.isEmpty();
+            if (d.a13_15 == null) cot.add("A13");
+            if (d.a14_15 == null) cot.add("A14");
+            if (!cot.isEmpty()) thieu.add(users.findById(sv).orElseThrow().hoTen + " (" + String.join(", ", cot) + ")");
+        }
+        if (!thieu.isEmpty()) throw ApiException.xungDot("Chưa lập được biên bản bảo vệ vì còn thiếu điểm thành phần: " + String.join("; ", thieu) + "."
+                + (cuaHuongDan ? " Giảng viên hướng dẫn nhập A11, A12 trên phiếu nhận xét." : ""));
+    }
+
     /** Chủ tịch, Ủy viên tự ghi điểm của mình: {scores:{ma_sv:điểm}} (chức năng 6.1). */
     public Res myScores(long maHd, long maDeTai, Body in) {
         me.require("GV");
@@ -144,6 +162,7 @@ public class ChamDiemService {
         chanKhiChoDuyetHoan(maHd, maDeTai);
         List<String> team = hoiDong.examinees(h, maDeTai);
         if (team.isEmpty()) throw ApiException.xungDot("Không có sinh viên nào phải chấm ở hội đồng này.");
+        if (h.loaiHd.equals("BAO_VE")) chanThieuDiem(maDeTai, team);
 
         // Không họp khi vắng từ 1/3 số thành viên, hoặc vắng Chủ tịch hay Thư ký (Phụ lục 20.1, 3a).
         Set<String> away = new HashSet<>(in.list("vang_thanh_vien").stream().map(Body::text).toList());

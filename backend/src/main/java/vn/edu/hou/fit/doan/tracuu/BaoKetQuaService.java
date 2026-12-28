@@ -48,7 +48,7 @@ public class BaoKetQuaService {
 
     private static final Set<String> KHAC = Set.of("DUYET_BM01", "TU_CHOI_BM01", "PHAN_CONG_GVHD_UC09A", "BCN_KHONG_DUYET_GVHD", "DUYET_DINH_MUC", "KHONG_DUYET_DINH_MUC",
             "GVHD_DUYET_DOI_TEN", "KHOA_DUYET_DOI_TEN", "KHOA_KHONG_DUYET_DOI_TEN", "XET_DIEU_KIEN_BC1", "XET_DIEU_KIEN_BC2",
-            "PHE_DUYET_HOI_DONG_UC11", "YEU_CAU_SUA_HOI_DONG", "CONG_BO_LICH_HOI_DONG", "DUYET_DON_HOAN_BAO_VE", "TU_CHOI_DON_HOAN_BAO_VE");
+            "PHE_DUYET_HOI_DONG_UC11", "YEU_CAU_SUA_HOI_DONG", "CONG_BO_LICH_HOI_DONG", "DOI_PHONG_HOI_DONG", "DUYET_DON_HOAN_BAO_VE", "TU_CHOI_DON_HOAN_BAO_VE");
 
     private static Map.Entry<String, Mau> m(String viec, String tieuDe, String noiDung, String nhan) { return Map.entry(viec, new Mau(tieuDe, noiDung, nhan)); }
 
@@ -66,6 +66,7 @@ public class BaoKetQuaService {
     private final PhanBoDeTaiRepo slots;
     private final ThanhVienHoiDongRepo seats;
     private final BoMonRepo departments;
+    private final vn.edu.hou.fit.doan.hoidong.HoiDongService hoiDong;
     private final TransactionTemplate doc;
     private final ExecutorService luong = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "bao-ket-qua");
@@ -75,7 +76,8 @@ public class BaoKetQuaService {
 
     public BaoKetQuaService(ReminderService mail, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, NhomSvRepo groups, ThanhVienNhomRepo members, DeTaiRepo topics,
                             DonBm01Repo petitions, DonHoanBaoVeRepo hoan, YeuCauDoiDeTaiRepo renames, XacNhanChinhSuaRepo corrections, HoiDongRepo councils,
-                            PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats, BoMonRepo departments, PlatformTransactionManager tm) {
+                            PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats, BoMonRepo departments,
+                            vn.edu.hou.fit.doan.hoidong.HoiDongService hoiDong, PlatformTransactionManager tm) {
         this.mail = mail;
         this.users = users;
         this.userRoles = userRoles;
@@ -90,6 +92,7 @@ public class BaoKetQuaService {
         this.slots = slots;
         this.seats = seats;
         this.departments = departments;
+        this.hoiDong = hoiDong;
         this.doc = new TransactionTemplate(tm);
         this.doc.setReadOnly(true);
     }
@@ -200,7 +203,7 @@ public class BaoKetQuaService {
                 ve = "Hội đồng: " + h.tenHd + "\nThời gian: " + luc(h);
                 noiDung = ok ? "Ban Chủ nhiệm Khoa đã phê duyệt hội đồng. Hội đồng đang chờ Giáo vụ Khoa công bố lịch." : "Ban Chủ nhiệm Khoa chưa phê duyệt hội đồng. Trưởng bộ môn lập lại." + coLyDo;
             }
-            default -> { return thuLichHoiDong(councils.findById(maCuoi(log.maBanGhi)).orElseThrow()); }
+            default -> { return thuLichHoiDong(councils.findById(maCuoi(log.maBanGhi)).orElseThrow(), log); }
         }
         nhan.remove(log.maNd); // người vừa quyết định không tự nhận thư
         List<ReminderService.Thu> out = new ArrayList<>();
@@ -208,20 +211,28 @@ public class BaoKetQuaService {
         return out;
     }
 
-    /** Công bố lịch: sinh viên, người hướng dẫn, phản biện biết giờ và phòng. Thành viên hội đồng đã có thư riêng. */
-    private List<ReminderService.Thu> thuLichHoiDong(HoiDong h) {
+    /** Công bố lịch hoặc đổi phòng: sinh viên phải báo cáo ở buổi này, người hướng dẫn, phản biện biết giờ và phòng. Khi công bố, thành viên hội đồng đã có thư riêng. */
+    private List<ReminderService.Thu> thuLichHoiDong(HoiDong h, NhatKy log) {
+        boolean doiPhong = log.hanhDong.equals("DOI_PHONG_HOI_DONG");
         Map<String, List<String>> deTai = new LinkedHashMap<>();
         for (PhanBoDeTai p : slots.findByMaHd(h.maHd).stream().sorted(Comparator.comparing((PhanBoDeTai p) -> p.thuTuBaoCao)).toList()) {
             DeTai t = topics.findById(p.maDeTai).orElseThrow();
             Set<String> nhan = new LinkedHashSet<>();
-            nguoiCuaDeTai(t, "BAO_VE".equals(h.loaiHd) ? "SV HD PB" : "SV HD", nhan);
+            nguoiCuaDeTai(t, "BAO_VE".equals(h.loaiHd) ? "HD PB" : "HD", nhan);
+            nhan.addAll(hoiDong.examinees(h, p.maDeTai)); // bạn đã bảo vệ xong hoặc được hoãn thì không dự buổi này
             nhan.forEach(ma -> deTai.computeIfAbsent(ma, k -> new ArrayList<>()).add(t.tenDeTai));
         }
-        seats.findByMaHd(h.maHd).forEach(s -> deTai.remove(s.maGv));
+        if (doiPhong) {
+            List<String> tatCa = deTai.values().stream().flatMap(List::stream).distinct().toList();
+            seats.findByMaHd(h.maHd).forEach(s -> deTai.put(s.maGv, new ArrayList<>(tatCa)));
+        } else seats.findByMaHd(h.maHd).forEach(s -> deTai.remove(s.maGv));
+        String phongCu = doiPhong && log.duLieuCuJson != null ? Objects.toString(log.duLieuCuJson.get("phong_hoc"), "") : "";
+        String phongMoi = doiPhong ? String.valueOf(log.duLieuMoiJson.get("phong_hoc")) : h.phongHoc;
         List<ReminderService.Thu> out = new ArrayList<>();
         String loai = "BAO_VE".equals(h.loaiHd) ? "Lịch bảo vệ" : "Lịch báo cáo " + h.loaiHd;
-        deTai.forEach((ma, ds) -> them(out, ma, loai + ": " + luc(h), "Giáo vụ Khoa đã công bố lịch hội đồng.\n\nHội đồng: " + h.tenHd + "\nThời gian: " + luc(h)
-                + "\nPhòng: " + h.phongHoc + "\nĐề tài:\n- " + String.join("\n- ", ds)));
+        deTai.forEach((ma, ds) -> them(out, ma, (doiPhong ? "Đổi phòng sang " + phongMoi + ": " + h.tenHd + ", " : loai + ": ") + luc(h),
+                (doiPhong ? "Giáo vụ Khoa đã đổi phòng họp của hội đồng. Thời gian giữ nguyên." : "Giáo vụ Khoa đã công bố lịch hội đồng.") + "\n\nHội đồng: " + h.tenHd + "\nThời gian: " + luc(h)
+                + (doiPhong ? "\nPhòng mới: " + phongMoi + (phongCu.isEmpty() ? "" : "\nPhòng cũ: " + phongCu) : "\nPhòng: " + phongMoi) + "\nĐề tài:\n- " + String.join("\n- ", ds)));
         return out;
     }
 

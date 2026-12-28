@@ -63,7 +63,7 @@ class LuongDangKyTuFormTest {
     void nhapFormRoiLapNhom() throws Exception {
         String gvu = login("GVU01", "GVU"), bcn = login("BCN01", "BCN"), sv = login("22A1001D0101", "SV");
         List<List<String>> rows = new ArrayList<>(List.of(FormDangKyTest.TIEU_DE));
-        for (int i = 1; i <= 3; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Đủ " + i, "2310A01KS", i == 1 ? "ĐA_ABC" : "DA-abc", "Trần Tiến Dũng"));
+        for (int i = 1; i <= 3; i++) rows.add(FormDangKyTest.dong("23T000000" + i, List.of("Văn An", "Thị Bình", "Minh Châu").get(i - 1), "2310A01KS", i == 1 ? "ĐA_ABC" : "DA-abc", "Trần Tiến Dũng"));
         for (int i = 4; i <= 5; i++) rows.add(FormDangKyTest.dong("23T000000" + i, "Nhóm Thiếu " + i, "2310A01KS", "ĐA_XY", "0"));
         rows.add(FormDangKyTest.dong("23T0000006", "Chưa Có Nhóm", "2310A01KS", "0", "0"));
         rows.add(FormDangKyTest.dong("GV_HA", "Không Phải Sinh Viên", "2310A01KS", "0", "0"));
@@ -108,6 +108,38 @@ class LuongDangKyTuFormTest {
         send(gvu, 200, "/groups/" + g.get("ma_nhom") + "/leader", Map.of("ma_sv", "23T0000003"));
         assertEquals(List.of("23T0000003"), db.queryForList("SELECT ma_sv FROM thanh_vien_nhom WHERE la_truong_nhom AND ma_nhom = ?", String.class, g.get("ma_nhom")));
         send(gvu, 422, "/groups/" + g.get("ma_nhom") + "/leader", Map.of("ma_sv", "23T0000006"));
+    }
+
+    @Test
+    void xemTruocRoiMoiLapNhom() throws Exception {
+        String gvu = login("GVU01", "GVU"), bcn = login("BCN01", "BCN");
+        List<List<String>> rows = new ArrayList<>(List.of(FormDangKyTest.TIEU_DE));
+        String[][] khai = {{"Văn An", "ĐA_ABC", "ThS. Trần Tiến Dũng"}, {"Thị Bình", "ĐA_ABC", "Trần Tiến Dũng (đã làm việc)"}, {"Minh Châu", "DA_ABC", "Th.S Trần Tiến Dũng"},
+                {"Văn Khang", "ĐA_KLN", "0"}, {"Thị Linh", "ĐA_KLN", "0"}, {"Văn Minh", "ĐA_KLN", "0"}, {"Văn Tú", "ĐA_TUV", "0"}};
+        for (int i = 0; i < khai.length; i++) rows.add(FormDangKyTest.dong("23T000000" + (i + 1), khai[i][0], "2310A01KS", khai[i][1], khai[i][2]));
+        assertEquals(7, send(gvu, 200, "/course-registration/import", Map.of("rows", rows)).at("/data/created").asInt());
+        send(gvu, 200, "/course-registration/auto-check", Map.of("so_tc_ky_su", 130, "so_tc_cu_nhan", 110));
+        send(bcn, 200, "/course-registration/approve", Map.of());
+        send(bcn, 403, "/groups/from-form", Map.of("xem_truoc", true));
+
+        JsonNode nhom = send(gvu, 200, "/groups/from-form", Map.of("xem_truoc", true)).at("/data/nhom");
+        assertEquals(List.of("KHOP", "CAN_XEM", "CHUA_DUOC"), nhom.findValuesAsText("ket_qua"));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM thanh_vien_nhom WHERE ma_sv LIKE '23T%'", Integer.class), "xem trước không ghi gì");
+        String khop = nhom.get(0).get("khoa").asText(), canXem = nhom.get(1).get("khoa").asText(), chuaDuoc = nhom.get(2).get("khoa").asText();
+
+        send(gvu, 422, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of()));
+        send(gvu, 409, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of(khop, chuaDuoc)));
+        send(gvu, 409, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of("23T0000001|23T0000002")));
+        assertEquals(1, send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of(canXem))).at("/data/created").asInt());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM thanh_vien_nhom WHERE ma_sv = '23T0000001'", Integer.class), "nhóm khớp nhưng Giáo vụ bỏ chọn");
+        assertEquals(1, send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "CNPM")).at("/data/created").asInt(), "không gửi chọn thì chỉ lập nhóm khớp");
+        assertEquals("GV_DUNG", db.queryForObject("SELECT ma_gv FROM nguyen_vong_gvhd JOIN thanh_vien_nhom USING (ma_nhom) WHERE ma_sv = '23T0000003'", String.class));
+
+        // đặt trùng tên trong đợt thì nhóm sau được thêm số
+        db.update("UPDATE nhom_sv SET ten_nhom = 'DA_ABC' WHERE ma_nhom = (SELECT ma_nhom FROM thanh_vien_nhom WHERE ma_sv = '23T0000004')");
+        db.update("DELETE FROM nhom_sv WHERE ma_nhom = (SELECT ma_nhom FROM thanh_vien_nhom WHERE ma_sv = '23T0000001')");
+        send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of(khop)));
+        assertEquals("ĐA_ABC (2)", db.queryForObject("SELECT ten_nhom FROM nhom_sv JOIN thanh_vien_nhom USING (ma_nhom) WHERE ma_sv = '23T0000001'", String.class));
     }
 
     /** Mỗi hệ một mức tín chỉ, hệ theo đuôi KS của lớp; lớp không khớp loại đăng ký hoặc thiếu lớp thì để rà tay. */

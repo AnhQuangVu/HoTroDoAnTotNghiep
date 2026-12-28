@@ -1,16 +1,15 @@
 import { api } from '../api.js'
 import { date } from '../labels.js'
-import { closedOn } from '../rows.js'
+import { closedOn, load } from '../rows.js'
 import { person, topic, label, lecturers, departments, candidates, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, cohortTable, candidateTable, approved, ineligible } from './chung.js'
 
 const lecturersWithLoad = (s) => {
-  const dot = s.dot_do_an?.ma_dot
-  const curGroups = (s.nhom_sv || []).filter((g) => !dot || g.ma_dot === dot)
   return lecturers(s).map(([id, text]) => {
     const u = s.nguoi_dung?.find((x) => x.ma_nd === id)
     const bm = s.bo_mon?.find((b) => b.ma_bo_mon === u?.ma_bo_mon)
-    const taken = curGroups.filter((g) => g.ma_gvhd === id).length
-    return [id, bm ? `${text} (${taken}/${bm.dinh_muc_duyet} nhóm)` : `${text} (${taken} nhóm)`]
+    const { taken, waiting } = load(s, id)
+    const more = waiting ? `, ${waiting} chờ duyệt` : ''
+    return [id, bm ? `${text} (${taken}/${bm.dinh_muc_duyet} nhóm${more})` : `${text} (${taken} nhóm${more})`]
   })
 }
 // Đề cương bản mới nhất, hiện trong hộp thoại duyệt để đọc trước khi quyết định
@@ -32,7 +31,16 @@ export const ungrouped = (s) => {
 // tài khoản không qua form thì chưa có chuyên ngành: hiện bộ môn của tài khoản
 const major = (s, u) => u.chuyen_nganh || (u.ma_bo_mon ? `bộ môn ${s.bo_mon?.find((b) => b.ma_bo_mon === u.ma_bo_mon)?.ten_bo_mon || u.ma_bo_mon}` : 'chưa khai chuyên ngành')
 const ungroupedLabel = (s) => (u) => [u.ma_nd, `${u.ho_ten} (${u.ma_nd}) · ${major(s, u)} · ${[u.dk_loai_hoc_phan === 'KLTN' ? 'Khóa luận' : 'Đồ án', u.dk_ma_nhom ? 'mã nhóm ' + u.dk_ma_nhom : 'chưa có nhóm',
-  u.dk_gvhd_nguyen_vong && 'muốn ' + u.dk_gvhd_nguyen_vong].filter(Boolean).join(', ')}`]
+  u.dk_gvhd_nguyen_vong && 'nguyện vọng ' + u.dk_gvhd_nguyen_vong].filter(Boolean).join(', ')}`]
+// Giảng viên mong muốn các bạn đã khai trên form, để lập nhóm bằng tay không làm mất nguyện vọng.
+const plain = (x) => ` ${(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
+const wishes = (s, members) => {
+  const wish = (members || []).map((id) => [person(s, id), s.nguoi_dung?.find((u) => u.ma_nd === id)?.dk_gvhd_nguyen_vong]).filter(([, w]) => w)
+  const all = (s.nguoi_dung || []).filter((u) => u.roles.includes('GV'))
+  const found = wish.map(([, w]) => { const m = all.filter((u) => plain(w).includes(plain(u.ho_ten.replace(/^((PGS|GS|TS|ThS|CN|KS)\.?\s*)+/i, '')))); return m.length === 1 ? m[0] : null })
+  const same = found.length > 0 && found.every((u) => u && u.ma_nd === found[0]?.ma_nd)
+  return { wish, lecturer: same ? found[0] : null }
+}
 /** Nhóm của sinh viên ở đợt hiện tại đã có giảng viên hướng dẫn mà chưa đăng ký đề tài. */
 export const canRegister = (s) => {
   const g = s.nhom_sv?.find((x) => x.ma_dot === s.dot_do_an?.ma_dot)
@@ -218,7 +226,7 @@ export const dangKy = {
     { title: 'Duyệt sinh viên đủ điều kiện', submitLabel: 'Gửi quyết định', roles: ['BCN'], path: () => '/course-registration/approve', fields: [Sel('ma_sv', 'Sinh viên', (s) => candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').map(label)), approve('Quyết định', { yes: 'Duyệt', no: 'Không duyệt' }), Opt('ghi_chu', 'Lý do (khi không duyệt)', { type: 'textarea' })] },
     { title: 'Duyệt tất cả đủ điều kiện', submitLabel: 'Duyệt tất cả', when: (s) => candidates(s).some((u) => u.dk_trang_thai === 'DU_DK'), confirm: 'Thao tác này sẽ duyệt toàn bộ sinh viên đang ở trạng thái Đủ điều kiện.', warn: (s) => `Có ${candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').length} sinh viên sẽ được duyệt.`, roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
     { title: 'Phê duyệt đề tài', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readOutline, path: (v) => `/topics/${v.id}/approve-topic`, fields: [pickTopic, approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa hoặc đổi đề tài' }), Opt('ly_do', 'Lý do (khi trả lại)', { type: 'textarea' })], body: without('id') },
-    { title: 'Lập nhóm theo mã nhóm trên form', roles: ['GVU'], when: (s) => ungrouped(s).some((u) => u.dk_ma_nhom), submitLabel: 'Lập nhóm', path: () => '/groups/from-form', confirm: 'Các bạn đủ điều kiện khai cùng mã nhóm được xếp vào một nhóm. Mã nhóm chưa đủ người hoặc khai không thống nhất sẽ được báo lại, không lập.', initial: (s) => ({ ma_bo_mon: departments(s)[0]?.[0] }), body: (v, s) => ({ ma_bo_mon: departments(s)[0]?.[0], ...v }), fields: [Sel('ma_bo_mon', 'Bộ môn phụ trách (khi không suy được từ giảng viên mong muốn hoặc chuyên ngành)', departments)] },
+    { title: 'Lập nhóm theo mã nhóm trên form', roles: ['GVU'], when: (s) => ungrouped(s).some((u) => u.dk_ma_nhom), submitLabel: 'Lập nhóm', path: () => '/groups/from-form', confirm: 'Nhóm khớp đã được chọn sẵn. Nhóm cần xem lại thì kiểm tra thành viên rồi mới chọn; muốn ghép người khác thì dùng “Lập nhóm sinh viên”.', initial: (s) => ({ ma_bo_mon: departments(s)[0]?.[0] }), body: (v, s) => ({ ma_bo_mon: departments(s)[0]?.[0], ...v }), fields: [Opt('chon', 'Các nhóm dự kiến', { type: 'nhom' }), Sel('ma_bo_mon', 'Bộ môn phụ trách (khi không suy được từ giảng viên mong muốn hoặc chuyên ngành)', departments)] },
     {
       title: 'Lập nhóm sinh viên', submitLabel: 'Lập nhóm',
       roles: ['GVU'],
@@ -227,6 +235,13 @@ export const dangKy = {
         const [min, max] = groupSize(s)
         const n = (v.members || []).length
         return n < min || n > max ? `Mỗi nhóm có ${min}–${max} sinh viên, đang chọn ${n}.` : ''
+      },
+      // cả nhóm cùng mong muốn một người thì điền sẵn; khai khác nhau thì để Giáo vụ chọn
+      initial: (s, v) => { const { lecturer } = wishes(s, v.members); return { nv1: lecturer?.ma_nd || '', ma_bo_mon: lecturer?.ma_bo_mon || '' } },
+      body: (v, s) => { const { lecturer } = wishes(s, v.members); return { nv1: lecturer?.ma_nd || '', ma_bo_mon: lecturer?.ma_bo_mon || '', ...v } },
+      warn: (s, v) => {
+        const { wish, lecturer } = wishes(s, v.members)
+        return wish.length && !lecturer ? `Chưa điền sẵn được giảng viên, vì các bạn khai khác nhau hoặc giảng viên chưa có tài khoản. Các bạn đã khai: ${wish.map(([n, w]) => `${n}: ${w}`).join('; ')}.` : ''
       },
       onChange: (name, val, v) => (name === 'members' && !val.includes(v.ma_truong_nhom) ? { ...v, ma_truong_nhom: '' } : v),
       fields: (s, v) => {

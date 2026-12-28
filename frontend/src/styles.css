@@ -409,3 +409,18 @@ table.facts th { width: 1%; }
 @media (max-width: 760px), (pointer: coarse) { .icon-btn, .btn.small.icon-btn { min-width: 44px; } }
 .calendar.compact .event { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .score-table tbody tr:not(:last-child) > * { border-bottom: 1px solid var(--line); }
+.fields:has(> .nhom-khung) { grid-template-columns: minmax(0, 1fr); }
+.nhom-khung { min-width: 0; container-type: inline-size; }
+.nhom-du-kien { max-height: 60vh; overflow: auto; margin-bottom: 12px; }
+.nhom-du-kien thead th { position: sticky; top: 0; background: #fff; z-index: 1; }
+.nhom-du-kien td { vertical-align: top; }
+.nhom-du-kien td:first-child { text-align: center; }
+@container (min-width: 861px) { .nhom-du-kien td:nth-child(3), .nhom-du-kien td:last-child { min-width: 240px; } }
+/* khung hẹp: mỗi nhóm một thẻ để không phải kéo ngang mới thấy kết quả */
+@container (max-width: 860px) {
+  .nhom-du-kien table.grid, .nhom-du-kien tbody, .nhom-du-kien tr { display: block; border: 0; }
+  .nhom-du-kien thead { display: none; }
+  .nhom-du-kien tr { border: 1px solid var(--line-2); margin-bottom: 10px; }
+  .nhom-du-kien table.grid td, .nhom-du-kien table.grid tbody tr:last-child td { display: block; border: 0; text-align: left; }
+  .nhom-du-kien td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+}

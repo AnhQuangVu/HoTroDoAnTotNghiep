@@ -219,6 +219,17 @@ class LuongHoanBaoVeTest {
     }
 
     @Test
+    void thieuDiemThanhPhanThiChuaLapDuocBienBan() throws Exception {
+        db.update("UPDATE diem_hoc_phan_sv SET a12_10 = NULL WHERE ma_de_tai = 920 AND ma_sv = ?", B);
+        Map<String, Object> d = Map.of("GV_NAM", 8, "GV_HA", 8, "GV_TUAN", 8), ca = Map.of("scores", Map.of(A, d, B, d), "noi_dung_hoi_dap", "Hoi dap");
+        String loi = send(tk, 409, DIEM, ca);
+        assertTrue(loi.contains("(A12)") && loi.contains("Giảng viên hướng dẫn nhập"), loi);
+        assertNull(db.queryForObject("SELECT diem_tong_ket FROM diem_hoc_phan_sv WHERE ma_de_tai = 920 AND ma_sv = ?", java.math.BigDecimal.class, B));
+        db.update("UPDATE diem_hoc_phan_sv SET a12_10 = 8 WHERE ma_de_tai = 920 AND ma_sv = ?", B);
+        send(tk, 200, DIEM, ca);
+    }
+
+    @Test
     void diemChiLeMotChuSo() throws Exception {
         assertTrue(send(ct, 422, "/councils/920/topics/920/my-score", Map.of("scores", Map.of(A, 7.25))).contains("một chữ số thập phân"));
         send(ct, 200, "/councils/920/topics/920/my-score", Map.of("scores", Map.of(A, "7.50")));

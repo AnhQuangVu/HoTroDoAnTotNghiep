@@ -1,5 +1,5 @@
 // Số liệu điều hành cho Ban Chủ nhiệm, Trưởng bộ môn, Giáo vụ: tính từ dữ liệu đợt hiện tại trong /state.
-import { nextDays } from '../rows.js'
+import { load as countLoad, nextDays } from '../rows.js'
 import { Table } from '../ui.jsx'
 
 const percent = (n, total) => (total ? Math.round((n * 100) / total) + '%' : '—')
@@ -26,9 +26,9 @@ export default function Insights({ state }) {
   const dupNames = new Set(gvList.filter((u, i) => gvList.some((x, j) => i !== j && x.ho_ten === u.ho_ten)).map((u) => u.ho_ten))
   const load = gvList.map((u) => {
     const b = state.bo_mon?.find((x) => x.ma_bo_mon === u.ma_bo_mon)
-    const taken = groups.filter((g) => g.ma_gvhd === u.ma_nd).length
+    const { taken, waiting } = countLoad(state, u.ma_nd)
     const display = dupNames.has(u.ho_ten) ? `${u.ho_ten} (${u.ma_nd})` : u.ho_ten
-    return { ho_ten: display, bo_mon: b?.ten_bo_mon || '—', tai: b ? `${taken}/${b.dinh_muc_duyet}${taken > b.dinh_muc_duyet ? ` (vượt ${taken - b.dinh_muc_duyet})` : ''}` : String(taken), vuot: b ? taken - b.dinh_muc_duyet : 0 }
+    return { ho_ten: display, bo_mon: b?.ten_bo_mon || '—', tai: b ? `${taken}/${b.dinh_muc_duyet}${taken > b.dinh_muc_duyet ? ` (vượt ${taken - b.dinh_muc_duyet})` : ''}${waiting ? ` · ${waiting} chờ duyệt` : ''}` : String(taken), vuot: b ? taken - b.dinh_muc_duyet : 0 }
   }).sort((a, b) => b.vuot - a.vuot)
   const grades = departments.map((b) => {
     const scores = (state.diem_hoc_phan_sv || []).filter((d) => d.diem_tong_ket != null

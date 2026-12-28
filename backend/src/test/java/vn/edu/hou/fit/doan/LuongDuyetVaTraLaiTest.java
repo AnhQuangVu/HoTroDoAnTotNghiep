@@ -379,7 +379,7 @@ class LuongDuyetVaTraLaiTest {
     void chuTichChuaKyThiKhongKyDuyetDiem() throws Exception {
         state("KHONG_DAT");
         hoiDongBaoVe(913, 60);
-        db.update("INSERT INTO diem_hoc_phan_sv (ma_de_tai, ma_sv, a22_55, diem_tong_ket, ket_qua_bao_ve) VALUES (910,'22A1001D0102',2,3,'KHONG_DAT')");
+        db.update("INSERT INTO diem_hoc_phan_sv (ma_de_tai, ma_sv, a11_5, a12_10, a13_15, a14_15, a22_55, diem_tong_ket, ket_qua_bao_ve) VALUES (910,'22A1001D0102',5,5,4,4,2,3,'KHONG_DAT')");
         send(bcn, 409, "/grades/sign", Map.of());
         send(gvu, 409, "/topics/910/lock-grades", Map.of());
         send(login("GV_NAM", "GV"), 200, "/councils/913/topics/910/chair-sign", Map.of());
@@ -461,7 +461,7 @@ class LuongDuyetVaTraLaiTest {
         String muc = "SELECT danh_gia FROM nop_san_pham_dot WHERE ma_nop = ?";
         assertEquals("DAT", db.queryForObject(muc, String.class, bai1));
         assertNull(db.queryForObject(muc, String.class, bai2));
-        send(hd, 200, "/topics/910/gate", Map.of("danh_gia", "SUA_LAI"));
+        send(hd, 200, "/topics/910/gate", Map.of("danh_gia", "SUA_LAI", "nhan_xet", "Viết rõ hơn"));
         assertEquals("SUA_LAI", db.queryForObject(muc, String.class, bai2));
         send(sv, 422, "/topics/910/comments", Collections.singletonMap("noi_dung", null));
         state("DA_CHAM_BC2");

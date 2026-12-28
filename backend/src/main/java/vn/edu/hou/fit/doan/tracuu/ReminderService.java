@@ -44,6 +44,7 @@ public class ReminderService {
     private final PhanBoDeTaiRepo slots;
     private final ThanhVienHoiDongRepo seats;
     private final String from;
+    private final String web;
     private final JavaMailSenderImpl mail;
 
     public ReminderService(DotDoAnRepo cohorts, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, NhomSvRepo groups, ThanhVienNhomRepo members, DeTaiRepo topics,
@@ -51,7 +52,8 @@ public class ReminderService {
                            HoiDongRepo councils, PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats,
                            @Value("${app.smtp.host:}") String host, @Value("${app.smtp.port:587}") int port,
                            @Value("${app.smtp.user:}") String user, @Value("${app.smtp.password:}") String password,
-                           @Value("${app.smtp.from:}") String from) {
+                           @Value("${app.smtp.from:}") String from, @Value("${app.web-url:}") String web) {
+        this.web = web.strip();
         this.cohorts = cohorts;
         this.users = users;
         this.userRoles = userRoles;
@@ -101,7 +103,7 @@ public class ReminderService {
             m.setFrom(from);
             m.setTo(t.to());
             m.setSubject(t.subject());
-            m.setText(t.text());
+            m.setText(web.isEmpty() ? t.text() : t.text() + "\n\nĐịa chỉ hệ thống: " + web); // mọi thư đều chỉ rõ vào đâu
             return m;
         }).toList();
         try {

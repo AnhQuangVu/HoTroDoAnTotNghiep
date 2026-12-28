@@ -190,7 +190,7 @@ function Workspace({ user, onLogout }) {
     const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === x.focus?.action && allowed(a))
     if (x.closed || !action || x.focus.status || (action.when && !action.when(state))) return null
     const preset = x.focus.preset && JSON.parse(x.focus.preset)
-    const moc = x.focus.action === 'Nộp hồ sơ báo cáo' && x.title.match(/BC[12]/)?.[0] // việc đã nói rõ mốc thì khỏi chọn lại
+    const moc = x.focus.action === 'Nộp hồ sơ báo cáo' && (x.title.match(/BC[12]/)?.[0] || 'TUAN_BM04') // việc đã nói rõ mốc thì khỏi chọn lại
     return <Action key={role + x.title + x.focus.preset} action={titled(action)} state={state} reload={reload} notify={setToast} about={x.about}
       preset={moc ? { ...preset, moc_tien_do: moc } : preset} label={x.title} icon={iconOf(x.focus.action).icon} />
   }

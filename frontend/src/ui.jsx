@@ -8,6 +8,7 @@ import { badge, date, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
 import { nextDays, oldCohort, waitingFor } from './rows.js'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
+import NhomDuKien from './nhomDuKien.jsx'
 import Icon, { IconButton } from './icon.jsx'
 import { Panel, PanelSlot, usePanel } from './panel.jsx'
 
@@ -316,6 +317,7 @@ function NewAccounts({ list }) {
 // Một trường nhập. options: [[giá trị, nhãn]]
 function Field({ f, value, set, options, state }) {
   const [showPw, setShowPw] = useState(false)
+  if (f.type === 'nhom') return <NhomDuKien value={value} set={set} />
   if (f.type === 'xlsx') return <XlsxField f={f} value={value} set={set} />
   if (f.name.endsWith('_url')) return <FileField f={f} value={value} set={set} state={state} />
   if (f.type === 'datetime-local') return <label><span>{f.label}{f.required && <em> *</em>}</span><DateTimeField f={f} value={value} set={set} /></label>

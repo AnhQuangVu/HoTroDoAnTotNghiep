@@ -1,5 +1,5 @@
 import { daysUntil } from '../due.jsx'
-import { closedOn, cohortOf } from '../rows.js'
+import { closedOn, cohortOf, toRedo } from '../rows.js'
 import { topic, F, Opt, Sel, fixed, pickTopic, approve, without, topicTable } from './chung.js'
 
 const myTopics = (s) => (s.de_tai || [])
@@ -22,6 +22,8 @@ const nextWeek = (s, id, moc) => {
     const from = cohortOf(s, topic(s, id))?.ngay_bat_dau
     return String(Math.min(15, Math.max(1, from ? Math.floor(-daysUntil(from) / 7) + 1 : 1)))
   }
+  const [redo] = toRedo(s, id) // tuần bị yêu cầu sửa thì nộp lại trước
+  if (redo) return String(redo.tuan_thu)
   const weeks = (s.nop_san_pham_dot || []).filter((n) => String(n.ma_de_tai) === String(id) && n.moc_tien_do === 'TUAN_BM04').map((n) => n.tuan_thu || 0)
   return String(Math.min(15, Math.max(0, ...weeks) + 1))
 }
@@ -51,7 +53,9 @@ export const thucHien = {
         const moc = dueReport(s, v.id)
         const closed = moc && closedOn(s, moc, topic(s, v.id))
         const more = topic(s, v.id)?.yeu_cau_bo_sung_bc
-        if (more) return `Giáo vụ Khoa yêu cầu bổ sung ${moc}: ${more}`
+        if (more && progressMoc(s, v) === moc) return `Giáo vụ Khoa yêu cầu bổ sung ${moc}: ${more}`
+        const [redo] = progressMoc(s, v) === 'TUAN_BM04' ? toRedo(s, v.id) : []
+        if (redo) return `Giảng viên hướng dẫn yêu cầu sửa nhật ký tuần ${redo.tuan_thu}${redo.nhan_xet_gvhd ? `: ${redo.nhan_xet_gvhd}` : '.'}`
         return closed && !received(s, v.id, moc) ? `Đã hết hạn nộp ${moc} từ ${closed}. Muốn nộp ${moc}, hãy liên hệ Giáo vụ Khoa; ở đây chỉ còn nộp được tiến độ tuần.` : ''
       },
       fields: (s, v) => {
@@ -62,7 +66,8 @@ export const thucHien = {
       body: ({ id, ...v }, s) => { const moc = progressMoc(s, { id, ...v }); return { moc_tien_do: moc, tuan_thu: nextWeek(s, id, moc), ...v } }, // ô điền sẵn chưa sửa thì chưa có trong v
     },
     { title: 'Ghi yêu cầu theo mốc', when: (s) => myTopics(s).length > 0, submitLabel: 'Gửi yêu cầu', roles: ['GV'], path: (v) => `/topics/${v.id}/requirements`, fields: [pickMyTopic, Sel('moc', 'Mốc', fixed([['DE_CUONG', 'Đề cương'], ['TIEN_DO_1', 'Tiến độ 1'], ['TIEN_DO_2', 'Tiến độ 2'], ['BAO_CAO', 'Báo cáo hoàn chỉnh']])), F('noi_dung', 'Yêu cầu', { type: 'textarea' })], body: without('id') },
-    { title: 'Xác nhận nhật ký tiến độ', submitLabel: 'Lưu đánh giá', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: [pickMyTopic, Sel('danh_gia', 'Đánh giá', fixed([['DAT', 'Đạt'], ['SUA_LAI', 'Sửa lại'], ['KHONG_DAT', 'Không đạt']])), Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
+    { title: 'Xác nhận nhật ký tiến độ', submitLabel: 'Lưu đánh giá', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: (_s, v) => [pickMyTopic, Sel('danh_gia', 'Đánh giá', fixed([['DAT', 'Đạt'], ['SUA_LAI', 'Sửa lại'], ['KHONG_DAT', 'Không đạt']])),
+      ['SUA_LAI', 'KHONG_DAT'].includes(v.danh_gia) ? F('nhan_xet', 'Nhận xét, nội dung cần sửa', { type: 'textarea' }) : Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
     {
       title: 'Xét điều kiện sinh viên tham gia báo cáo', submitLabel: 'Gửi quyết định',
       roles: ['GV'],

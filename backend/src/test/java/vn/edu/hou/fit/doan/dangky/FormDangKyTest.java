@@ -66,6 +66,20 @@ class FormDangKyTest {
     }
 
     @Test
+    void maSinhVienKhacEmailTruongThiBao() {
+        for (String[] x : new String[][] {{"23A1001D0290", "23A1001D0299"}, {"23A1001D0031", "23A10010031"}, {"23A1001D0282", "23a1001d0282@students.example.edu.vn"}}) {
+            List<String> r = new java.util.ArrayList<>(dong(x[0], "Sinh Viên", "2310A01", "0", "0"));
+            r.set(2, x[1]);
+            assertTrue(FormDangKy.doc(List.of(TIEU_DE, r)).get(0).loi().contains("nhập lại"), x[1]);
+            r.set(1, "sinhvien@gmail.example"); // email cá nhân không so được
+            if (!x[1].contains("@")) assertNull(FormDangKy.doc(List.of(TIEU_DE, r)).get(0).loi());
+        }
+        assertNull(FormDangKy.doc(List.of(TIEU_DE, dong("21A100100429", "Sinh Viên", "2110A03", "0", "0"))).get(0).loi());
+        assertEquals(List.of("21A100100429", "20A10010178"), FormDangKy.cacMaSv("21A100100429-20A10010178"));
+        assertEquals(List.of("23A1001001", "23A1001002"), FormDangKy.cacMaSv("23A100100123A1001002"));
+    }
+
+    @Test
     void duoiKsCuaLopLaHeKySu() {
         assertEquals("KY_SU_DATN", FormDangKy.heTheoLop("2310A03KS"));
         assertEquals("KY_SU_DATN", FormDangKy.heTheoLop("2310a03 - ks"));
@@ -82,6 +96,10 @@ class FormDangKyTest {
     void khopTenVaMaNhomGoKhacNhau() {
         assertEquals(FormDangKy.tenNguoi("ThS. Trần Tiến Dũng"), FormDangKy.tenNguoi("  trần tiến  dũng "));
         assertEquals(FormDangKy.tenNguoi("PGS.TS. Lê Văn Hùng"), FormDangKy.tenNguoi("Thầy Lê Văn Hùng"));
+        for (String s : List.of("Th.S Trịnh Thị Xuân", "Thạc sĩ Trịnh Thị Xuân", "Gv.Trịnh Thị Xuân", "Ths.Trịnh Thị Xuân(đã làm việc)",
+                "Đã có cô Trịnh Thị Xuân Hướng Dẫn ", "Trịnh Thị Xuân - đã liên hệ", "Ts. Trịnh Thị Xuân ( đã làm việc")) {
+            assertEquals("trinh thi xuan", FormDangKy.tenNguoi(s), s);
+        }
         assertEquals(FormDangKy.khoaNhom("ĐA_CAL"), FormDangKy.khoaNhom("DA-CAL"));
     }
 

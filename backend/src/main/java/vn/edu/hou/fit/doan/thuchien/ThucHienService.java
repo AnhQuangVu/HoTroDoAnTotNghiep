@@ -78,6 +78,7 @@ public class ThucHienService {
         String grade = moc.equals("TUAN_BM04") ? in.str("danh_gia") : "";
         if (!grade.isEmpty() && !List.of("DAT", "SUA_LAI", "KHONG_DAT").contains(grade)) throw ApiException.sai("Mức đánh giá không hợp lệ.");
         boolean ok = grade.isEmpty() ? in.requireBool("approve", "Vui lòng chọn đồng ý hoặc không đồng ý.") : grade.equals("DAT");
+        if (List.of("SUA_LAI", "KHONG_DAT").contains(grade) && in.str("nhan_xet").isEmpty()) throw ApiException.sai("Vui lòng ghi nhận xét để nhóm biết cần sửa gì.");
         int rank = TopicRules.rank(t.dt());
         if (rank < 2 || rank > (moc.equals("TUAN_BM04") ? 5 : 3) || t.dt().trangThaiDeTai.equals("KHONG_DU_DK")) throw ApiException.xungDot("Đề tài không ở giai đoạn xét tiến độ.");
         if (moc.equals("TUAN_BM04")) {

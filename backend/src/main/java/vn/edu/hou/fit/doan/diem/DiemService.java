@@ -135,7 +135,7 @@ public class DiemService {
             // Sinh viên được hoãn chưa có điểm; các bạn cùng nhóm không phải chờ.
             list = list.stream().filter(d -> !defense.choSauHoan(dt.maDeTai, d.maSv)).toList();
             // Không đủ điều kiện bảo vệ theo kết luận của Giáo vụ thì không có điểm tổng kết, vẫn ký để khóa sổ được.
-            if (!dt.trangThaiDeTai.equals("KHONG_DU_DK") && list.stream().anyMatch(d -> d.diemTongKet == null)) continue;
+            if (!dt.trangThaiDeTai.equals("KHONG_DU_DK") && list.stream().anyMatch(DiemService::thieuDiem)) continue;
             for (var d : list) {
                 if (d.bcnKyDuyet || d.daKhoaSoHocPhan) continue;
                 d.bcnKyDuyet = true;
@@ -168,8 +168,7 @@ public class DiemService {
             if (x == null || !x.xacNhanGvhd || !x.xacNhanThuKyHd || !x.giaoVuNhanLuuChieu) {
                 throw ApiException.xungDot("Chưa thể khóa sổ: cần đủ 3 xác nhận — giảng viên hướng dẫn, Thư ký hội đồng và Giáo vụ đã nhận 2 quyển lưu chiểu.");
             }
-            if (list.stream().anyMatch(d -> d.diemTongKet == null || (d.diemTongKet.signum() > 0
-                    && (d.a11_5 == null || d.a12_10 == null || d.a13_15 == null || d.a14_15 == null || d.a22_55 == null)))) {
+            if (list.stream().anyMatch(DiemService::thieuDiem)) {
                 throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên thiếu điểm thành phần (A11, A12, A13, A14 hoặc A22).");
             }
         }
@@ -178,5 +177,11 @@ public class DiemService {
         if (passed && !open) dt.trangThaiDeTai = "HOAN_THANH_LUU_CHIEU";
         audit.log("KHOA_SO_HOC_PHAN_UC19", "diem_hoc_phan_sv", id, Map.of("da_khoa_so_hoc_phan", false), Map.of("da_khoa_so_hoc_phan", true));
         return Res.ok(open ? "Đã khóa sổ cho sinh viên đã có kết quả. Đề tài còn sinh viên được hoãn bảo vệ." : passed ? "Đã khóa sổ học phần và lưu chiểu đề tài." : "Đã khóa sổ học phần.");
+    }
+
+    /** Chưa có tổng kết, hoặc tổng kết được tính khi còn thiếu điểm thành phần; người bị 0 điểm thì không cần đủ thành phần. */
+    private static boolean thieuDiem(DiemHocPhan d) {
+        return d.diemTongKet == null || (d.diemTongKet.signum() > 0
+                && (d.a11_5 == null || d.a12_10 == null || d.a13_15 == null || d.a14_15 == null || d.a22_55 == null));
     }
 }
