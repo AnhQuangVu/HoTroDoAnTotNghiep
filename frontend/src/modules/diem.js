@@ -53,7 +53,7 @@ const quorum = (s, v) => {
   const seats = councilOf(s, v)
   const away = seats.filter((m) => v.away?.includes(m.ma_gv))
   return away.length && (away.some((m) => m.vai_tro_hd !== 'UY_VIEN') || away.length * 3 >= seats.length)
-    ? 'Buổi họp không hợp lệ vì vắng Chủ tịch, Thư ký hoặc từ 1/3 số thành viên. Hãy báo Ban Chủ nhiệm Khoa đổi thành viên hoặc hoãn buổi họp; phiếu đã lưu không cản việc này.' : ''
+    ? 'Buổi họp không hợp lệ vì vắng Chủ tịch, Thư ký hoặc từ 1/3 số thành viên. Hãy báo Ban Chủ nhiệm Khoa hoãn phần họp của đề tài này, hoặc đổi thành viên nếu hội đồng chưa lập biên bản nào. Phiếu đã lưu không cản việc này.' : ''
 }
 // buổi bảo vệ: Thư ký công bố nhận xét của hai giảng viên và câu hỏi phản biện, sinh viên trả lời trước hội đồng
 const readReviews = (s, v) => {
@@ -141,7 +141,7 @@ export const diem = {
       roles: ['GV'],
       grid: true,
       path: (v) => `/councils/${v.hd}/topics/${v.topic}/scores`,
-      warn: (s, v) => { const x = minutesOf(s, v)?.sai_lech; return x ? `Giáo vụ Khoa thấy biên bản lệch với bản giấy: ${x}. Sửa xong thì Chủ tịch ký lại.` : pendingPostpone(s, v) || quorum(s, v) || ineligibleNote(s, v) },
+      warn: (s, v) => { const x = minutesOf(s, v)?.sai_lech; return x ? `Giáo vụ Khoa thấy biên bản lệch với bản giấy: ${x.replace(/[.\s]+$/, '')}. Sửa xong thì Chủ tịch ký lại.` : pendingPostpone(s, v) || quorum(s, v) || ineligibleNote(s, v) },
       validate: (v, s) => pendingPostpone(s, v) || quorum(s, v),
       initial: (s, v) => ({ ...savedScores(s, v), ...savedMinutes(s, v) }),
       fields: (s, typed) => {

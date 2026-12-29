@@ -254,6 +254,7 @@ public class ChamDiemService {
             // Giấy xác nhận chỉnh sửa nộp trước buổi này chưa gồm yêu cầu của buổi này nên phải xác nhận lại.
             String yeuCau = b.yeuCauChinhSua;
             corrections.findByMaDeTai(maDeTai).ifPresent(x -> {
+                if (x.xacNhanGvhd || x.xacNhanThuKyHd || x.giaoVuNhanLuuChieu) audit.log("XAC_NHAN_LAI_BAN_SUA", "de_tai", maDeTai, null, Map.of("ten_hd", h.tenHd));
                 x.xacNhanGvhd = false;
                 x.xacNhanThuKyHd = false;
                 x.giaoVuNhanLuuChieu = false;

@@ -142,6 +142,7 @@ public class StateService {
                 .sorted(Comparator.comparing((DonHoanBaoVe x) -> x.maDon).reversed()).map(x -> {
                     Map<String, Object> m = asMap(x);
                     if (!List.of("SV", "BCN", "GVU").contains(role)) { m.remove("ly_do"); m.remove("ly_do_tu_choi"); }
+                    m.put("ten_hd", councils.findById(x.maHd).map(h -> h.tenHd).orElse(null)); // đề tài đã rút khỏi hội đồng thì sinh viên không còn được gửi hội đồng đó
                     return m;
                 }).toList();
     }
@@ -277,6 +278,7 @@ public class StateService {
             m.put("yeu_cau_sua_de_cuong", !t.trangThaiDeTai.equals("CHO_SUA_DE_CUONG") ? null
                     : logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("TU_CHOI_YEU_CAU_SUA_BM03", String.valueOf(t.maDeTai))
                     .map(l -> l.duLieuMoiJson.get("ly_do")).orElse(null));
+            m.put("nhom_trung_ten", manager && t.trangThaiDeTai.equals("CHO_KHOA_DUYET") ? rules.nhomTrungTen(t.maDeTai, t.tenDeTai) : null); // để Khoa biết trước khi duyệt
             m.put("da_xong", daXong.contains(t.maNhom));
             m.put("yeu_cau_bo_sung_bc", progress.yeuCauBoSung(t));
             m.put("cho_ky_bien_ban", role.equals("SV") && defense.chuaKyChot(t.maDeTai)); // chưa ký thì chưa nộp bản chỉnh sửa được
@@ -299,12 +301,12 @@ public class StateService {
         List<Map<String, Object>> councilRows = new ArrayList<>();
         for (HoiDong h : hoiDong) {
             Map<String, Object> m = asMap(h);
-            // Mọi đề tài đã được hoãn thì hội đồng không họp nữa
-            if (!h.trangThai.equals("YEU_CAU_SUA") && phanBo.stream().noneMatch(p -> p.maHd.equals(h.maHd))) m.put("trang_thai", "HET_DE_TAI");
+            // Mọi đề tài đã được hoãn, hoặc đã chuyển sang hội đồng lập lại, thì hội đồng không họp nữa
+            if (phanBo.stream().noneMatch(p -> p.maHd.equals(h.maHd))) m.put("trang_thai", "HET_DE_TAI");
             // Trưởng bộ môn cần biết phải sửa gì khi lập lại
             m.put("ly_do_yeu_cau_sua", !manager || !h.trangThai.equals("YEU_CAU_SUA") ? null
                     : logs.findFirstByHanhDongAndMaBanGhiOrderByMaLogDesc("YEU_CAU_SUA_HOI_DONG", String.valueOf(h.maHd)).map(l -> l.duLieuMoiJson.get("ly_do")).orElse(null));
-            m.put("thanh_vien", ghe.stream().filter(s -> s.maHd.equals(h.maHd)).toList());
+            m.put("thanh_vien", ghe.stream().filter(s -> s.maHd.equals(h.maHd)).sorted(Comparator.comparingInt(s -> List.of("CHU_TICH", "THU_KY", "UY_VIEN").indexOf(s.vaiTroHd))).toList());
             councilRows.add(m);
         }
 

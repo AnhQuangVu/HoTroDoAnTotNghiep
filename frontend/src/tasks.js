@@ -1,6 +1,6 @@
 // Việc đang chờ chính người đăng nhập, kèm hạn của đợt (FR-09.4: nhắc hạn trên màn hình).
 // Dùng lại điều kiện của nút trên từng dòng (rows.js), thêm điều kiện "chưa làm".
-import { cohortOf, defenseDay, closedOn, oldCohort, ROW_ACTIONS, signable, toRedo, unreviewed } from './rows.js'
+import { cohortOf, defenseDay, closedOn, oldCohort, ROW_ACTIONS, shortOf, signable, toRedo, unreviewed } from './rows.js'
 import { canPetition, canRegister, pendingQuotas, ungrouped } from './modules/dangKy.js'
 import { date } from './labels.js'
 import { needCouncil } from './modules/hoiDong.js'
@@ -20,6 +20,7 @@ const RULES = [
   ['Đăng ký đề tài', 'Phê duyệt đề tài', 'Phê duyệt đề tài', 'de_tai', null, 'han_nop_de_cuong'],
   ['Đăng ký đề tài', 'Phê duyệt đơn xét riêng', 'Phê duyệt đơn xét riêng', 'don_bm01', null, 'han_nop_don_bm01'],
   ['Đăng ký đề tài', 'Phân công giảng viên hướng dẫn', 'Phân công giảng viên hướng dẫn', 'nhom_sv', (s, g) => !g.ma_gvhd && !g.ma_gvhd_de_xuat, 'han_dang_ky_nhom'],
+  ['Đăng ký đề tài', 'Thêm thành viên vào nhóm', 'Thêm thành viên cho nhóm thiếu người', 'nhom_sv', (s, g) => s.activeRole === 'GVU' && shortOf(s, g) > 0, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt phân công GVHD', 'Duyệt phân công GVHD', 'nhom_sv', null, 'han_dang_ky_nhom'],
   ['Đăng ký đề tài', 'Duyệt đề cương', 'Duyệt đề cương', 'de_tai', null, 'han_nop_de_cuong'],
   ['Đăng ký đề tài', 'Nộp lại đề cương', 'Sửa và nộp lại đề cương', 'de_tai', null, 'han_nop_de_cuong'],
@@ -88,11 +89,13 @@ export function tasks(state, allowed) {
       const t = key === 'de_tai' ? row : null
       const weeks = moc === 'TUAN_BM04' ? toRedo(state, row.ma_de_tai) : key === 'nop_san_pham_dot' ? unreviewed(state, row.ma_de_tai) : []
       const week = weeks.length ? ` · tuần ${weeks.map((n) => n.tuan_thu).join(', ')}` : ''
-      const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
+      const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || state.nguoi_dung?.find((u) => u.ma_nd === row.ma_sv)?.ho_ten || row.ma_sv
+      const h = key === 'phan_bo_de_tai_hoi_dong' && state.hoi_dong?.find((x) => x.ma_hd === row.ma_hd) // một đề tài qua nhiều hội đồng
+      const council = h ? ` · ${h.ten_hd}` : ''
       const due = dueOf(state, row, action, deadline)
       const closed = moc === 'TUAN_BM04' ? '' : closedOn(state, moc || action, row)
       const old = oldCohort(state, row)
-      out.push({ module, title, about: (old ? `${about} (đợt trước, ${old})` : about) + week, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: focus(row), closed })
+      out.push({ module, title, about: (old ? `${about} (đợt trước, ${old})` : about) + week + council, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: focus(row), closed })
     }
   }
   // việc làm bằng nút đầu trang, không gắn với dòng nào
@@ -108,7 +111,7 @@ export function tasks(state, allowed) {
       // có đề tài đợt trước thì lấy hạn sớm nhất
       const retake = list.map((t) => t.han_bao_ve_lai).filter(Boolean).sort()[0] // hết 45 ngày thì không bảo vệ lần 2 được nữa
       const due = retake || (again === list.length ? null : list.filter((t) => t.trang_thai_de_tai === `DU_DK_${kind}`).map((t) => cohortOf(state, t)?.[deadline]).filter(Boolean).sort()[0])
-      out.push({ module: 'Hội đồng', title, focus: { action: 'Lập hội đồng' }, about: `${list.length} đề tài${again ? `, trong đó ${again} đề tài có sinh viên chờ bảo vệ buổi sau` : ''}${retake ? `, bảo vệ lần 2 muộn nhất ngày ${date(retake)}` : ''}`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
+      out.push({ module: 'Hội đồng', title, focus: { action: 'Lập hội đồng', start: { loai_hd: kind } }, about: `${list.length} đề tài${again ? `, trong đó ${again} đề tài có sinh viên chờ bảo vệ buổi sau` : ''}${retake ? `, bảo vệ lần 2 muộn nhất ngày ${date(retake)}` : ''}`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
     }
   }
   // hội đồng đã công bố mà mình phải dự, từ ngày mai trở đi (hôm nay đã có việc chấm điểm)

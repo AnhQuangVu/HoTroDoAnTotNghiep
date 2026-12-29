@@ -192,6 +192,12 @@ function XlsxField({ f, value, set }) {
 function DateTimeField({ f, value, set }) {
   const [parts, setParts] = useState(() => (value || '').split('T'))
   const [day = '', time = ''] = parts
+  // ngày điền sẵn đổi theo ô khác (loại hội đồng, đề tài) thì ô này phải hiện đúng ngày sẽ gửi
+  const [seen, setSeen] = useState(value)
+  if (value !== seen) {
+    setSeen(value)
+    if (value && value !== `${day}T${time.padStart(5, '0')}`) setParts(value.split('T'))
+  }
   const change = (d, t) => { setParts([d, t]); set(d && /^([01]?\d|2[0-3]):[0-5]\d$/.test(t) ? `${d}T${t.padStart(5, '0')}` : '') }
   return (
     <div className="date-time">
@@ -365,7 +371,7 @@ function Field({ f, value, set, options, state }) {
 // icon: hình đứng trước chữ; iconOnly: chỉ có hình, chữ thành tên khi rê chuột.
 export function Action({ action, state, reload, notify, preset, label, autoOpen, primary, about, icon, iconOnly }) {
   const button = useRef(null)
-  const [values, setValues] = useState({})
+  const [values, setValues] = useState(action.start || {}) // start: việc cần làm đã nói rõ loại nào thì mở đúng loại đó
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false) // đang hỏi lại trước khi gửi (confirmSubmit)
@@ -386,7 +392,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
 
   function open() {
     if (!panel.open(button.current)) return
-    setValues({})
+    setValues(action.start || {})
     setError('')
     setCheck(null)
     setResult(null)
@@ -494,7 +500,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
             ) : (
               <Fragment key={f.name}>
                 <Field f={f} state={state} value={values[f.name] ?? current[f.name] ?? undefined} options={f.options?.(state, { ...values, ...preset }) || []}
-                  set={(x) => setValues((old) => { const next = { ...old, [f.name]: x }; return action.onChange ? action.onChange(f.name, x, next, state, old) : next })} />
+                  set={(x) => { setError(''); setValues((old) => { const next = { ...old, [f.name]: x }; return action.onChange ? action.onChange(f.name, x, next, state, old) : next }) }} />
                 {f.excel && <ExcelImport {...f.excel} set={(x) => setValues((old) => ({ ...old, [f.name]: x }))} />}
                 {f.name === 'ten_de_tai' && !action.check && (
                   <button type="button" className="btn small" disabled={!title} onClick={checkTitle}><Icon name="tim" />Kiểm tra trùng</button>
@@ -503,7 +509,7 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
               </Fragment>
             )))}
             {fields.length === 0 && !reading && <p>Xác nhận “{name}”?</p>}
-            {action.confirm && <p className="danger span-full">{action.confirm}</p>}
+            {action.confirm && <p className="warning span-full">{action.confirm}</p>}
           </fieldset>}
           {!result && warning && <p role="status" className="warning">{warning}</p>}
           {asking && <p role="alert" className="warning">{typeof action.confirmSubmit === 'function' ? action.confirmSubmit({ ...values, ...preset }, state) : action.confirmSubmit}</p>}

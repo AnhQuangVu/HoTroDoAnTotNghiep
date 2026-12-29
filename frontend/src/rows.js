@@ -104,6 +104,15 @@ const myDefense = (s, t) => {
   const now = new Date().toLocaleString('sv-SE').replace(' ', 'T')
   return h.ca_hop < now ? 'hội đồng nhập điểm bảo vệ' : `buổi bảo vệ: ${date(h.ca_hop)}${h.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}`
 }
+// buổi báo cáo BC1, BC2 đã công bố; bị hoãn hoặc chưa xếp thì đang chờ lịch
+const myReport = (s, t, moc) => {
+  const p = s.phan_bo_de_tai_hoi_dong?.find((x) => x.ma_de_tai === t.ma_de_tai && council(s, x.ma_hd)?.loai_hd === moc && !minutes(s, x)
+    && ['DA_CONG_BO', 'DA_NHAP_BIEN_BAN'].includes(council(s, x.ma_hd).trang_thai))
+  const h = p && council(s, p.ma_hd)
+  if (!h) return `lịch báo cáo ${moc}`
+  const now = new Date().toLocaleString('sv-SE').replace(' ', 'T')
+  return h.ca_hop < now ? `hội đồng chấm ${moc}` : `buổi báo cáo ${moc}: ${date(h.ca_hop)}${h.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}`
+}
 /**
  * Riêng sinh viên đang đăng nhập: 'HOAN' được hoãn chưa bảo vệ, 'CHO_KY' đã bảo vệ mà Chủ tịch chưa ký biên bản, 'LAN_2' chưa đạt và còn buổi lần 2,
  * 'KHONG_DAT' không đạt; '' là theo trạng thái chung của đề tài.
@@ -117,8 +126,18 @@ export const myCase = (s, t) => {
   return myDefense(s, t) || t.cho_bao_ve_lan_2 ? 'LAN_2' : 'KHONG_DAT'
 }
 /** Đề tài đang chờ ai làm gì; chuỗi rỗng khi đến lượt sinh viên hoặc đã xong. */
+/** Số người ít nhất của một nhóm khi nhóm đang thiếu người, 0 khi đủ. Chỉ tính đến lúc Khoa duyệt đề tài: từ đó nhóm thiếu người vẫn làm tiếp. */
+export const shortOf = (s, g) => {
+  const t = s.de_tai?.find((x) => x.ma_nhom === g?.ma_nhom)
+  const min = Number(s.dot_do_an?.cau_hinh_trong_so_json?.min_group_members ?? 3)
+  return g && rank(t) <= 1 && g.thanh_vien.length < min ? min : 0
+}
+export const shortNote = (s, g) => (shortOf(s, g) ? `Giáo vụ Khoa thêm thành viên: nhóm có ${g.thanh_vien.length} người, cần ít nhất ${shortOf(s, g)}` : '')
+
 export const waitingFor = (s, t) => {
   const h = dossier(s, t)
+  if (t.trang_thai_de_tai === 'CHO_KHOA_DUYET' && shortOf(s, groupOf(s, t))) return 'Khoa trả lại đề tài để Giáo vụ Khoa thêm thành viên, vì nhóm chưa đủ người'
+  if (['MOI_DANG_KY', 'CHO_SUA_DE_CUONG'].includes(t.trang_thai_de_tai) && shortNote(s, groupOf(s, t))) return shortNote(s, groupOf(s, t))
   const mine = myCase(s, t)
   if (mine === 'HOAN') return myDefense(s, t) || 'lịch bảo vệ của bạn, vì bạn đã được hoãn'
   if (mine === 'CHO_KY') return 'Chủ tịch hội đồng ký biên bản bảo vệ'
@@ -127,9 +146,9 @@ export const waitingFor = (s, t) => {
     case 'MOI_DANG_KY': return 'giảng viên hướng dẫn duyệt đề cương'
     case 'CHO_KHOA_DUYET': return 'Khoa phê duyệt đề tài'
     case 'DANG_THUC_HIEN': return 'giảng viên hướng dẫn cho tham gia BC1'
-    case 'DU_DK_BC1': return t.yeu_cau_bo_sung_bc ? '' : sent(s, t, 'BC1') ? 'hội đồng chấm BC1' : ''
+    case 'DU_DK_BC1': return t.yeu_cau_bo_sung_bc ? '' : sent(s, t, 'BC1') ? myReport(s, t, 'BC1') : ''
     case 'DA_CHAM_BC1': return 'giảng viên hướng dẫn cho tham gia BC2'
-    case 'DU_DK_BC2': return t.yeu_cau_bo_sung_bc ? '' : sent(s, t, 'BC2') ? 'hội đồng chấm BC2' : ''
+    case 'DU_DK_BC2': return t.yeu_cau_bo_sung_bc ? '' : sent(s, t, 'BC2') ? myReport(s, t, 'BC2') : ''
     case 'DA_CHAM_BC2':
       if (!t.dk_bao_ve_qt10) return ''
       if (t.dk_bao_ve_qt10 === 1) return 'giảng viên hướng dẫn duyệt đơn đăng ký bảo vệ'
@@ -156,6 +175,13 @@ export const missingFor = (s, t, kind) => {
     if (t.trang_thai_de_tai === (kind === 'BC1' ? 'DANG_THUC_HIEN' : 'DA_CHAM_BC1')) return 'người hướng dẫn chưa cho tham gia'
     if (t.trang_thai_de_tai !== 'DU_DK_' + kind || t[kind === 'BC1' ? 'ky_nhan_bc1' : 'ky_nhan_bc2']) return null
     return sent(s, t, kind) ? 'Giáo vụ chưa tiếp nhận báo cáo' : 'nhóm chưa nộp báo cáo'
+  }
+  // qua buổi sau thì điểm buổi trước không sửa được nữa, nên phải đối chiếu bản giấy trước
+  const unchecked = ['DU_DK_BAO_VE', 'CHO_BAO_VE_LAI', 'DA_BAO_VE_CHO_SUA'].includes(t.trang_thai_de_tai) && (t.trang_thai_de_tai === 'DU_DK_BAO_VE' || t.sv_cho_bao_ve?.length > 0) && !waitingDefense(s, t)
+    && s.phan_bo_de_tai_hoi_dong?.find((p) => p.ma_de_tai === t.ma_de_tai && minutes(s, p) && !minutes(s, p).giao_vu_doi_chieu_ban_cung)
+  if (unchecked) {
+    const m = minutes(s, unchecked), of = `biên bản của “${council(s, unchecked.ma_hd)?.ten_hd}”`
+    return m.sai_lech ? `Thư ký chưa sửa ${of} cho khớp bản giấy` : !m.ky_chu_tich ? `Chủ tịch chưa ký ${of}` : `Giáo vụ chưa đối chiếu ${of} với bản giấy`
   }
   if (t.trang_thai_de_tai !== 'DA_CHAM_BC2') return null
   if (t.dk_bao_ve_qt10 !== 2) return 'chưa được phép bảo vệ'
@@ -243,7 +269,7 @@ export const ROW_ACTIONS = {
   'Đặt lại mật khẩu': user('Mật khẩu'),
 
   'Rà soát điều kiện tham gia': byId('candidate', 'ma_nd', 'Rà soát', (u, s) => u.dk_ma_dot === s.dot_do_an?.ma_dot && ['CHO_RA_SOAT', 'DU_DK', 'KHONG_DU_DK', 'THOI_LAM'].includes(u.dk_trang_thai)),
-  'Ghi nhận thôi làm đồ án': byId('candidate', 'ma_nd', 'Thôi làm', (u, s) => u.dk_trang_thai !== 'THOI_LAM'
+  'Ghi nhận thôi làm đồ án': byId('candidate', 'ma_nd', 'Thôi làm', (u, s) => u.dk_trang_thai !== 'THOI_LAM' && !s.diem_hoc_phan_sv?.some((d) => d.ma_sv === u.ma_nd && d.da_khoa_so_hoc_phan)
     && rank(s.de_tai?.find((t) => groupOf(s, t)?.thanh_vien.some((m) => m.ma_sv === u.ma_nd))) < 6),
   'Duyệt sinh viên đủ điều kiện': { on: 'candidate', label: 'Duyệt', preset: (u) => ({ ma_sv: u.ma_nd }), when: (u, s) => u.dk_ma_dot === s.dot_do_an?.ma_dot && u.dk_trang_thai === 'DU_DK' },
   'Ghi nhận sức khỏe, kỷ luật, học phí': byId('candidate', 'ma_nd', 'Điều kiện bảo vệ', () => true),
@@ -259,7 +285,7 @@ export const ROW_ACTIONS = {
   'Phân công giảng viên hướng dẫn': byId('group', 'ma_nhom', 'Phân công GVHD', (g, s) => { const t = s.de_tai?.find((x) => x.ma_nhom === g.ma_nhom); return ofDepartment(s, g.ma_bo_mon) && (!t || (rank(t) <= 4 && !signed(s, t, 'BM07_GVHD'))) }),
   'Duyệt phân công GVHD': byId('group', 'ma_nhom', 'Duyệt GVHD', (g) => !!g.ma_gvhd_de_xuat),
   'Duyệt đề cương': topic('Duyệt đề cương', (t, s) => t.trang_thai_de_tai === 'MOI_DANG_KY' && supervises(s, t)),
-  'Nộp lại đề cương': topic('Nộp lại đề cương', (t) => t.trang_thai_de_tai === 'CHO_SUA_DE_CUONG'),
+  'Nộp lại đề cương': topic('Nộp lại đề cương', (t, s) => t.trang_thai_de_tai === 'CHO_SUA_DE_CUONG' && !shortOf(s, groupOf(s, t))),
   'Đề nghị đổi tên đề tài': topic('Đề nghị đổi tên', (t, s) => rank(t) >= 2 && rank(t) <= 3
     && !s.yeu_cau_doi_de_tai?.some((y) => y.ma_de_tai === t.ma_de_tai && ['CHO_GVHD', 'CHO_KHOA'].includes(y.trang_thai))),
   'Duyệt đổi tên đề tài': byId('rename', 'ma_yc', 'Duyệt', (y, s) => y.trang_thai === (s.activeRole === 'GV' ? 'CHO_GVHD' : 'CHO_KHOA')),
@@ -303,7 +329,7 @@ export const ROW_ACTIONS = {
     && !s.don_hoan_bao_ve?.some((x) => x.ma_de_tai === p.ma_de_tai && !['TU_CHOI', 'HOI_DONG_HOAN'].includes(x.trang_thai))),
   'Duyệt đơn xin hoãn bảo vệ': byId('hoan', 'ma_don', 'Duyệt', (x) => x.trang_thai === 'CHO_DUYET'),
   'Hoãn bảo vệ': slot('Hoãn', (p, s) => !minutes(s, p)
-    && (council(s, p.ma_hd)?.loai_hd === 'BAO_VE' || council(s, p.ma_hd)?.trang_thai === 'DA_CONG_BO')),
+    && (council(s, p.ma_hd)?.loai_hd === 'BAO_VE' || ['DA_CONG_BO', 'DA_NHAP_BIEN_BAN'].includes(council(s, p.ma_hd)?.trang_thai))),
 
   'Nộp bản chỉnh sửa sau bảo vệ': topic('Nộp bản sửa', (t, s) => t.trang_thai_de_tai === 'DA_BAO_VE_CHO_SUA' && !myCase(s, t)),
   'Ký xác nhận chỉnh sửa sau bảo vệ': byId('bm11', 'ma_bm11', 'Ký xác nhận', (x, s) => {

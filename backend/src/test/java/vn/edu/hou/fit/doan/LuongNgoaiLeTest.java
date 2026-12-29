@@ -145,6 +145,54 @@ class LuongNgoaiLeTest {
         });
     }
 
+    private String chuong(String token) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/notifications").header("Authorization", "Bearer " + token)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void hoanDeTaiCuoiKhiDeTaiKhacDaDoiChieu() throws Exception {
+        state("DU_DK_BC1");
+        hoiDong("BC1", "DA_NHAP_BIEN_BAN", 0);
+        db.update("INSERT INTO nhom_sv (ma_nhom, ma_dot, ma_bo_mon, ten_nhom, trang_thai_nhom) VALUES (931,'DOT-2026-1','CNPM','Nhom khac','DA_PHAN_GVHD')");
+        db.update("INSERT INTO de_tai (ma_de_tai, ma_nhom, loai_hoc_phan, ten_de_tai, de_cuong_duyet, trang_thai_de_tai) VALUES (931,931,'DATN','Da cham xong',true,'DA_CHAM_BC1')");
+        db.update("INSERT INTO phan_bo_de_tai_hoi_dong (ma_hd, ma_de_tai, thu_tu_bao_cao) VALUES (930,931,2)");
+        db.update("INSERT INTO bien_ban_hoi_dong (ma_hd, ma_de_tai, noi_dung_hoi_dap, ky_thu_ky, ky_chu_tich, giao_vu_doi_chieu_ban_cung) VALUES (930,931,'x',true,true,true)");
+        send(bcn, 409, "/councils/930/topics/931/postpone", Map.of("ly_do", "x"));
+        send(bcn, 200, "/councils/930/topics/930/postpone", Map.of("ly_do", "Chu tich om"));
+        assertEquals("DA_DOI_CHIEU_BAN_CUNG", db.queryForObject("SELECT trang_thai FROM hoi_dong WHERE ma_hd = 930", String.class));
+        assertTrue(chuong(ct).contains("Hoãn phần họp của một đề tài"));
+        nhan(A, B, C, "GV_DUNG", "GV_TUAN", "GV_HA", "GV_NAM", "GV_TBM");
+    }
+
+    @Test
+    void donXetRiengKhepLaiKhiKhongCanNua() throws Exception {
+        String d = login(D, "SV"), tt = "SELECT trang_thai FROM don_bm01 WHERE ma_sv = '" + D + "'";
+        db.update("DELETE FROM don_bm01 WHERE ma_sv = ?", D);
+        db.update("UPDATE dot_do_an SET han_nop_don_bm01 = CURRENT_DATE + 5 WHERE ma_dot = 'DOT-2026-1'");
+        tc("dk_trang_thai", "KHONG_DU_DK", D);
+        long don = json.readTree(send(d, 200, "/bm01", Map.of("ly_do", "Xin xet")).toString()).at("/data/ma_bm01").asLong();
+        send(gvu, 200, "/course-registration/" + D + "/withdraw", Map.of("ly_do", "Nghi hoc"));
+        assertEquals("DA_KHEP", db.queryForObject(tt, String.class));
+        send(bcn, 409, "/bm01/" + don + "/decide", Map.of("approve", true));
+        tc("dk_trang_thai", "KHONG_DU_DK", D);
+        send(d, 200, "/bm01", Map.of("ly_do", "Xin lai")); // ghi nhầm thì nộp lại được
+        send(d, 409, "/bm01", Map.of("ly_do", "Lan nua"));
+        tc("dk_trang_thai", "DU_DK", D);
+        send(bcn, 200, "/course-registration/approve", Map.of("ma_sv", D, "approve", true));
+        assertEquals("DA_KHEP", db.queryForObject(tt, String.class));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM nhat_ky_he_thong WHERE hanh_dong = 'KHEP_DON_XET_RIENG'", Integer.class), "chỉ báo khi được duyệt, thôi làm đã có thư riêng");
+        db.update("DELETE FROM don_bm01 WHERE ma_sv = ?", D);
+    }
+
+    @Test
+    void banCuoiCungThoiLamThiGiaiTheNhom() throws Exception {
+        for (String t : List.of("diem_hoc_phan_sv", "de_tai")) db.update("DELETE FROM " + t + " WHERE ma_de_tai = 930");
+        db.update("DELETE FROM thanh_vien_nhom WHERE ma_nhom = 930 AND ma_sv <> ?", A);
+        assertTrue(tin(send(gvu, 200, "/course-registration/" + A + "/withdraw", Map.of("ly_do", "Rieng tu"))).contains("đã giải thể"));
+        String t = nhan(A, "GV_DUNG");
+        assertTrue(t.contains("Nhóm đã giải thể: Nhom ngoai le") && !t.contains("Rieng tu"), t);
+    }
+
     @Test
     void khaiKhacGiangVienVanLapTayDuoc() throws Exception {
         for (String t : List.of("diem_hoc_phan_sv", "de_tai")) db.update("DELETE FROM " + t + " WHERE ma_de_tai = 930");
@@ -215,11 +263,12 @@ class LuongNgoaiLeTest {
         String t = thu.stream().filter(x -> x.to().equals(email("GV_TUAN"))).map(Thu::text).findFirst().orElse("");
         for (int i = 0; i < 40 && t.isEmpty(); i++) { Thread.sleep(50); t = thu.stream().filter(x -> x.to().equals(email("GV_TUAN"))).map(Thu::text).findFirst().orElse(""); }
         assertTrue(t.contains("không phải dự họp"), t);
+        assertTrue(chuong(ct).contains("không còn trong hội đồng này"), "người bị thay thấy trên chuông");
         send(bcn, 200, "/councils/930/members", thanhVien("GV_HA", "GV_NAM", "24NGV")); // đổi chỗ Chủ tịch và Thư ký
         Thread.sleep(300);
         thu.clear();
         send(bcn, 200, "/councils/930/topics/930/postpone", Map.of("ly_do", "Chu tich om"));
-        t = nhan(A, B, C, "GV_DUNG", "GV_HA", "GV_NAM", "24NGV");
+        t = nhan(A, B, C, "GV_DUNG", "GV_HA", "GV_NAM", "24NGV", "GV_TBM");
         assertTrue(t.contains("Hoãn báo cáo BC1") && !t.contains("Hoãn bảo vệ"), t);
         assertEquals(0, soPhieu());
         assertEquals("DU_DK_BC1", deTai(tbm).get("trang_thai_de_tai").asText());
@@ -272,7 +321,7 @@ class LuongNgoaiLeTest {
         hoiDong("BAO_VE", "DA_CONG_BO", 1);
         send(a, 200, "/councils/930/topics/930/postpone-request", Map.of("ly_do", "Om"));
         send(bcn, 200, "/councils/930/topics/930/postpone", Map.of("ly_do", "Chu tich om"));
-        nhan(A, B, C, "GV_DUNG", "GV_TUAN", "GV_HA", "GV_NAM");
+        nhan(A, B, C, "GV_DUNG", "GV_TUAN", "GV_HA", "GV_NAM", "GV_TBM");
         assertEquals("HOI_DONG_HOAN", db.queryForObject("SELECT trang_thai FROM don_hoan_bao_ve WHERE ma_sv = ?", String.class, A));
         assertEquals("[]", deTai(gvu).get("sv_hoan_bao_ve").toString());
         db.update("INSERT INTO hoi_dong (ma_hd, ma_dot, ma_bo_mon, ten_hd, loai_hd, ca_hop, phong_hoc, trang_thai) VALUES (931,'DOT-2026-1','CNPM','HD buoi sau','BAO_VE',CURRENT_DATE + 3,'P.1','DA_CONG_BO')");

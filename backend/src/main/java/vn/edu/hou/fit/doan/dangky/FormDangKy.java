@@ -106,6 +106,7 @@ final class FormDangKy {
 
         LocalDate sinh = ngay(o.apply("ngay_sinh"));
         if (sinh == null && !o.apply("ngay_sinh").isEmpty()) canhBao.add("ngày sinh không đọc được");
+        if (sinh != null && !sinh.isBefore(LocalDate.now())) { canhBao.add("ngày sinh không hợp lệ"); sinh = null; }
         String dt = o.apply("dien_thoai").replaceAll("[^0-9+]", "");
         if (dt.matches("[1-9]\\d{8}")) dt = "0" + dt; // Excel làm mất số 0 ở đầu
         if (!dt.isEmpty() && !dt.matches("\\+?\\d{9,14}")) { canhBao.add("số điện thoại không hợp lệ"); dt = ""; }

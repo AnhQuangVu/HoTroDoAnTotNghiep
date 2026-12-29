@@ -246,7 +246,7 @@ public class HoiDongService {
         audit.log("THAY_DOI_THANH_VIEN_HOI_DONG", "hoi_dong", id, Map.of("thanh_vien", before),
                 Map.of("thanh_vien", list, "ly_do", reason));
         seats.flush();
-        return Res.ok("Đã thay đổi thành viên hội đồng." + (boPhieu.isEmpty() ? "" : " Phiếu chấm của người ra khỏi hội đồng đã được bỏ.") + (h.trangThai.equals("DA_CONG_BO") ? baoThanhVien(h, moi) : ""));
+        return Res.ok("Đã thay đổi thành viên hội đồng." + (boPhieu.isEmpty() ? "" : " Phiếu chấm của người ra khỏi hội đồng đã được bỏ.") + (h.trangThai.equals("DA_CONG_BO") ? baoThanhVien(h, moi, cu.keySet()) : ""));
     }
 
     public Res create(Body in) {
@@ -301,6 +301,10 @@ public class HoiDongService {
                                 + attempts(id, sv).get(0).caHop.plusDays(RETAKE_DAYS).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")))
                         .collect(java.util.stream.Collectors.joining("; "));
                 if (!tre.isEmpty()) throw ApiException.xungDot(title + ": " + tre + " (45 ngày kể từ lần 1). Hãy chọn ngày họp sớm hơn.");
+            }
+            // Qua buổi bảo vệ sau thì điểm buổi trước không sửa được nữa, nên bản giấy phải đối chiếu xong trước khi xếp buổi.
+            if (kind.equals("BAO_VE") && chuaDoiChieu(id)) {
+                throw ApiException.xungDot(title + " còn biên bản chưa đối chiếu với bản giấy. Giáo vụ Khoa đối chiếu xong mới xếp được buổi bảo vệ.");
             }
             if (!retake && !need.equals(t.dt().trangThaiDeTai)) throw ApiException.xungDot(title + " chưa ở giai đoạn phù hợp để xếp vào hội đồng này.");
             if (!kind.equals("BAO_VE") && !Boolean.TRUE.equals(kind.equals("BC1") ? t.dt().kyNhanBc1 : t.dt().kyNhanBc2)) {
@@ -409,11 +413,11 @@ public class HoiDongService {
         audit.log("CONG_BO_LICH_HOI_DONG", "hoi_dong", id, null, Map.of("trang_thai", h.trangThai));
         List<ThanhVienHoiDong> board = seats.findByMaHd(id);
         councils.flush(); // dữ liệu ghi được rồi mới gửi thư
-        return Res.ok("Đã công bố lịch hội đồng." + baoThanhVien(h, board));
+        return Res.ok("Đã công bố lịch hội đồng." + baoThanhVien(h, board, Set.of()));
     }
 
     /** Báo từng thành viên qua email, ghi đúng vai trò của người đó. Thư không gửi được thì lịch vẫn được công bố, chỉ nói rõ trong thông báo. */
-    private String baoThanhVien(HoiDong h, List<ThanhVienHoiDong> board) {
+    private String baoThanhVien(HoiDong h, List<ThanhVienHoiDong> board, Set<String> doiVaiTro) {
         if (board.isEmpty()) return "";
         if (!mail.configured()) return " Chưa cấu hình máy chủ thư nên chưa gửi được email báo thành viên hội đồng.";
         String luc = h.caHop.format(DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy"));
@@ -430,8 +434,8 @@ public class HoiDongService {
                 continue;
             }
             nhan.add(u);
-            thu.add(new ReminderService.Thu(u.email, "[FITHOU] Lịch hội đồng: " + h.tenHd + ", " + luc,
-                    "Kính gửi thầy/cô " + u.hoTen + ",\n\nThầy/cô được phân công làm " + VAI_TRO.get(m.vaiTroHd) + " của hội đồng sau.\n\nHội đồng: " + h.tenHd
+            thu.add(new ReminderService.Thu(u.email, (doiVaiTro.contains(u.maNd) ? "[FITHOU] Đổi vai trò trong hội đồng: " : "[FITHOU] Lịch hội đồng: ") + h.tenHd + ", " + luc,
+                    "Kính gửi thầy/cô " + u.hoTen + (doiVaiTro.contains(u.maNd) ? ",\n\nVai trò của thầy/cô trong hội đồng đã thay đổi, thay cho thư trước. Thầy/cô làm " : ",\n\nThầy/cô được phân công làm ") + VAI_TRO.get(m.vaiTroHd) + " của hội đồng sau.\n\nHội đồng: " + h.tenHd
                             + "\nThời gian: " + luc + "\nPhòng: " + h.phongHoc + "\nĐề tài:" + deTai
                             + "\n\nTại buổi họp, thầy/cô đăng nhập bằng tài khoản giảng viên của mình để " + VIEC.get(m.vaiTroHd) + ". Đây là thư tự động, không cần trả lời."));
         }
@@ -496,9 +500,21 @@ public class HoiDongService {
         audit.log("DUYET_DON_HOAN_BAO_VE", "don_hoan_bao_ve", key, null, Map.of("ma_don", maDon));
         if (!examinees(h, x.maDeTai).isEmpty()) return Res.ok("Đã đồng ý cho sinh viên hoãn bảo vệ.");
         // Không còn ai bảo vệ ở buổi này: rút đề tài khỏi hội đồng để xếp buổi khác.
-        slots.findByMaHdAndMaDeTai(x.maHd, x.maDeTai).ifPresent(slots::delete);
+        slots.findByMaHdAndMaDeTai(x.maHd, x.maDeTai).ifPresent(p -> rutKhoiHoiDong(h, p));
         audit.log("HOAN_BAO_VE", "phan_bo_de_tai_hoi_dong", x.maHd + ":" + x.maDeTai, null, Map.of("ly_do", "Mọi sinh viên phải bảo vệ ở buổi này đều được hoãn"));
         return Res.ok("Đã đồng ý hoãn. Không còn sinh viên nào bảo vệ ở buổi này nên đề tài được rút khỏi hội đồng.");
+    }
+
+    private void rutKhoiHoiDong(HoiDong h, PhanBoDeTai slot) {
+        slots.delete(slot);
+        slots.flush();
+        // các đề tài còn lại đã đối chiếu xong thì hội đồng cũng xong, không chờ đề tài vừa rút
+        List<PhanBoDeTai> con = slots.findByMaHd(h.maHd);
+        if (h.trangThai.equals("DA_NHAP_BIEN_BAN") && !con.isEmpty()
+                && con.stream().allMatch(p -> minutes.findByMaHdAndMaDeTai(h.maHd, p.maDeTai).map(b -> b.giaoVuDoiChieuBanCung).orElse(false))) h.trangThai = "DA_DOI_CHIEU_BAN_CUNG";
+        if (List.of("DA_CONG_BO", "DA_NHAP_BIEN_BAN", "DA_DOI_CHIEU_BAN_CUNG").contains(h.trangThai)) {
+            audit.log("HOAN_HOP_HOI_DONG", "hoi_dong", h.maHd, null, Map.of("ten_de_tai", rules.topic(slot.maDeTai).dt().tenDeTai));
+        }
     }
 
     /** Hoãn buổi họp (bảo vệ, BC1 hoặc BC2): rút đề tài khỏi hội đồng khi chưa có biên bản, bỏ phiếu chấm đã ghi dở. */
@@ -513,7 +529,7 @@ public class HoiDongService {
         }
         sheets.deleteAll(sheets.findByMaHdAndMaDeTai(maHd, maDeTai));
         sheets.flush();
-        slots.delete(slot);
+        rutKhoiHoiDong(council(maHd), slot);
         // đơn đang chờ thì khép lại, không tính vào lượt hoãn duy nhất của sinh viên
         hoan.findByMaHdAndMaDeTai(maHd, maDeTai).stream().filter(x -> x.trangThai.equals("CHO_DUYET")).forEach(x -> x.trangThai = "HOI_DONG_HOAN");
         audit.log("HOAN_BAO_VE", "phan_bo_de_tai_hoi_dong", maHd + ":" + maDeTai, null, Map.of("ly_do", reason));

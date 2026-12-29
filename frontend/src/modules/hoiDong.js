@@ -63,6 +63,13 @@ const KINDS = ['BC1', 'BC2', 'BAO_VE']
 const KIND_NAME = { BC1: 'BC1', BC2: 'BC2', BAO_VE: 'bảo vệ' }
 const WHEN = { BC1: 'han_nop_bc1', BC2: 'han_nop_bc2', BAO_VE: 'han_bao_ve' }
 const gvhdOf = (s, t) => supervisorsOf(s, [t.ma_de_tai])[0]
+// số nhỏ nhất chưa dùng; hội đồng không còn đề tài (đã lập lại, đã hoãn) thì nhả tên
+const nextName = (s, prefix) => {
+  const used = new Set((s.hoi_dong || []).filter((h) => h.trang_thai !== 'HET_DE_TAI' && h.ma_dot === s.dot_do_an?.ma_dot).map((h) => h.ten_hd))
+  let n = 1
+  while (used.has(prefix + n)) n++
+  return prefix + n
+}
 const retakeLimit = (s, ids) => (ids || []).map((id) => topic(s, id)?.han_bao_ve_lai).filter(Boolean).sort()[0]
 /** Điền sẵn từ dữ liệu đã có: loại đang chờ, tên, ngày theo mốc hạn, đề tài đang chờ và thành viên của hội đồng gần nhất. */
 const suggest = (s, typed) => {
@@ -76,7 +83,7 @@ const suggest = (s, typed) => {
   const last45 = retakeLimit(s, typed.de_tai_ids || ids)
   const day = due && due > today() ? due : today()
   const now = { so_tv: '3', loai_hd, de_tai_ids: ids, ca_hop: `${last45 && day > last45 ? last45 : day}T08:00`,
-    ten_hd: `Hội đồng ${KIND_NAME[loai_hd]} số ${(s.hoi_dong || []).filter((h) => h.loai_hd === loai_hd && h.ma_dot === s.dot_do_an?.ma_dot).length + 1}`, ...typed }
+    ten_hd: nextName(s, `Hội đồng ${KIND_NAME[loai_hd]} số `), ...typed }
   const last = (s.hoi_dong || []).filter((h) => h.ma_bo_mon === s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)?.ma_bo_mon).sort((a, b) => b.ma_hd - a.ma_hd)[0]
   const old = last ? councilSeats(s, last.ma_hd) : {}
   const reviewer = loai_hd === 'BAO_VE' && topic(s, now.de_tai_ids?.[0])?.ma_gvpb
@@ -91,12 +98,24 @@ const suggest = (s, typed) => {
 
 const BASE = [F('ten_hd', 'Tên hội đồng'), Sel('loai_hd', 'Loại', fixed([['BAO_VE', 'Bảo vệ'], ['BC1', 'BC1'], ['BC2', 'BC2']])), F('ca_hop', 'Ngày giờ họp', { type: 'datetime-local' }), F('de_tai_ids', 'Đề tài đủ điều kiện ', { type: 'multi', options: (s, v) => (s.de_tai || []).filter((t) => !missingFor(s, t, v.loai_hd) && (t.trang_thai_de_tai === `DU_DK_${v.loai_hd}` || (v.loai_hd === 'BAO_VE' && canRetake(s, t))) && inMyDepartment(s, t)).map((t) => [String(t.ma_de_tai), v.loai_hd === 'BAO_VE' && t.ma_gvpb ? `${t.ten_de_tai} (phản biện: ${person(s, t.ma_gvpb)}, nên mời vào hội đồng)` : t.ten_de_tai]) })]
 
+/** Đề tài đến lượt mà chưa xếp được, kèm lý do. */
+const blocked = (s, kinds) => {
+  const out = kinds.filter(Boolean).flatMap((k) => (s.de_tai || []).filter((t) => inMyDepartment(s, t)).map((t) => [t.ten_de_tai, missingFor(s, t, k)])).filter(([, why]) => why)
+  return out.length ? `Đề tài chưa chọn được: ${out.map(([n, why]) => `${n} (${why})`).join('; ')}.` : ''
+}
+
 const CORE = {
   title: 'Lập hội đồng', submitLabel: 'Lập hội đồng',
   grid: true,
   initial: suggest,
   // đổi loại hội đồng thì điền lại tên, ngày và đề tài theo loại mới
-  onChange: (name, _x, v) => { if (name === 'loai_hd') ['ten_hd', 'ca_hop', 'de_tai_ids', 'uy_vien', 'chu_tich', 'thu_ky'].forEach((k) => delete v[k]); return v },
+  onChange: (name, _x, v, s) => {
+    if (name === 'loai_hd') ['ten_hd', 'ca_hop', 'de_tai_ids', 'uy_vien', 'chu_tich', 'thu_ky'].forEach((k) => delete v[k])
+    // chưa tự chọn ngày thì ngày điền sẵn tính theo đề tài đang chọn; đã chọn mà quá hạn 45 ngày thì kéo về hạn
+    const last = name === 'de_tai_ids' && v.loai_hd !== 'BC1' && v.loai_hd !== 'BC2' && retakeLimit(s, v.de_tai_ids)
+    if (last && v.ca_hop?.slice(0, 10) > last) v.ca_hop = last + v.ca_hop.slice(10)
+    return v
+  },
   warn: (s, v) => {
     const picked = pickedOf(v)
     if (new Set(picked).size < picked.length) return 'Một giảng viên đang được chọn trùng ở nhiều vị trí trong cùng hội đồng.'
@@ -106,9 +125,7 @@ const CORE = {
     if (busy.length) return `Có giảng viên đã ở hội đồng “${busy[0].ten_hd}” trong cùng buổi này.`
     if (topicGvhds.some((gv) => picked.includes(gv))) return 'Lưu ý: Có GVHD của đề tài nằm trong hội đồng (chỉ hợp lệ ở vị trí Ủy viên hội đồng Bảo vệ 5 người).'
     const limit = v.loai_hd === 'BAO_VE' && retakeLimit(s, v.de_tai_ids)
-    if (limit) return `Có sinh viên bảo vệ lần 2, ngày họp muộn nhất là ${date(limit)}.`
-    const out = v.loai_hd ? (s.de_tai || []).filter((t) => inMyDepartment(s, t)).map((t) => [t.ten_de_tai, missingFor(s, t, v.loai_hd)]).filter(([, why]) => why) : []
-    return out.length ? `Đề tài chưa chọn được: ${out.map(([n, why]) => `${n} (${why})`).join('; ')}.` : ''
+    return [limit && `Có sinh viên bảo vệ lần 2, ngày họp muộn nhất là ${date(limit)}.`, blocked(s, [v.loai_hd])].filter(Boolean).join(' ')
   },
   validate: (v) => {
     if (v.ca_hop?.slice(0, 10) < today()) return 'Ngày họp đã qua, vui lòng chọn lại.'
@@ -121,7 +138,7 @@ const CORE = {
 }
 const LAP = {
   ...CORE,
-  warn: (s, v) => (KINDS.some((k) => needCouncil(s, k).length) ? CORE.warn(s, suggest(s, v)) : 'Bộ môn chưa có đề tài nào chờ lập hội đồng.'),
+  warn: (s, v) => (KINDS.some((k) => needCouncil(s, k).length) ? CORE.warn(s, suggest(s, v)) : blocked(s, v.loai_hd ? [v.loai_hd] : KINDS) || 'Bộ môn chưa có đề tài nào chờ lập hội đồng.'),
   validate: (v, s) => CORE.validate(suggest(s, v)),
   fields: (s, v) => [...BASE.map((f) => (f.name === 'de_tai_ids' ? { ...f, options: (st, x) => f.options(st, suggest(st, x)) } : f)), ...seatFields(s, v, suggest)],
   body: (v, s) => CORE.body(suggest(s, v)),
@@ -167,7 +184,7 @@ const pastNote = (what) => (s, v) => { const h = s.hoi_dong?.find((x) => String(
 export const hoiDong = {
   name: 'Hội đồng',
   tables: [
-    { title: 'Danh sách hội đồng', kind: 'council', rows: (s) => s.hoi_dong, cols: [['Hội đồng', 'ten_hd'], ['Loại', (r) => ({ BC1: 'Tiến độ', BC2: 'Chuyên môn' })[r.loai_hd] || 'Bảo vệ'], ['Ngày giờ, phòng', (r) => [date(r.ca_hop), r.phong_hoc ? 'Phòng ' + r.phong_hoc : 'Chưa xếp phòng']], ['Đề tài', (r) => r.topics_list], ['Thành viên', (r) => r.members_list], ['Trạng thái', 'trang_thai']] },
+    { title: 'Danh sách hội đồng', kind: 'council', rows: (s) => [...(s.hoi_dong || [])].sort((a, b) => (a.trang_thai === 'HET_DE_TAI') - (b.trang_thai === 'HET_DE_TAI')), cols: [['Hội đồng', 'ten_hd'], ['Loại', (r) => ({ BC1: 'Tiến độ', BC2: 'Chuyên môn' })[r.loai_hd] || 'Bảo vệ'], ['Ngày giờ, phòng', (r) => [date(r.ca_hop), r.phong_hoc ? 'Phòng ' + r.phong_hoc : 'Chưa xếp phòng']], ['Đề tài', (r) => r.topics_list], ['Thành viên', (r) => r.members_list], ['Trạng thái', 'trang_thai']] },
     slotTable,
     postponeTable,
   ],

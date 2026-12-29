@@ -79,7 +79,9 @@ public class NhapDangKyService {
             }
             boolean trongDot = u != null && maDot.equals(u.dkMaDot) && u.dkTrangThai != null;
             if (trongDot && "DA_DUYET".equals(u.dkTrangThai)) {
-                giuNguyen++; // Khoa đã duyệt thì không ghi đè
+                giuNguyen++; // Khoa đã duyệt thì không ghi đè, nhưng số liệu kém đi thì phải nói ra
+                String khac = java.util.stream.Stream.of(thayDoi(u, d), thongTinKhac(u, d)).filter(x -> !x.isEmpty()).collect(java.util.stream.Collectors.joining("; "));
+                if (!khac.isEmpty()) canhBao.add(dong + "Khoa đã duyệt nên giữ nguyên, nhưng danh sách mới khác: " + khac + ".");
                 continue;
             }
             if (trongDot && DangKyService.THOI_LAM.equals(u.dkTrangThai)) {
@@ -134,9 +136,19 @@ public class NhapDangKyService {
     private static String thayDoi(NguoiDung u, FormDangKy.Dong d) {
         List<String> out = new ArrayList<>();
         if (d.tinChi() != null && u.soTcTichLuy != null && d.tinChi() < u.soTcTichLuy) out.add("tín chỉ " + u.soTcTichLuy + " → " + d.tinChi());
-        if (d.monChuaHoc() != null && !d.monChuaHoc().equals(u.dkMonChuaHoc)) out.add("môn chưa học: " + d.monChuaHoc());
+        if (d.monChuaHoc() != null && !TopicRules.cungTen(d.monChuaHoc(), u.dkMonChuaHoc)) out.add("môn chưa học: " + d.monChuaHoc());
         if (d.lop() != null && u.lopHanhChinh != null && !d.lop().equals(u.lopHanhChinh)) out.add("lớp " + u.lopHanhChinh + " → " + d.lop());
         if (u.dkLoaiHocPhan != null && !d.loai().equals(u.dkLoaiHocPhan)) out.add("đổi loại đăng ký");
+        return String.join("; ", out);
+    }
+
+    /** Thông tin khác đi nhưng không ảnh hưởng kết quả rà soát; chỉ báo khi giữ nguyên bản cũ. */
+    private static String thongTinKhac(NguoiDung u, FormDangKy.Dong d) {
+        List<String> out = new ArrayList<>();
+        if (!d.email().equalsIgnoreCase(u.email)) out.add("email " + u.email + " → " + d.email());
+        if (d.maNhom() != null && !d.maNhom().equals(u.dkMaNhom)) out.add("mã nhóm: " + d.maNhom());
+        if (d.giangVien() != null && !TopicRules.cungTen(d.giangVien(), u.dkGvhdNguyenVong)) out.add("giảng viên mong muốn: " + d.giangVien());
+        if (d.deTai() != null && !TopicRules.cungTen(d.deTai(), u.dkTenDeTai)) out.add("tên đề tài: " + d.deTai());
         return String.join("; ", out);
     }
 
@@ -253,7 +265,7 @@ public class NhapDangKyService {
                     + (u.dkGhiChu == null || u.dkGhiChu.isBlank() ? "." : ". Điều kiện còn thiếu: " + u.dkGhiChu.strip() + ".")
                     + " Vui lòng bổ sung hoặc liên hệ Giáo vụ Khoa.";
             String pw = null;
-            if (conHan && !petitions.existsByMaDotAndMaSv(maDot, u.maNd)) {
+            if (conHan && !petitions.existsByMaDotAndMaSvAndTrangThaiNot(maDot, u.maNd, DangKyService.DA_KHEP)) {
                 viec += "\n\nNếu muốn được xét riêng, bạn đăng nhập hệ thống, vào mục Đăng ký đề tài và nộp đơn xét riêng"
                         + (dot.hanNopDonBm01 == null ? "." : " trước hết ngày " + dot.hanNopDonBm01.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) + ".")
                         + "\n- Tên đăng nhập: " + u.maNd;

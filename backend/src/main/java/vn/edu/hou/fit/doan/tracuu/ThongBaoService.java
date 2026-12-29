@@ -50,11 +50,13 @@ public class ThongBaoService {
             m("CONG_BO_LICH_HOI_DONG", "Giáo vụ đã công bố lịch hội đồng", "DU HD PB TV"),
             m("XEP_PHONG_UC12", "Hội đồng đã được xếp phòng", "TV"),
             m("DOI_PHONG_HOI_DONG", "Giáo vụ đã đổi phòng họp của hội đồng", "DU HD PB TV"),
-            m("THAY_DOI_THANH_VIEN_HOI_DONG", "Thành viên hội đồng thay đổi", "TV"),
+            m("THAY_DOI_THANH_VIEN_HOI_DONG", "Thành viên hội đồng thay đổi", "TV RA"),
+            m("HOAN_HOP_HOI_DONG", "Hoãn phần họp của một đề tài, chờ xếp buổi khác", "TV"),
             m("DUYET_DON_HOAN_BAO_VE", "Khoa đồng ý đơn xin hoãn bảo vệ trong nhóm", "SV HD"),
             m("TU_CHOI_DON_HOAN_BAO_VE", "Khoa từ chối đơn xin hoãn bảo vệ trong nhóm", "SV"),
-            m("HOAN_BAO_VE", "Buổi họp hội đồng của đề tài được hoãn, chờ xếp buổi khác", "SV HD PB"),
+            m("HOAN_BAO_VE", "Buổi họp hội đồng của đề tài được hoãn, chờ xếp buổi khác", "SV HD PB BM"),
             m("CHU_TICH_KY_BIEN_BAN", "Chủ tịch hội đồng đã ký chốt biên bản", "SV HD"),
+            m("XAC_NHAN_LAI_BAN_SUA", "Có thêm buổi bảo vệ nên bản chỉnh sửa phải được ký xác nhận lại", "SV HD"),
             m("YEU_CAU_SUA_TIEP_BM11", "Bản chỉnh sửa sau bảo vệ cần sửa tiếp", "SV"),
             m("KET_LUAN_KHONG_CHO_BAO_VE", "Giảng viên kết luận không cho nhóm bảo vệ", "SV HD"),
             m("KET_LUAN_KHONG_DU_DK", "Giáo vụ kết luận nhóm không đủ điều kiện bảo vệ", "SV HD"),
@@ -145,6 +147,11 @@ public class ThongBaoService {
         }
         Map<Long, Set<String>> hoiDong = new HashMap<>();
         for (ThanhVienHoiDong s : seats.findByMaGv(toi)) hoiDong.computeIfAbsent(s.maHd, x -> new HashSet<>()).add("TV");
+        for (NhatKy log : logs.findTop400ByHanhDongOrderByMaLogDesc("THAY_DOI_THANH_VIEN_HOI_DONG")) { // đã ra khỏi hội đồng thì không còn ghế, tìm theo nhật ký
+            Long hd = Long.valueOf(log.maBanGhi);
+            if (!hoiDong.containsKey(hd) && log.duLieuCuJson != null && log.duLieuCuJson.get("thanh_vien") instanceof Collection<?> cu
+                    && cu.stream().anyMatch(x -> String.valueOf(x).startsWith(toi + ":"))) hoiDong.computeIfAbsent(hd, x -> new HashSet<>()).add("RA");
+        }
         if (!deTai.isEmpty()) for (PhanBoDeTai p : slots.findByMaDeTaiIn(deTai)) hoiDong.computeIfAbsent(p.maHd, x -> new HashSet<>()).addAll(lq.cach("de_tai", p.maDeTai));
         for (HoiDong h : councils.findAllById(hoiDong.keySet())) {
             Set<String> cach = hoiDong.get(h.maHd);
@@ -170,7 +177,8 @@ public class ThongBaoService {
                 String bang = BANG_RIENG.contains(log.bangTacDong) ? log.bangTacDong : "de_tai";
                 String khoa = bang.equals("bo_mon") ? log.maBanGhi : log.maBanGhi.replaceFirst("^.*?([0-9]+)$", "$1");
                 if (Collections.disjoint(lq.cach(bang, khoa), List.of(mau.nhan().split(" ")))) continue;
-                out.add(Map.of("ma", log.maLog, "noi_dung", mau.noiDung() + ketQua(log) + lyDo(log),
+                boolean ra = log.hanhDong.equals("THAY_DOI_THANH_VIEN_HOI_DONG") && lq.cach(bang, khoa).contains("RA");
+                out.add(Map.of("ma", log.maLog, "noi_dung", (ra ? "Thầy/cô không còn trong hội đồng này" : mau.noiDung()) + ketQua(log) + lyDo(log),
                         "doi_tuong", String.valueOf(lq.ten.get(bang + ":" + khoa)), "thoi_gian", log.thoiGian));
                 if (out.size() == TOI_DA) return out;
             }
@@ -178,9 +186,16 @@ public class ThongBaoService {
         }
     }
 
+    private static final Map<String, String> VAI_TRO = Map.of("CHU_TICH", "Chủ tịch", "THU_KY", "Thư ký", "UY_VIEN", "Ủy viên");
+
     /** Kết quả và nhận xét khi xét cho dự BC1, BC2; phòng mới khi đổi phòng. */
-    private static String ketQua(NhatKy log) {
+    private String ketQua(NhatKy log) {
+        if (log.hanhDong.equals("THAY_DOI_THANH_VIEN_HOI_DONG") && log.duLieuMoiJson != null && log.duLieuMoiJson.get("thanh_vien") instanceof Collection<?> moi) {
+            return moi.stream().filter(x -> x instanceof Map<?, ?> m && me.id().equals(m.get("ma_gv"))).findFirst()
+                    .map(x -> ". Vai trò của thầy/cô: " + VAI_TRO.getOrDefault(String.valueOf(((Map<?, ?>) x).get("vai_tro_hd")), "")).orElse("");
+        }
         if (log.hanhDong.equals("DOI_PHONG_HOI_DONG") && log.duLieuMoiJson != null) return ", phòng mới: " + log.duLieuMoiJson.get("phong_hoc");
+        if (log.hanhDong.equals("HOAN_HOP_HOI_DONG") && log.duLieuMoiJson != null) return ". Đề tài: " + log.duLieuMoiJson.get("ten_de_tai");
         if (log.hanhDong.equals("THOI_LAM_DO_AN") && log.duLieuMoiJson != null) return ": " + log.duLieuMoiJson.get("ho_ten");
         if (!log.hanhDong.startsWith("XET_DIEU_KIEN_BC") || log.duLieuMoiJson == null) return "";
         var d = log.duLieuMoiJson;

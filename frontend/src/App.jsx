@@ -6,7 +6,7 @@ import Reminders from './reminders.jsx'
 import Insights from './pages/Insights.jsx'
 import { saveIcs } from './exports.js'
 import Login from './pages/Login.jsx'
-import Overview from './pages/Overview.jsx'
+import Overview, { beforeGroup, stoppedNote } from './pages/Overview.jsx'
 import { Action, Table } from './ui.jsx'
 import Calendar from './calendar.jsx'
 import Icon, { IconButton } from './icon.jsx'
@@ -15,7 +15,7 @@ import Assistant from './assistant.jsx'
 import Forms from './forms.jsx'
 import { MODULES } from './modules/index.js'
 import { ineligible } from './modules/chung.js'
-import { about, closedOn, iconOf, labelOf, ownTopic, ROW_ACTIONS } from './rows.js'
+import { about, closedOn, iconOf, labelOf, ownTopic, ROW_ACTIONS, shortNote } from './rows.js'
 import { badge, date, fold, ROLE_NAMES } from './labels.js'
 import { tasks } from './tasks.js'
 import { api, download } from './api.js'
@@ -110,7 +110,8 @@ function Workspace({ user, onLogout }) {
   const [adminTab, setAdminTab] = useState('dot')
   const [candidateTab, setCandidateTab] = useState('')
   const [error, setError] = useState('')
-  const [toast, setToast] = useState('')
+  const [toast, showToast] = useState('')
+  const setToast = useCallback((text) => showToast(text && { text }), []) // vật mới mỗi lần, để hai thông báo giống nhau vẫn đủ 5 giây
 
   const reload = useCallback(async () => {
     setError('')
@@ -191,7 +192,7 @@ function Workspace({ user, onLogout }) {
     if (x.closed || !action || x.focus.status || (action.when && !action.when(state))) return null
     const preset = x.focus.preset && JSON.parse(x.focus.preset)
     const moc = x.focus.moc // việc đã nói rõ mốc thì khỏi chọn lại
-    return <Action key={role + x.title + x.focus.preset} action={moc ? { ...action, title: x.title } : titled(action)} state={state} reload={reload} notify={setToast} about={x.about}
+    return <Action key={role + x.title + x.focus.preset} action={moc ? { ...action, title: x.title } : { ...titled(action), start: x.focus.start }} state={state} reload={reload} notify={setToast} about={x.about}
       preset={moc ? { ...preset, moc_tien_do: moc } : preset} label={x.title} icon={iconOf(x.focus.action).icon} />
   }
 
@@ -241,8 +242,8 @@ function Workspace({ user, onLogout }) {
     const group = state.nhom_sv?.find((g) => g.ma_dot === state.dot_do_an?.ma_dot)
     const hasGroup = !!group
     const hasGvhd = !!group?.ma_gvhd
-    const [text, name] = title === 'Nhóm sinh viên' ? ['Bạn chưa có nhóm. Giáo vụ Khoa lập nhóm theo mã nhóm bạn khai trên form đăng ký.']
-      : title === 'Đề tài' ? (hasGroup ? !hasGvhd ? ['Nhóm bạn chưa có giảng viên hướng dẫn. Khoa phân công xong thì bạn đăng ký đề tài ở đây.'] : (closedOn(state, 'Đăng ký đề tài và nộp đề cương')
+    const [text, name] = title === 'Nhóm sinh viên' ? [stoppedNote(state) || `Bạn chưa có nhóm. Đang chờ ${beforeGroup(state)}.`]
+      : title === 'Đề tài' ? (hasGroup ? !hasGvhd ? ['Nhóm bạn chưa có giảng viên hướng dẫn. Khoa phân công xong thì bạn đăng ký đề tài ở đây.'] : shortNote(state, group) ? [`Đang chờ ${shortNote(state, group)}.`] : (closedOn(state, 'Đăng ký đề tài và nộp đề cương')
         ? [`Đã hết hạn nộp đề cương từ ${closedOn(state, 'Đăng ký đề tài và nộp đề cương')}. Hãy liên hệ Giáo vụ Khoa.`]
         : ['Nhóm bạn chưa đăng ký đề tài.', 'Đăng ký đề tài và nộp đề cương']) : ['Bạn cần có nhóm trước khi đăng ký đề tài.'])
         : title === 'Hồ sơ đăng ký bảo vệ' ? ['Nộp hồ sơ bằng nút “Nộp hồ sơ” ở dòng đề tài, khi giảng viên hướng dẫn đã duyệt đơn đăng ký bảo vệ.'] : []
@@ -351,9 +352,10 @@ function Workspace({ user, onLogout }) {
           {!state.mustChangePassword && current !== 'Quản trị hệ thống' && buttons.length > 0 && (
             <div className="actions">
               {buttons.map((a, i) => {
-                const t = titled(a)
+                const start = focus?.action === a.title ? focus.start : undefined
+                const t = { ...titled(a), start }
                 const lbl = current === 'Đăng ký đề tài' && role === 'SV' && buttons.length > 1 ? `${i + 1}. ${t.title}` : undefined
-                return <Action key={current + role + a.title} action={t} label={lbl} icon={iconOf(a.title).icon} primary={todo.some((x) => x.focus?.action === a.title) && focus?.action === a.title} state={state} reload={reload} notify={setToast} />
+                return <Action key={current + role + a.title + (start?.loai_hd || '')} action={t} label={lbl} icon={iconOf(a.title).icon} primary={todo.some((x) => x.focus?.action === a.title) && focus?.action === a.title} state={state} reload={reload} notify={setToast} />
               })}
             </div>
           )}
@@ -367,7 +369,7 @@ function Workspace({ user, onLogout }) {
           {!state.mustChangePassword && current !== 'Quản trị hệ thống' && page?.tables.filter((t) => allowed(t) && inCandidateTab(t)).map((t) => <Table key={current + t.title} focus={focusOn(t.kind)} title={t.title} rows={t.rows(view)} cols={t.cols} state={state} rowActions={rowActions(t.kind)} search={t.search} empty={emptyHint(t.title)} />)}
         </main>
       </div>
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div className="toast" role="status">{toast.text}</div>}
     </div>
   )
 }

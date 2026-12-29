@@ -171,6 +171,7 @@ class LuongHoanBaoVeTest {
         String buoi1 = bienBan(920), buoi2 = bienBan(hd);
         assertTrue(buoi2.contains("Nguyễn Minh Khôi") && !buoi2.contains("Trần Thảo Vy"), "buổi sau chỉ có người được hoãn, kể cả khi vắng");
         send(tbm, 409, "/councils", hoiDong(46));
+        send(gvu, 200, "/councils/" + hd + "/topics/920/verify-hardcopy", Map.of("approve", true));
         long hd3 = json.readTree(send(tbm, 200, "/councils", hoiDong(45))).at("/data/ma_hd").asLong();
         db.update("UPDATE hoi_dong SET trang_thai = 'DA_CONG_BO' WHERE ma_hd = ?", hd3);
         int lui = denNgay(hd3);
@@ -180,7 +181,7 @@ class LuongHoanBaoVeTest {
         assertEquals(buoi1, bienBan(920), "biên bản buổi trước không đổi vì buổi sau");
         assertEquals(buoi2, bienBan(hd), "biên bản buổi trước không đổi vì buổi sau");
         send(tbm, 409, "/councils", hoiDong(46)); // không có lần ba
-        for (long x : List.of(hd, hd3)) send(gvu, 200, "/councils/" + x + "/topics/920/verify-hardcopy", Map.of("approve", true));
+        send(gvu, 200, "/councils/" + hd3 + "/topics/920/verify-hardcopy", Map.of("approve", true));
         send(bcn, 200, "/grades/sign", Map.of());
         // A đạt ở lần 2 (4,2 điểm) nên bản chỉnh sửa phải được xác nhận lại
         send(gvu, 409, "/topics/920/lock-grades", Map.of());
@@ -214,6 +215,8 @@ class LuongHoanBaoVeTest {
         send(tk, 200, DIEM, diem(B, 0));
         assertEquals("CHO_BAO_VE_LAI", topic());
         send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
+        assertTrue(send(tbm, 409, "/councils", hoiDong(30)).contains("chưa đối chiếu với bản giấy"));
+        send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
         // trong 45 ngày thì cả hai cùng bảo vệ: B lần 2, A lần đầu
         send(tbm, 200, "/councils", hoiDong(30));
         JsonNode slots = state(tk).get("phan_bo_de_tai_hoi_dong");
@@ -243,10 +246,12 @@ class LuongHoanBaoVeTest {
 
     @Test
     void buoiSauPhaiXacNhanChinhSuaLai() throws Exception {
+        int truoc = soLanBaoKyLai();
         send(a, 200, DON, Map.of("ly_do", "Om"));
         send(bcn, 200, "/councils/postpone-requests/" + don(A) + "/decide", Map.of("approve", true));
         send(tk, 200, DIEM, diem(B, 8));
         send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
+        send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
         db.update("INSERT INTO xac_nhan_chinh_sua_bm11 (ma_de_tai, noi_dung_da_sua, tep_bao_cao_luu_chieu_url, xac_nhan_gvhd, xac_nhan_thu_ky_hd, giao_vu_nhan_luu_chieu) VALUES (920,'x','/api/files/x.pdf',true,true,true)");
         long hd = json.readTree(send(tbm, 200, "/councils", hoiDong(20))).at("/data/ma_hd").asLong();
         db.update("UPDATE hoi_dong SET trang_thai = 'DA_CONG_BO' WHERE ma_hd = ?", hd);
@@ -257,6 +262,7 @@ class LuongHoanBaoVeTest {
         send(ct, 200, "/councils/" + hd + "/topics/920/chair-sign", Map.of());
         send(bcn, 200, "/grades/sign", Map.of());
         assertEquals("false|false|false|Bo sung chuong 3", db.queryForObject("SELECT concat_ws('|', xac_nhan_gvhd::text, xac_nhan_thu_ky_hd::text, giao_vu_nhan_luu_chieu::text, yeu_cau_sua_tiep) FROM xac_nhan_chinh_sua_bm11 WHERE ma_de_tai = 920", String.class));
+        assertEquals(truoc + 1, soLanBaoKyLai());
         send(gvu, 409, "/topics/920/lock-grades", Map.of());
     }
 
@@ -297,6 +303,7 @@ class LuongHoanBaoVeTest {
         send(bcn, 200, "/councils/postpone-requests/" + don(A) + "/decide", Map.of("approve", true));
         send(tk, 200, DIEM, diem(B, 0));
         send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
+        send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
         String loi = send(tbm, 409, "/councils", hoiDong(46));
         assertTrue(loi.contains("Trần Thảo Vy") && loi.contains("trước hết ngày"), loi);
         // B đã quá 45 ngày thì không giữ A lại nữa
@@ -312,6 +319,7 @@ class LuongHoanBaoVeTest {
         assertTrue(state(b).at("/de_tai/0/cho_ky_bien_ban").asBoolean());
         assertTrue(state(b).get("ket_qua_tung_buoi").isEmpty(), "chưa ký thì sinh viên chưa thấy kết quả buổi này");
         send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
+        send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
         assertFalse(state(b).at("/de_tai/0/cho_ky_bien_ban").asBoolean());
         assertEquals("DAT", state(b).at("/ket_qua_tung_buoi/0/ket_qua").asText());
         assertTrue(state(a).get("ket_qua_tung_buoi").isEmpty(), "kết quả của bạn khác thì không gửi xuống");
@@ -322,6 +330,10 @@ class LuongHoanBaoVeTest {
         assertTrue(tinBao(a).contains("HD rieng buoi sau"));
         assertFalse(tinBao(b).contains("HD rieng buoi sau"), "đã đạt thì không phải dự buổi sau");
         assertTrue(tinBao(ct).contains("HD rieng buoi sau"));
+    }
+
+    private int soLanBaoKyLai() {
+        return db.queryForObject("SELECT count(*) FROM nhat_ky_he_thong WHERE hanh_dong = 'XAC_NHAN_LAI_BAN_SUA'", Integer.class);
     }
 
     private String tinBao(String token) throws Exception {

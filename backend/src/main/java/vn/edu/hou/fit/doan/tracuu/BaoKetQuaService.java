@@ -41,12 +41,12 @@ public class BaoKetQuaService {
             m("BCN_KHONG_DUYET_GVPB", "Trả lại đề xuất phản biện", "Ban Chủ nhiệm Khoa trả lại đề xuất giảng viên phản biện. Trưởng bộ môn đề xuất lại.", "BM"),
             m("KET_LUAN_KHONG_CHO_BAO_VE", "Không được bảo vệ", "Giảng viên nhận xét kết luận chưa cho nhóm bảo vệ.", "SV HD"),
             m("KET_LUAN_KHONG_DU_DK", "Không đủ điều kiện bảo vệ", "Giáo vụ Khoa kết luận nhóm không đủ điều kiện bảo vệ.", "SV HD"),
-            m("HOAN_BAO_VE", "Hoãn bảo vệ", "Đề tài được hoãn bảo vệ và chờ xếp buổi khác.", "SV HD PB"),
+            m("HOAN_BAO_VE", "Hoãn bảo vệ", "Đề tài được hoãn bảo vệ và chờ xếp buổi khác.", "SV HD PB BM"),
             m("CHU_TICH_KY_BIEN_BAN", "Hội đồng đã chốt biên bản", "Chủ tịch hội đồng đã ký chốt biên bản. Kết quả có trên trang Điểm.", "SV HD"),
             m("YEU_CAU_SUA_TIEP_BM11", "Yêu cầu sửa tiếp sau bảo vệ", "Bản chỉnh sửa sau bảo vệ cần sửa tiếp rồi nộp lại.", "SV"),
             m("NHAN_LUU_CHIEU", "Đã nhận bản lưu chiểu", "Giáo vụ Khoa đã nhận bản lưu chiểu của nhóm.", "SV HD"));
 
-    private static final Set<String> KHAC = Set.of("DUYET_BM01", "TU_CHOI_BM01", "PHAN_CONG_GVHD_UC09A", "BCN_KHONG_DUYET_GVHD", "DUYET_DINH_MUC", "KHONG_DUYET_DINH_MUC",
+    private static final Set<String> KHAC = Set.of("DUYET_BM01", "TU_CHOI_BM01", "KHEP_DON_XET_RIENG", "PHAN_CONG_GVHD_UC09A", "BCN_KHONG_DUYET_GVHD", "DUYET_DINH_MUC", "KHONG_DUYET_DINH_MUC",
             "GVHD_DUYET_DOI_TEN", "KHOA_DUYET_DOI_TEN", "KHOA_KHONG_DUYET_DOI_TEN", "XET_DIEU_KIEN_BC1", "XET_DIEU_KIEN_BC2",
             "PHE_DUYET_HOI_DONG_UC11", "YEU_CAU_SUA_HOI_DONG", "CONG_BO_LICH_HOI_DONG", "DOI_PHONG_HOI_DONG", "DUYET_DON_HOAN_BAO_VE", "TU_CHOI_DON_HOAN_BAO_VE",
             "THAY_DOI_THANH_VIEN_HOI_DONG", "BCN_PHE_DUYET_GVPB_UC09B", "THEM_THANH_VIEN_NHOM", "RUT_KHOI_NHOM", "THOI_LAM_DO_AN");
@@ -130,12 +130,13 @@ public class BaoKetQuaService {
             DeTai t = topics.findById(log.hanhDong.equals("NHAN_LUU_CHIEU") ? corrections.findById(so).orElseThrow().maDeTai : so).orElseThrow();
             // mọi sinh viên được hoãn: người nộp đơn và người hướng dẫn đã có thư riêng
             boolean hoanBv = log.hanhDong.equals("HOAN_BAO_VE");
-            nguoiCuaDeTai(t, hoanBv && lyDo.startsWith("Mọi sinh viên") ? "PB" : mau.nhan(), nhan);
+            nguoiCuaDeTai(t, hoanBv && lyDo.startsWith("Mọi sinh viên") ? "PB BM" : mau.nhan(), nhan);
             tieuDe = mau.tieuDe();
+            if (hoanBv) coLyDo = "\nLý do: " + lyDo; // hoãn thì không có gì phải sửa
             noiDung = mau.noiDung() + coLyDo;
             if (hoanBv) { // thành viên hội đồng cũng phải biết để không đến họp
                 HoiDong h = councils.findById(Long.valueOf(log.maBanGhi.split(":")[0])).orElseThrow();
-                if (h.trangThai.equals("DA_CONG_BO") || h.trangThai.equals("DA_NHAP_BIEN_BAN")) seats.findByMaHd(h.maHd).forEach(s -> nhan.add(s.maGv));
+                if (List.of("DA_CONG_BO", "DA_NHAP_BIEN_BAN", "DA_DOI_CHIEU_BAN_CUNG").contains(h.trangThai)) seats.findByMaHd(h.maHd).forEach(s -> nhan.add(s.maGv));
                 if (!h.loaiHd.equals("BAO_VE")) {
                     tieuDe = "Hoãn báo cáo " + h.loaiHd;
                     noiDung = "Buổi báo cáo " + h.loaiHd + " của đề tài được hoãn và chờ xếp buổi khác." + coLyDo;
@@ -152,6 +153,12 @@ public class BaoKetQuaService {
                 tieuDe = ok ? "Đã duyệt đơn xét riêng" : "Không duyệt đơn xét riêng";
                 ve = "Đơn xét riêng điều kiện làm đồ án, khóa luận tốt nghiệp";
                 noiDung = (ok ? "Ban Chủ nhiệm Khoa đã đồng ý đơn của bạn." : "Ban Chủ nhiệm Khoa không đồng ý đơn của bạn.") + (ok ? "" : "\nLý do: " + lyDo);
+            }
+            case "KHEP_DON_XET_RIENG" -> {
+                nhan.add(String.valueOf(d.get("ma_sv")));
+                tieuDe = "Đã đủ điều kiện làm đồ án";
+                ve = "Đơn xét riêng điều kiện làm đồ án, khóa luận tốt nghiệp";
+                noiDung = "Ban Chủ nhiệm Khoa đã duyệt bạn theo danh sách đủ điều kiện, nên đơn xét riêng của bạn không cần xét nữa.";
             }
             case "PHAN_CONG_GVHD_UC09A", "BCN_KHONG_DUYET_GVHD" -> {
                 NhomSv g = groups.findById(maCuoi(log.maBanGhi)).orElseThrow();
@@ -238,7 +245,8 @@ public class BaoKetQuaService {
                 boolean go = log.hanhDong.equals("RUT_KHOI_NHOM");
                 String sv = go ? log.maBanGhi.split(":")[1] : String.valueOf(d.get("ma_sv"));
                 NguoiDung u = users.findById(sv).orElseThrow();
-                nhan.add(sv);
+                boolean thoi = log.hanhDong.equals("THOI_LAM_DO_AN");
+                if (!thoi) nhan.add(sv);
                 String ten = u.hoTen + " (" + sv + ")";
                 if (log.bangTacDong.equals("nguoi_dung")) ve = "Sinh viên: " + ten; // bạn chưa có nhóm
                 else {
@@ -255,6 +263,11 @@ public class BaoKetQuaService {
         }
         nhan.remove(log.maNd); // người vừa quyết định không tự nhận thư
         List<ReminderService.Thu> out = new ArrayList<>();
+        if (log.hanhDong.equals("THOI_LAM_DO_AN")) {
+            them(out, String.valueOf(d.get("ma_sv")), tieuDe, "Giáo vụ Khoa đã ghi nhận bạn thôi làm đồ án trong đợt này. Nếu có nhầm lẫn, bạn liên hệ ngay Giáo vụ Khoa.");
+            if (d.get("ma_gvhd") != null) them(out, String.valueOf(d.get("ma_gvhd")), "Nhóm đã giải thể: " + d.get("ten_nhom"),
+                    noiDung + " Nhóm " + d.get("ten_nhom") + " không còn thành viên nên đã giải thể. Thầy/cô không còn hướng dẫn nhóm này nữa.");
+        }
         for (String ma : nhan) them(out, ma, tieuDe + tenNgan(ve), noiDung + "\n\n" + ve);
         Object gvCu = log.hanhDong.equals("PHAN_CONG_GVHD_UC09A") && log.duLieuCuJson != null ? log.duLieuCuJson.get("ma_gvhd") : null;
         if (gvCu != null && !gvCu.equals(d.get("ma_gvhd"))) them(out, String.valueOf(gvCu), "Thôi hướng dẫn nhóm" + tenNgan(ve),

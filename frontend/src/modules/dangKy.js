@@ -1,6 +1,6 @@
 import { api } from '../api.js'
 import { date, fold } from '../labels.js'
-import { closedOn, load } from '../rows.js'
+import { closedOn, load, shortOf } from '../rows.js'
 import { person, topic, label, lecturers, departments, candidates, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, cohortTable, candidateTable, approved, ineligible } from './chung.js'
 
 const lecturersWithLoad = (s) => {
@@ -50,12 +50,12 @@ const fromWishes = (s, v) => { const { lecturer } = wishes(s, v.members); return
 /** Nhóm của sinh viên ở đợt hiện tại đã có giảng viên hướng dẫn mà chưa đăng ký đề tài. */
 export const canRegister = (s) => {
   const g = s.nhom_sv?.find((x) => x.ma_dot === s.dot_do_an?.ma_dot)
-  return !!g?.ma_gvhd && !s.de_tai?.some((t) => t.ma_nhom === g.ma_nhom)
+  return !!g?.ma_gvhd && !shortOf(s, g) && !s.de_tai?.some((t) => t.ma_nhom === g.ma_nhom)
 }
 // đã đủ điều kiện, đã nộp đơn hoặc quá hạn thì không nộp đơn xét riêng nữa
 export const canPetition = (s) => {
   const me = s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)
-  return !s.don_bm01?.length && !closedOn(s, 'Nộp đơn xét riêng') && !(me?.dk_ma_dot === s.dot_do_an?.ma_dot && ['DU_DK', 'DA_DUYET', 'THOI_LAM'].includes(me?.dk_trang_thai))
+  return !s.don_bm01?.some((d) => d.trang_thai !== 'DA_KHEP') && !closedOn(s, 'Nộp đơn xét riêng') && !(me?.dk_ma_dot === s.dot_do_an?.ma_dot && ['DU_DK', 'DA_DUYET', 'THOI_LAM'].includes(me?.dk_trang_thai))
 }
 const lastMember = (s, v) => s.nhom_sv?.find((g) => String(g.ma_nhom) === String(v.id))?.thanh_vien.length === 1
 const groupMembers = (s, v) => (s.nhom_sv?.find((g) => String(g.ma_nhom) === String(v.id))?.thanh_vien || []).map((m) => [m.ma_sv, person(s, m.ma_sv)])
@@ -203,6 +203,7 @@ export const dangKy = {
       title: 'Thêm sinh viên vào danh sách đăng ký', roles: ['GVU'], submitLabel: 'Thêm sinh viên', grid: true, send: addStudent,
       confirm: 'Học phí và kỷ luật được để là đạt; nếu bạn này còn nợ hoặc đang bị kỷ luật thì ghi nhận lại trước khi rà soát. Mật khẩu được gửi qua email sau khi Khoa duyệt.',
       validate: (v, s) => {
+        if (v.ngay_sinh >= new Date().toLocaleDateString('sv-SE')) return 'Ngày sinh phải trước hôm nay.'
         const ma = v.ma_sv.trim().toUpperCase()
         return candidates(s).some((u) => u.ma_nd.toUpperCase() === ma) ? `Mã ${ma} đã có trong danh sách đăng ký của đợt này.` : ''
       },
@@ -228,14 +229,22 @@ export const dangKy = {
       fields: [Sel('ma_sv', 'Nhắc', (s) => [['TAT_CA', `Tất cả sinh viên chưa đủ điều kiện (${ineligible(s).length} bạn)`], ...ineligible(s).map(label)]), Opt('loi_nhan', 'Lời nhắn thêm (ví dụ: hạn bổ sung)', { type: 'textarea' })],
       body: (v) => ({ ...v, ma_sv: !v.ma_sv || v.ma_sv === 'TAT_CA' ? '' : v.ma_sv }) },
     { title: 'Đối chiếu tự động 4 điều kiện', submitLabel: 'Đối chiếu', warn: () => 'Hệ thống tự so 4 điều kiện của sinh viên chờ rà soát và các bạn lần trước bị thiếu tín chỉ, nên nhập nhầm số thì sửa rồi đối chiếu lại được: đủ tín chỉ theo hệ, học xong môn bắt buộc, không nợ học phí, không bị kỷ luật. Lớp có đuôi KS là kỹ sư, còn lại là cử nhân. Bạn nào thiếu dữ liệu hoặc lớp không khớp loại đăng ký thì để Giáo vụ rà tay.', roles: ['GVU'], path: () => '/course-registration/auto-check', fields: [num('so_tc_ky_su', 'Tín chỉ tối thiểu để làm đồ án (kỹ sư)'), num('so_tc_cu_nhan', 'Tín chỉ tối thiểu để làm khóa luận (cử nhân)')] },
-    { title: 'Rà soát điều kiện tham gia', submitLabel: 'Lưu kết quả rà soát', roles: ['GVU'], read: readCourses, warn: (s, v) => candidates(s).find((u) => u.ma_nd === v.id)?.dk_ghi_chu || '', path: (v) => `/course-registration/${v.id}/review`, fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), approve('Kết quả (tín chỉ, môn bắt buộc, học phí, kỷ luật)', { name: 'eligible', yes: 'Đủ điều kiện', no: 'Không đủ điều kiện' }), Opt('ghi_chu', 'Điều kiện còn thiếu', { type: 'textarea' })], body: without('id') },
+    { title: 'Rà soát điều kiện tham gia', submitLabel: 'Lưu kết quả rà soát', roles: ['GVU'], read: readCourses, warn: (s, v) => { const u = candidates(s).find((x) => x.ma_nd === v.id); return u?.dk_trang_thai === 'THOI_LAM' ? `Bạn này đã được ghi nhận thôi làm đồ án: ${u.dk_ghi_chu}.` : u?.dk_ghi_chu || '' }, path: (v) => `/course-registration/${v.id}/review`, fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), approve('Kết quả (tín chỉ, môn bắt buộc, học phí, kỷ luật)', { name: 'eligible', yes: 'Đủ điều kiện', no: 'Không đủ điều kiện' }), Opt('ghi_chu', 'Điều kiện còn thiếu', { type: 'textarea' })], body: without('id') },
     { title: 'Ghi nhận thôi làm đồ án', submitLabel: 'Ghi nhận', roles: ['GVU'], path: (v) => `/course-registration/${v.id}/withdraw`,
-      warn: (s, v) => (s.nhom_sv?.some((g) => g.thanh_vien.some((m) => m.ma_sv === v.id)) ? 'Sinh viên này sẽ ra khỏi nhóm, các bạn còn lại làm tiếp.' : 'Sinh viên này sẽ không được xếp nhóm nữa.'),
+      warn: (s, v) => {
+        const g = s.nhom_sv?.find((x) => x.thanh_vien.some((m) => m.ma_sv === v.id))
+        return !g ? 'Sinh viên này sẽ không được xếp nhóm nữa.' : g.thanh_vien.length === 1 ? s.de_tai?.some((t) => t.ma_nhom === g.ma_nhom) ? `${g.ten_nhom} chỉ còn bạn này và đã có đề tài nên chưa ghi nhận được. Hãy liên hệ Ban Chủ nhiệm Khoa.` : `${g.ten_nhom} chỉ còn bạn này nên sẽ bị giải thể.` : 'Sinh viên này sẽ ra khỏi nhóm, các bạn còn lại làm tiếp.'
+      },
       confirmSubmit: (v, s) => `Ghi nhận ${person(s, v.id)} thôi làm đồ án? Đưa trở lại nhóm sau khi đề cương đã duyệt thì không được.`,
       fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
     { title: 'Duyệt sinh viên đủ điều kiện', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readCourses, path: () => '/course-registration/approve', fields: [Sel('ma_sv', 'Sinh viên', (s) => candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').map(label)), approve('Quyết định', { yes: 'Duyệt', no: 'Không duyệt' }), Opt('ghi_chu', 'Lý do (khi không duyệt)', { type: 'textarea' })] },
     { title: 'Duyệt tất cả đủ điều kiện', submitLabel: 'Duyệt tất cả', when: (s) => candidates(s).some((u) => u.dk_trang_thai === 'DU_DK'), confirm: 'Thao tác này sẽ duyệt toàn bộ sinh viên đang ở trạng thái Đủ điều kiện.', warn: (s) => `Có ${candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').length} sinh viên sẽ được duyệt.`, roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
-    { title: 'Phê duyệt đề tài', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readOutline, path: (v) => `/topics/${v.id}/approve-topic`, fields: [pickTopic, approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa hoặc đổi đề tài' }), Opt('ly_do', 'Lý do (khi trả lại)', { type: 'textarea' })], body: without('id') },
+    { title: 'Phê duyệt đề tài', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readOutline,
+      warn: (s, v) => {
+        const t = topic(s, v.id), g = s.nhom_sv?.find((x) => x.ma_nhom === t?.ma_nhom), min = shortOf(s, g)
+        return [t?.nhom_trung_ten && `Tên đề tài trùng y hệt đề tài của ${t.nhom_trung_ten}.`,
+          min && `Nhóm còn ${g.thanh_vien.length} người, cần ít nhất ${min}. Hãy trả lại đề tài để Giáo vụ Khoa thêm thành viên.`].filter(Boolean).join(' ')
+      }, path: (v) => `/topics/${v.id}/approve-topic`, fields: [pickTopic, approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa hoặc đổi đề tài' }), Opt('ly_do', 'Lý do (khi trả lại)', { type: 'textarea' })], body: without('id') },
     { title: 'Lập nhóm theo mã nhóm trên form', roles: ['GVU'], when: (s) => ungrouped(s).some((u) => u.dk_ma_nhom), submitLabel: 'Lập nhóm', path: () => '/groups/from-form', confirm: 'Nhóm khớp đã được chọn sẵn. Nhóm cần xem lại thì kiểm tra thành viên rồi mới chọn; muốn ghép người khác thì dùng “Lập nhóm sinh viên”.', initial: (s) => ({ ma_bo_mon: departments(s)[0]?.[0] }), body: (v, s) => ({ ma_bo_mon: departments(s)[0]?.[0], ...v }), fields: [Opt('chon', 'Các nhóm dự kiến', { type: 'nhom' }), Sel('ma_bo_mon', 'Bộ môn phụ trách (khi không suy được từ giảng viên mong muốn hoặc chuyên ngành)', departments)] },
     {
       title: 'Lập nhóm sinh viên', submitLabel: 'Lập nhóm',
