@@ -162,7 +162,6 @@ public class ChamDiemService {
         chanKhiChoDuyetHoan(maHd, maDeTai);
         List<String> team = hoiDong.examinees(h, maDeTai);
         if (team.isEmpty()) throw ApiException.xungDot("Không có sinh viên nào phải chấm ở hội đồng này.");
-        if (h.loaiHd.equals("BAO_VE")) chanThieuDiem(maDeTai, team);
 
         // Không họp khi vắng từ 1/3 số thành viên, hoặc vắng Chủ tịch hay Thư ký (Phụ lục 20.1, 3a).
         Set<String> away = new HashSet<>(in.list("vang_thanh_vien").stream().map(Body::text).toList());
@@ -178,6 +177,8 @@ public class ChamDiemService {
         Map<String, Object> absent = in.map("vang_bao_ve");
         Map<String, Object> failed = in.map("khong_dat");
         boolean defense = h.loaiHd.equals("BAO_VE");
+        // người vắng hoặc không đủ điều kiện chắc chắn 0 điểm, không cần đủ điểm thành phần
+        if (defense) chanThieuDiem(maDeTai, team.stream().filter(sv -> !Boolean.parseBoolean(Body.text(absent.get(sv))) && TopicRules.eligible(users.findById(sv).orElseThrow())).toList());
         Map<String, Object> w = rules.cohortOf(t.nhom()).cauHinhTrongSoJson; // trọng số của đợt mà đề tài thuộc về
         int passed = 0;
         List<String> truot = new ArrayList<>();

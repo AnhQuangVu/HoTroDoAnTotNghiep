@@ -87,6 +87,10 @@ public class DangKyController {
     @PostMapping("/course-registration/{sv}/review")
     public Res reviewCourse(@PathVariable String sv, @RequestBody Map<String, Object> in) { return s.reviewCourse(sv, new Body(in)); }
 
+    @Operation(summary = "Giáo vụ ghi nhận sinh viên thôi làm đồ án")
+    @PostMapping("/course-registration/{sv}/withdraw")
+    public Res withdraw(@PathVariable String sv, @RequestBody Map<String, Object> in) { return s.withdraw(sv, new Body(in)); }
+
     @Operation(summary = "Ban Chủ nhiệm Khoa duyệt danh sách hoặc từng sinh viên đủ điều kiện")
     @PostMapping("/course-registration/approve")
     public Res approveList(@RequestBody(required = false) Map<String, Object> in) {

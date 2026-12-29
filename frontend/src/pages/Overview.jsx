@@ -4,6 +4,7 @@ import Icon, { IconButton } from '../icon.jsx'
 import { PanelSlot } from '../panel.jsx'
 import Due from '../due.jsx'
 import { badge, date } from '../labels.js'
+import { canPetition } from '../modules/dangKy.js'
 import { myCase, rank, waitingFor } from '../rows.js'
 
 const REGISTRATION = 'Đăng ký đề tài'
@@ -46,9 +47,32 @@ function stepOf(topic, state) {
 }
 
 // kết quả riêng của sinh viên khi khác với cả nhóm
-const MY_CASE = { HOAN: ['Bạn được hoãn bảo vệ', 'amber'], LAN_2: ['Bạn chưa đạt, chờ bảo vệ lần 2', 'amber'], KHONG_DAT: ['Bạn không đạt', 'red'] }
+const MY_CASE = { HOAN: ['Bạn được hoãn bảo vệ', 'amber'], CHO_KY: ['Đã bảo vệ, chờ ký biên bản', 'amber'], LAN_2: ['Bạn chưa đạt, chờ bảo vệ lần 2', 'amber'], KHONG_DAT: ['Bạn không đạt', 'red'] }
 
-function StudentProgress({ topic, state, open, waiting }) {
+// chưa có nhóm: đang chờ bước nào tùy kết quả rà soát điều kiện
+function beforeGroup(state) {
+  const me = state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)
+  const petition = state.don_bm01?.find((d) => d.ma_sv === state.currentUserId)?.trang_thai
+  if (me?.dk_ma_dot === state.dot_do_an?.ma_dot) {
+    if (me?.dk_trang_thai === 'THOI_LAM') return ''
+    if (petition === 'DA_DUYET') return 'Giáo vụ Khoa lập nhóm'
+    if (['CHO_DUYET', 'CHO_GV'].includes(petition)) return 'Khoa duyệt đơn xét riêng của bạn'
+    if (me?.dk_trang_thai === 'KHONG_DU_DK') return ''
+    if (me?.dk_trang_thai === 'CHO_RA_SOAT') return 'Giáo vụ Khoa rà soát điều kiện làm đồ án'
+    if (me?.dk_trang_thai === 'DU_DK') return 'Khoa duyệt danh sách đủ điều kiện'
+  }
+  return 'Giáo vụ Khoa lập nhóm'
+}
+const stoppedNote = (state) => {
+  const me = state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)
+  if (me?.dk_ma_dot !== state.dot_do_an?.ma_dot) return ''
+  if (me.dk_trang_thai === 'THOI_LAM') return 'Giáo vụ Khoa đã ghi nhận bạn thôi làm đồ án trong đợt này. Nếu có nhầm lẫn, hãy liên hệ Giáo vụ Khoa.'
+  if (me.dk_trang_thai !== 'KHONG_DU_DK' || beforeGroup(state)) return ''
+  return `Bạn chưa đủ điều kiện làm đồ án${me.dk_ghi_chu ? `: ${me.dk_ghi_chu}` : ''}. ${state.don_bm01?.length ? 'Đơn xét riêng của bạn không được duyệt.'
+    : canPetition(state) ? 'Bạn có thể nộp đơn xét riêng.' : 'Đã hết hạn nộp đơn xét riêng.'} Hãy liên hệ Giáo vụ Khoa nếu cần.`
+}
+
+function StudentProgress({ topic, state, open, waiting, stoppedText }) {
   const at = stepOf(topic, state)
   const mine = topic && myCase(state, topic)
   const status = MY_CASE[mine] || badge(topic?.trang_thai_de_tai)
@@ -62,6 +86,7 @@ function StudentProgress({ topic, state, open, waiting }) {
           {status && <span className={'badge ' + status[1]}>{status[0]}</span>}
         </div>
         {waiting && <p className="note muted">Đang chờ {waiting}.</p>}
+        {stoppedText && <p className="warning">{stoppedText}</p>}
         <ol className="stages">
           {STAGES.map(([name, module, steps], i) => {
             const done = steps.every(([, n]) => n < at), now = !done && steps.some(([, n]) => n === at)
@@ -114,7 +139,7 @@ export default function Overview({ state, todo, open, destinations, taskAction, 
   const group = state.nhom_sv?.find((g) => !done.has(g.ma_nhom))
   // sinh viên không có việc thì cần biết đang chờ ai
   const waiting = !student ? '' : topic ? waitingFor(state, topic)
-    : !group ? 'Giáo vụ Khoa lập nhóm' : !group.ma_gvhd ? 'Khoa phân công giảng viên hướng dẫn' : ''
+    : !group ? beforeGroup(state) : !group.ma_gvhd ? 'Khoa phân công giảng viên hướng dẫn' : ''
   const carried = (state.nhom_sv || []).filter((g) => !done.has(g.ma_nhom) && state.dot_cu?.some((d) => d.ma_dot === g.ma_dot)).length
   const next = todo.find((x) => !x.closed)
   const stats = [
@@ -152,7 +177,7 @@ export default function Overview({ state, todo, open, destinations, taskAction, 
         </section>
       )}
       <PanelSlot />
-      {student && <StudentProgress topic={topic} state={state} open={open} waiting={waiting} />}
+      {student && <StudentProgress topic={topic} state={state} open={open} waiting={waiting} stoppedText={topic || group ? '' : stoppedNote(state)} />}
       {!student && (
         <div className="stats">
           {stats.map(([label, n]) => <div className="stat" key={label}><b>{n ?? 0}</b><span>{label}</span></div>)}

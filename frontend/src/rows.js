@@ -56,6 +56,7 @@ const OPEN = {
   BAO_VE: ['DU_DK_BAO_VE', 'CHO_BAO_VE_LAI', 'DA_BAO_VE_CHO_SUA', 'KHONG_DAT'],
 }
 const todayText = () => new Date().toLocaleDateString('sv-SE')
+export const pastDay = (h) => h.ca_hop.slice(0, 10) < todayText()
 const openSlot = (s, p) => {
   const h = council(s, p.ma_hd)
   const t = s.de_tai?.find((d) => d.ma_de_tai === p.ma_de_tai)
@@ -104,12 +105,13 @@ const myDefense = (s, t) => {
   return h.ca_hop < now ? 'hội đồng nhập điểm bảo vệ' : `buổi bảo vệ: ${date(h.ca_hop)}${h.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}`
 }
 /**
- * Riêng sinh viên đang đăng nhập khi cả nhóm đã bảo vệ: 'HOAN' được hoãn chưa bảo vệ, 'LAN_2' chưa đạt và còn buổi lần 2,
+ * Riêng sinh viên đang đăng nhập: 'HOAN' được hoãn chưa bảo vệ, 'CHO_KY' đã bảo vệ mà Chủ tịch chưa ký biên bản, 'LAN_2' chưa đạt và còn buổi lần 2,
  * 'KHONG_DAT' không đạt; '' là theo trạng thái chung của đề tài.
  */
 export const myCase = (s, t) => {
-  if (s.activeRole !== 'SV' || !['DA_BAO_VE_CHO_SUA', 'CHO_BAO_VE_LAI', 'HOAN_THANH_LUU_CHIEU'].includes(t?.trang_thai_de_tai)) return ''
+  if (s.activeRole !== 'SV' || !['DU_DK_BAO_VE', 'DA_BAO_VE_CHO_SUA', 'CHO_BAO_VE_LAI', 'HOAN_THANH_LUU_CHIEU'].includes(t?.trang_thai_de_tai)) return ''
   if (t.sv_hoan_bao_ve?.includes(s.currentUserId)) return 'HOAN'
+  if (t.cho_ky_bien_ban) return 'CHO_KY'
   const d = s.diem_hoc_phan_sv?.find((x) => x.ma_de_tai === t.ma_de_tai && x.ma_sv === s.currentUserId)
   if (d?.ket_qua_bao_ve !== 'KHONG_DAT') return ''
   return myDefense(s, t) || t.cho_bao_ve_lan_2 ? 'LAN_2' : 'KHONG_DAT'
@@ -119,7 +121,8 @@ export const waitingFor = (s, t) => {
   const h = dossier(s, t)
   const mine = myCase(s, t)
   if (mine === 'HOAN') return myDefense(s, t) || 'lịch bảo vệ của bạn, vì bạn đã được hoãn'
-  if (mine === 'LAN_2') return myDefense(s, t) || 'lịch bảo vệ lần 2 của bạn'
+  if (mine === 'CHO_KY') return 'Chủ tịch hội đồng ký biên bản bảo vệ'
+  if (mine === 'LAN_2') return myDefense(s, t) || `lịch bảo vệ lần 2 của bạn${t.han_bao_ve_lai ? `, muộn nhất ngày ${date(t.han_bao_ve_lai)}` : ''}`
   switch (t.trang_thai_de_tai) {
     case 'MOI_DANG_KY': return 'giảng viên hướng dẫn duyệt đề cương'
     case 'CHO_KHOA_DUYET': return 'Khoa phê duyệt đề tài'
@@ -174,9 +177,9 @@ export const nextDays = (s, t) => daysUntil((t.trang_thai_de_tai === 'DU_DK_BAO_
 export const waitingDefense = (s, t) => defensesOf(s, t.ma_de_tai).some((h) => !minutes(s, { ma_hd: h.ma_hd, ma_de_tai: t.ma_de_tai }))
 // sinh viên được hoãn chưa có điểm, các bạn cùng nhóm không phải chờ
 export const gradesOf = (s, t) => (s.diem_hoc_phan_sv || []).filter((d) => d.ma_de_tai === t.ma_de_tai && !t.sv_hoan_bao_ve?.includes(d.ma_sv))
-/** Nhật ký tuần chưa được đánh giá; tuần đã nộp lại thì chỉ tính bản mới nhất. */
-const weekly = (s, id) => (s.nop_san_pham_dot || []).filter((n) => String(n.ma_de_tai) === String(id) && n.moc_tien_do === 'TUAN_BM04')
+export const weekly = (s, id) => (s.nop_san_pham_dot || []).filter((n) => String(n.ma_de_tai) === String(id) && n.moc_tien_do === 'TUAN_BM04')
 const latest = (list, n) => !list.some((x) => x.tuan_thu === n.tuan_thu && x.ma_nop > n.ma_nop)
+/** Nhật ký tuần chưa được đánh giá; tuần đã nộp lại thì chỉ tính bản mới nhất. */
 export const unreviewed = (s, id) => weekly(s, id).filter((n, _i, list) => !n.danh_gia && !n.gvhd_xac_nhan_gate && latest(list, n)).sort((a, b) => a.ma_nop - b.ma_nop)
 /** Nhật ký tuần giảng viên yêu cầu sửa mà nhóm chưa nộp lại, tuần sớm trước. */
 export const toRedo = (s, id) => weekly(s, id).filter((n, _i, list) => n.danh_gia === 'SUA_LAI' && latest(list, n)).sort((a, b) => a.tuan_thu - b.tuan_thu)
@@ -222,7 +225,7 @@ const ICONS = {
   'Nộp bản sửa theo góp ý phản biện': 'nop', 'Lập phiếu nhận xét và chấm điểm': 'sua', 'Thay đổi thành viên hội đồng': 'hoidong', 'Lập lại hội đồng': 'tailai', 'Xếp phòng hội đồng': 'phong',
   'Công bố lịch hội đồng': 'gui', 'Chấm điểm hội đồng': 'diem', 'Nhập điểm và lập biên bản hội đồng': 'diem', 'Ký xác nhận biên bản hội đồng': 'ky', 'Nộp đơn xin hoãn bảo vệ': 'hoan', 'Hoãn bảo vệ': 'hoan',
   'Nộp bản chỉnh sửa sau bảo vệ': 'nop', 'Ký xác nhận chỉnh sửa sau bảo vệ': 'ky', 'Khóa sổ học phần': 'khoa',
-  'Lập hội đồng': 'them', 'Lập nhóm sinh viên': 'them', 'Lập nhóm theo mã nhóm trên form': 'hoidong', 'Mở đợt đồ án mới': 'them', 'Thiết lập mốc hạn': 'lich', 'Nhập danh sách đăng ký và tạo tài khoản': 'excel',
+  'Ghi nhận thôi làm đồ án': 'botnguoi', 'Lập hội đồng': 'them', 'Lập nhóm sinh viên': 'them', 'Lập nhóm theo mã nhóm trên form': 'hoidong', 'Mở đợt đồ án mới': 'them', 'Thiết lập mốc hạn': 'lich', 'Nhập danh sách đăng ký và tạo tài khoản': 'excel',
   'Thêm sinh viên vào danh sách đăng ký': 'themnguoi', 'Gửi tài khoản cho sinh viên': 'gui', 'Gửi email nhắc sinh viên': 'gui', 'Đăng ký đề tài và nộp đề cương': 'nop', 'Nộp đơn xét riêng': 'nop',
   'Tạo tài khoản': 'themnguoi', 'Nhập tài khoản từ danh sách': 'excel', 'Cấu hình quy định đợt': 'caidat', 'Cấu hình trọng số điểm': 'caidat', 'Đề xuất định mức hướng dẫn': 'sua',
   'Ký duyệt bảng điểm': 'ky', 'Xuất bảng điểm': 'excel', 'Kiểm tra trùng đề tài': 'tim', 'Ghi yêu cầu theo mốc': 'sua', 'Đổi mật khẩu': 'matkhau',
@@ -239,7 +242,9 @@ export const ROW_ACTIONS = {
   'Khóa hoặc mở khóa tài khoản': user((u) => (u.trang_thai_khoa ? 'Mở khóa' : 'Khóa')),
   'Đặt lại mật khẩu': user('Mật khẩu'),
 
-  'Rà soát điều kiện tham gia': byId('candidate', 'ma_nd', 'Rà soát', (u, s) => u.dk_ma_dot === s.dot_do_an?.ma_dot && ['CHO_RA_SOAT', 'DU_DK', 'KHONG_DU_DK'].includes(u.dk_trang_thai)),
+  'Rà soát điều kiện tham gia': byId('candidate', 'ma_nd', 'Rà soát', (u, s) => u.dk_ma_dot === s.dot_do_an?.ma_dot && ['CHO_RA_SOAT', 'DU_DK', 'KHONG_DU_DK', 'THOI_LAM'].includes(u.dk_trang_thai)),
+  'Ghi nhận thôi làm đồ án': byId('candidate', 'ma_nd', 'Thôi làm', (u, s) => u.dk_trang_thai !== 'THOI_LAM'
+    && rank(s.de_tai?.find((t) => groupOf(s, t)?.thanh_vien.some((m) => m.ma_sv === u.ma_nd))) < 6),
   'Duyệt sinh viên đủ điều kiện': { on: 'candidate', label: 'Duyệt', preset: (u) => ({ ma_sv: u.ma_nd }), when: (u, s) => u.dk_ma_dot === s.dot_do_an?.ma_dot && u.dk_trang_thai === 'DU_DK' },
   'Ghi nhận sức khỏe, kỷ luật, học phí': byId('candidate', 'ma_nd', 'Điều kiện bảo vệ', () => true),
   'Phê duyệt đề tài': topic('Phê duyệt', (t) => t.trang_thai_de_tai === 'CHO_KHOA_DUYET'),
@@ -280,11 +285,13 @@ export const ROW_ACTIONS = {
     && !s.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai === t.ma_de_tai && n.loai_phieu === 'BM08_GVPB')),
   'Nộp bản sửa theo góp ý phản biện': topic('Nộp bản sửa', (t, s) => !!t.pb_yeu_cau_sua && rank(t) >= 4 && rank(t) <= 5 && !signed(s, t, 'BM08_GVPB')),
   'Lập phiếu nhận xét và chấm điểm': topic('Nhận xét', (t, s) => (!!dossier(s, t)?.du_dieu_kien_ho_so || (supervises(s, t) && t.dk_bao_ve_qt10 === 2)) && rank(t) >= 4 && rank(t) <= 5
-    && (supervises(s, t) || t.ma_gvpb === s.currentUserId)),
+    && (supervises(s, t) || t.ma_gvpb === s.currentUserId)
+    // Giáo vụ đã kết luận không đủ điều kiện (không phải do phiếu nào nói không cho) thì thôi viết phiếu
+    && !(t.trang_thai_de_tai === 'KHONG_DU_DK' && !s.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai === t.ma_de_tai && !n.ket_luan_cho_bao_ve))),
 
-  'Thay đổi thành viên hội đồng': byId('council', 'ma_hd', 'Đổi thành viên', (h, s) => h.trang_thai !== 'HET_DE_TAI' && !s.bien_ban_hoi_dong?.some((b) => b.ma_hd === h.ma_hd) && !s.phieu_cham_hoi_dong?.some((p) => p.ma_hd === h.ma_hd)),
+  'Thay đổi thành viên hội đồng': byId('council', 'ma_hd', 'Đổi thành viên', (h, s) => h.trang_thai !== 'HET_DE_TAI' && !s.bien_ban_hoi_dong?.some((b) => b.ma_hd === h.ma_hd)),
   'Lập lại hội đồng': byId('council', 'ma_hd', 'Lập lại', (h, s) => ofDepartment(s, h.ma_bo_mon) && h.trang_thai === 'YEU_CAU_SUA' && !!s.phan_bo_de_tai_hoi_dong?.some((p) => p.ma_hd === h.ma_hd)),
-  'Phê duyệt hội đồng': byId('council', 'ma_hd', 'Phê duyệt', (h) => h.trang_thai === 'CHO_PHE_DUYET'),
+  'Phê duyệt hội đồng': byId('council', 'ma_hd', 'Phê duyệt', (h) => h.trang_thai === 'CHO_PHE_DUYET' || (h.trang_thai === 'DA_DUYET_CHO_CONG_BO' && pastDay(h))),
   'Xếp phòng hội đồng': byId('council', 'ma_hd', 'Xếp phòng', (h) => ['CHO_XEP_PHONG', 'CHO_PHE_DUYET', 'DA_DUYET_CHO_CONG_BO', 'DA_CONG_BO'].includes(h.trang_thai)),
   'Công bố lịch hội đồng': byId('council', 'ma_hd', 'Công bố', (h) => h.trang_thai === 'DA_DUYET_CHO_CONG_BO'),
   'Chấm điểm hội đồng': slot('Chấm điểm', (p, s) => ['CHU_TICH', 'UY_VIEN'].includes(seatOf(s, p)) && openSlot(s, p) && !minutes(s, p)
@@ -293,10 +300,10 @@ export const ROW_ACTIONS = {
   'Ký xác nhận biên bản hội đồng': slot('Ký xác nhận', (p, s) => seatOf(s, p) === 'CHU_TICH' && !!minutes(s, p) && !minutes(s, p).ky_chu_tich && !minutes(s, p).sai_lech),
   'Đối chiếu biên bản giấy': slot('Đối chiếu', (p, s) => !!minutes(s, p)?.ky_chu_tich && !minutes(s, p).giao_vu_doi_chieu_ban_cung),
   'Nộp đơn xin hoãn bảo vệ': slot('Xin hoãn', (p, s) => council(s, p.ma_hd)?.loai_hd === 'BAO_VE' && !minutes(s, p) && !!p.sv_du_cham?.includes(s.currentUserId)
-    && !s.don_hoan_bao_ve?.some((x) => x.ma_de_tai === p.ma_de_tai && x.trang_thai !== 'TU_CHOI')),
+    && !s.don_hoan_bao_ve?.some((x) => x.ma_de_tai === p.ma_de_tai && !['TU_CHOI', 'HOI_DONG_HOAN'].includes(x.trang_thai))),
   'Duyệt đơn xin hoãn bảo vệ': byId('hoan', 'ma_don', 'Duyệt', (x) => x.trang_thai === 'CHO_DUYET'),
-  'Hoãn bảo vệ': slot('Hoãn', (p, s) => council(s, p.ma_hd)?.loai_hd === 'BAO_VE' && !minutes(s, p)
-    && !s.phieu_cham_hoi_dong?.some((x) => x.ma_hd === p.ma_hd && x.ma_de_tai === p.ma_de_tai)),
+  'Hoãn bảo vệ': slot('Hoãn', (p, s) => !minutes(s, p)
+    && (council(s, p.ma_hd)?.loai_hd === 'BAO_VE' || council(s, p.ma_hd)?.trang_thai === 'DA_CONG_BO')),
 
   'Nộp bản chỉnh sửa sau bảo vệ': topic('Nộp bản sửa', (t, s) => t.trang_thai_de_tai === 'DA_BAO_VE_CHO_SUA' && !myCase(s, t)),
   'Ký xác nhận chỉnh sửa sau bảo vệ': byId('bm11', 'ma_bm11', 'Ký xác nhận', (x, s) => {
@@ -308,6 +315,8 @@ export const ROW_ACTIONS = {
   'Khóa sổ học phần': topic('Khóa sổ', (t, s) => {
     const list = gradesOf(s, t)
     if (!FINAL.includes(t.trang_thai_de_tai) || !list.some((d) => !d.da_khoa_so_hoc_phan) || !list.every((d) => d.bcn_ky_duyet)) return false
+    // khóa rồi mới thấy lệch bản giấy thì không sửa được nữa
+    if (s.phan_bo_de_tai_hoi_dong?.some((p) => p.ma_de_tai === t.ma_de_tai && minutes(s, p) && !minutes(s, p).giao_vu_doi_chieu_ban_cung)) return false
     const x = bm11Of(s, t)
     return t.trang_thai_de_tai !== 'DA_BAO_VE_CHO_SUA' || !!(x?.xac_nhan_gvhd && x.xac_nhan_thu_ky_hd && x.giao_vu_nhan_luu_chieu)
   }),

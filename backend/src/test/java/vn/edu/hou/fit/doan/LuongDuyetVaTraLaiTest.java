@@ -138,6 +138,8 @@ class LuongDuyetVaTraLaiTest {
         db.update("INSERT INTO thanh_vien_nhom (ma_nhom, ma_dot, ma_sv, la_truong_nhom) VALUES (910,'DOT-2026-1','22A1001D0102',true)");
         db.update("INSERT INTO de_tai (ma_de_tai, ma_nhom, loai_hoc_phan, ten_de_tai, de_cuong_duyet, trang_thai_de_tai) VALUES (910,910,'DATN','De tai tra lai',true,'DA_CHAM_BC2')");
         db.update("INSERT INTO ho_so_bao_ve_bm09 (ma_de_tai, du_dieu_kien_ho_so) VALUES (910,true)");
+        // nhóm thử chỉ có 1 người; luật đủ người có bài thử riêng ở LuongNgoaiLeTest
+        db.update("UPDATE dot_do_an SET cau_hinh_trong_so_json = coalesce(cau_hinh_trong_so_json, '{}'::jsonb) || '{\"min_group_members\": 1}'::jsonb WHERE ma_dot = 'DOT-2026-1'");
         sv = login("22A1001D0102", "SV");
         hd = login("GV_DUNG", "GV");
         tk = login("GV_HA", "GV");
@@ -364,6 +366,8 @@ class LuongDuyetVaTraLaiTest {
         assertFalse(get("/state", bcn).contains("\"cho_bao_ve_lan_2\":true"));
         send(gvu, 409, "/topics/910/lock-grades", Map.of());
         send(bcn, 200, "/grades/sign", Map.of());
+        send(gvu, 409, "/topics/910/lock-grades", Map.of()); // chưa đối chiếu bản giấy
+        send(gvu, 200, "/councils/911/topics/910/verify-hardcopy", Map.of("approve", true));
         send(gvu, 200, "/topics/910/lock-grades", Map.of());
         assertEquals("KHONG_DAT", db.queryForObject("SELECT trang_thai_de_tai FROM de_tai WHERE ma_de_tai = 910", String.class));
     }
@@ -384,6 +388,8 @@ class LuongDuyetVaTraLaiTest {
         send(gvu, 409, "/topics/910/lock-grades", Map.of());
         send(login("GV_NAM", "GV"), 200, "/councils/913/topics/910/chair-sign", Map.of());
         send(bcn, 200, "/grades/sign", Map.of());
+        send(gvu, 409, "/topics/910/lock-grades", Map.of());
+        send(gvu, 200, "/councils/913/topics/910/verify-hardcopy", Map.of("approve", true));
         send(gvu, 200, "/topics/910/lock-grades", Map.of());
     }
 

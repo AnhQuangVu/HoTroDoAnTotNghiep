@@ -16,7 +16,7 @@ import Forms from './forms.jsx'
 import { MODULES } from './modules/index.js'
 import { ineligible } from './modules/chung.js'
 import { about, closedOn, iconOf, labelOf, ownTopic, ROW_ACTIONS } from './rows.js'
-import { badge, date, ROLE_NAMES } from './labels.js'
+import { badge, date, fold, ROLE_NAMES } from './labels.js'
 import { tasks } from './tasks.js'
 import { api, download } from './api.js'
 
@@ -88,7 +88,7 @@ export default function App() {
 }
 
 // Mỗi màn hình có địa chỉ riêng (#dang-ky-de-tai) để dùng được Back, Forward và chép liên kết.
-const slug = (name) => name.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+const slug = (name) => fold(name).replace(/[^a-z0-9]+/g, '-')
 
 function useHash() {
   const [hash, setHash] = useState(location.hash)
@@ -183,15 +183,15 @@ function Workspace({ user, onLogout }) {
   const titled = (a) => ({ ...a, title: TITLES[role]?.[a.title] || a.title })
 
   const todo = tasks(state.mustChangePassword ? {} : state, (title) => MODULES.some((m) => m.actions.some((a) => a.title === title && allowed(a))))
-    .map((x) => ({ ...x, title: TITLES[role]?.[x.title] || x.title }))
+    .map((x) => { const title = TITLES[role]?.[x.title] || x.title; return { ...x, title, focus: { ...x.focus, title } } })
 
   // Làm ngay từ Tổng quan; việc gộp nhiều dòng thì phải mở danh sách để chọn.
   const taskAction = (x) => {
     const action = MODULES.flatMap((m) => m.actions).find((a) => a.title === x.focus?.action && allowed(a))
     if (x.closed || !action || x.focus.status || (action.when && !action.when(state))) return null
     const preset = x.focus.preset && JSON.parse(x.focus.preset)
-    const moc = x.focus.action === 'Nộp hồ sơ báo cáo' && (x.title.match(/BC[12]/)?.[0] || 'TUAN_BM04') // việc đã nói rõ mốc thì khỏi chọn lại
-    return <Action key={role + x.title + x.focus.preset} action={titled(action)} state={state} reload={reload} notify={setToast} about={x.about}
+    const moc = x.focus.moc // việc đã nói rõ mốc thì khỏi chọn lại
+    return <Action key={role + x.title + x.focus.preset} action={moc ? { ...action, title: x.title } : titled(action)} state={state} reload={reload} notify={setToast} about={x.about}
       preset={moc ? { ...preset, moc_tien_do: moc } : preset} label={x.title} icon={iconOf(x.focus.action).icon} />
   }
 
@@ -210,9 +210,14 @@ function Workspace({ user, onLogout }) {
     if (!list.length && !['topic', 'bm01', 'council'].includes(kind)) return undefined
     return (row) => {
       const buttons = list.filter((a) => ROW_ACTIONS[a.title].when(row, state))
-        .map((a) => closedOn(state, a.title, row) ? <span key={role + a.title} className="muted">{labelOf(a.title, row)}: đã hết hạn {closedOn(state, a.title, row)}</span>
-          : <Action key={role + a.title} action={titled(a)} state={state} reload={reload} notify={setToast} about={about(kind, row, state)}
-          primary={focus?.action === a.title && focusOn(kind)?.match(row)} preset={ROW_ACTIONS[a.title].preset(row)} label={TITLES[role]?.[a.title] || labelOf(a.title, row)} {...iconOf(a.title)} />)
+        .map((a) => {
+          const hit = focus?.action === a.title && focusOn(kind)?.match(row)
+          // mở từ việc đã nói rõ mốc thì giữ đúng mốc đó, tới khi làm xong việc
+          const moc = hit && focus.moc && todo.some((x) => x.focus.moc === focus.moc && x.focus.preset === focus.preset) && focus.moc
+          return closedOn(state, a.title, row) ? <span key={role + a.title} className="muted">{labelOf(a.title, row)}: đã hết hạn {closedOn(state, a.title, row)}</span>
+          : <Action key={role + a.title + (moc || '')} action={moc ? { ...a, title: focus.title } : titled(a)} state={state} reload={reload} notify={setToast} about={about(kind, row, state)}
+            primary={hit} preset={{ ...ROW_ACTIONS[a.title].preset(row), ...(moc && { moc_tien_do: moc }) }} label={moc ? focus.title : TITLES[role]?.[a.title] || labelOf(a.title, row)} {...iconOf(a.title)} />
+        })
       if (kind === 'slot' && role === 'GV' && !buttons.length && ownTopic(state, row.ma_de_tai)) return <span className="muted">Bạn hướng dẫn đề tài này nên không chấm</span>
       if (reviewing(row)) buttons.push(<Assistant key="assistant" topic={row} notify={setToast}
         reportUrl={state.ho_so_bao_ve_bm09?.find((h) => h.ma_de_tai === row.ma_de_tai)?.bao_cao_url} />)

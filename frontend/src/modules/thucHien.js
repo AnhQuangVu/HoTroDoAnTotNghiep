@@ -1,5 +1,5 @@
 import { daysUntil } from '../due.jsx'
-import { closedOn, cohortOf, toRedo } from '../rows.js'
+import { closedOn, cohortOf, toRedo, weekly } from '../rows.js'
 import { topic, F, Opt, Sel, fixed, pickTopic, approve, without, topicTable } from './chung.js'
 
 const myTopics = (s) => (s.de_tai || [])
@@ -24,7 +24,7 @@ const nextWeek = (s, id, moc) => {
   }
   const [redo] = toRedo(s, id) // tuần bị yêu cầu sửa thì nộp lại trước
   if (redo) return String(redo.tuan_thu)
-  const weeks = (s.nop_san_pham_dot || []).filter((n) => String(n.ma_de_tai) === String(id) && n.moc_tien_do === 'TUAN_BM04').map((n) => n.tuan_thu || 0)
+  const weeks = weekly(s, id).map((n) => n.tuan_thu || 0)
   return String(Math.min(15, Math.max(0, ...weeks) + 1))
 }
 const progressMoc = (s, v) => v.moc_tien_do || openReport(s, v.id) || 'TUAN_BM04'
@@ -39,7 +39,7 @@ export const thucHien = {
     topicTable,
     { title: 'Sổ theo dõi đề tài', roles: ['GVU', 'BCN', 'TBM', 'GV', 'SV'], rows: (s) => s.de_tai?.filter((t) => t.so_ngay_cap || t.giay_moi_ngay || t.tien_do_bo_sung || t.ket_qua_bo_mon), cols: [['Đề tài', 'ten_de_tai'], ['Ngày cấp sổ', 'so_ngay_cap'], ['Ngày gửi giấy mời', 'giay_moi_ngay'], ['Tiến độ bổ sung', 'tien_do_bo_sung'], ['Bộ môn kiểm tra', 'ket_qua_bo_mon']] },
     { title: 'Yêu cầu theo mốc', rows: (s) => s.yeu_cau_moc, cols: [['Đề tài', 'ma_de_tai'], ['Mốc', (r) => ({ DE_CUONG: 'Đề cương', TIEN_DO_1: 'Tiến độ 1', TIEN_DO_2: 'Tiến độ 2', BAO_CAO: 'Báo cáo hoàn chỉnh' })[r.moc]], ['Yêu cầu', 'noi_dung']] },
-    { title: 'Sản phẩm đã nộp', kind: 'progress', rows: (s) => s.nop_san_pham_dot, cols: [['Đề tài', 'ma_de_tai'], ['Mốc', 'moc_tien_do'], ['Tuần', 'tuan_thu'], ['Báo cáo', 'tep_bao_cao_url'], ['Nhận xét', 'nhan_xet_gvhd'], ['Đánh giá', (r) => ({ DAT: 'Đạt', SUA_LAI: 'Sửa lại', KHONG_DAT: 'Không đạt' })[r.danh_gia] || '—'], ['GVHD xác nhận', 'gvhd_xac_nhan_gate']] },
+    { title: 'Sản phẩm đã nộp', kind: 'progress', rows: (s) => [...(s.nop_san_pham_dot || [])].sort((a, b) => b.ma_nop - a.ma_nop), cols: [['Đề tài', 'ma_de_tai'], ['Mốc', 'moc_tien_do'], ['Tuần', (r) => (r.moc_tien_do === 'TUAN_BM04' ? r.tuan_thu : null)], ['Ngày nộp', 'ngay_nop'], ['Báo cáo', 'tep_bao_cao_url'], ['Nhận xét', 'nhan_xet_gvhd'], ['Đánh giá', (r) => ({ DAT: 'Đạt', SUA_LAI: 'Sửa lại', KHONG_DAT: 'Không đạt' })[r.danh_gia] || '—'], ['GVHD xác nhận', 'gvhd_xac_nhan_gate']] },
     { title: 'Yêu cầu đổi tên đề tài', kind: 'rename', rows: (s) => s.yeu_cau_doi_de_tai, cols: [['Tên cũ', 'ten_cu'], ['Tên mới', 'ten_moi'], ['Lý do', 'ly_do'], ['Trạng thái', 'trang_thai'], ['Lý do từ chối', 'ly_do_tu_choi']] },
   ],
   actions: [
@@ -74,12 +74,17 @@ export const thucHien = {
       path: (v) => `/topics/${v.id}/gate`,
       fields: (s, v) => [pickMyTopic, approve(`Cho sinh viên của nhóm tham gia ${nextReport(s, v.id)}`, { yes: 'Đồng ý', no: 'Không đồng ý' }),
         ...(v.approve === '0' ? [Sel('khong_cho_du', 'Nhóm có được bổ sung rồi xét lại không', fixed([['false', 'Được bổ sung, xét lại sau'], ['true', `Không, điểm ${nextReport(s, v.id)} là 0`]]))] : []),
-        Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })],
+        v.approve === '0' && v.khong_cho_du === 'true' ? F('nhan_xet', 'Lý do không cho tham gia', { type: 'textarea' }) : Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })],
+      warn: (s, v) => {
+        const moc = nextReport(s, v.id), late = closedOn(s, moc, topic(s, v.id))
+        return late && v.approve !== '0' ? `Hạn nộp ${moc} đã hết từ ${late}. Đồng ý thì nhóm vẫn cần Giáo vụ Khoa gia hạn mới nộp được báo cáo.` : ''
+      },
+      confirmSubmit: (v, s) => (v.approve === '0' && v.khong_cho_du === 'true' ? `Cả nhóm sẽ nhận 0 điểm ${nextReport(s, v.id)} và không báo cáo trước hội đồng. Không rút lại được.` : ''),
       body: ({ id, khong_cho_du, ...v }, s) => ({ ...v, moc: nextReport(s, id), ...(v.approve === false && khong_cho_du === 'true' ? { khong_cho_du } : {}) }),
     },
     { title: 'Ghi sổ theo dõi đề tài', submitLabel: 'Lưu sổ', roles: ['GVU'], path: (v) => `/topics/${v.id}/logbook`, fields: [pickTopic, Opt('so_ngay_cap', 'Ngày cấp sổ theo dõi', { type: 'date' }), Opt('giay_moi_ngay', 'Ngày gửi giấy mời giảng viên', { type: 'date' }), Opt('tien_do_bo_sung', 'Tiến độ bổ sung (tuần 9)', { type: 'textarea' }), Opt('ket_qua_bo_mon', 'Kết quả bộ môn kiểm tra', { type: 'textarea' })], body: without('id') },
     { title: 'Tiếp nhận hồ sơ báo cáo', submitLabel: 'Gửi kết quả', roles: ['GVU'], path: (v) => `/topics/${v.id}/gvu-bc`, read: (s, v) => ({ files: [[`Báo cáo ${REPORT(toReceive(s, v.id))} của nhóm`, lastReport(s, v.id, REPORT(toReceive(s, v.id)))?.tep_bao_cao_url]] }), fields: (s, v) => [pickTopic, approve(`Kết quả kiểm tra hồ sơ ${REPORT(toReceive(s, v.id))}`, { yes: 'Đủ, tiếp nhận', no: 'Yêu cầu bổ sung' }), ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần bổ sung', { type: 'textarea' })] : [])], body: ({ id, ...v }, s) => ({ bc: toReceive(s, id), ...v }) },
     { title: 'Đề nghị đổi tên đề tài', submitLabel: 'Gửi đề nghị', roles: ['SV'], path: (v) => `/topics/${v.id}/rename`, fields: [pickTopic, F('ten_moi', 'Tên mới'), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
-    { title: 'Duyệt đổi tên đề tài', submitLabel: 'Gửi quyết định', roles: ['GV', 'BCN'], path: (v) => `/renames/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Yêu cầu', (s) => (s.yeu_cau_doi_de_tai || []).map((y) => [String(y.ma_yc), `${y.ten_moi} (${y.trang_thai})`])), approve(), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
+    { title: 'Duyệt đổi tên đề tài', submitLabel: 'Gửi quyết định', roles: ['GV', 'BCN'], path: (v) => `/renames/${v.id}/decide`, warn: (s, v) => { const n = s.yeu_cau_doi_de_tai?.find((y) => String(y.ma_yc) === v.id)?.nhom_trung_ten; return n ? `Tên mới trùng y hệt đề tài của ${n}.` : '' }, fields: (_s, v) => [Sel('id', 'Yêu cầu', (s) => (s.yeu_cau_doi_de_tai || []).map((y) => [String(y.ma_yc), `${y.ten_moi} (${y.trang_thai})`])), approve(), ...(v.approve === '0' ? [F('ly_do', 'Lý do từ chối', { type: 'textarea' })] : [])], body: without('id') },
   ],
 }

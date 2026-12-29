@@ -155,6 +155,7 @@ public class DiemService {
             throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên chờ bảo vệ lần 2 (trong 45 ngày kể từ lần 1).");
         }
         if (defense.chuaKyChot(id)) throw ApiException.xungDot("Chưa thể khóa sổ: Chủ tịch hội đồng chưa ký chốt biên bản bảo vệ.");
+        if (defense.chuaDoiChieu(id)) throw ApiException.xungDot("Chưa thể khóa sổ: còn biên bản hội đồng chưa đối chiếu với bản giấy. Khóa rồi thì không sửa điểm được nữa.");
         // Chỉ khóa điểm của người đã có kết quả; còn người được hoãn thì đề tài vẫn mở để xếp buổi bảo vệ sau.
         var all = scores.findByMaDeTai(id);
         var list = all.stream().filter(d -> !defense.choSauHoan(id, d.maSv)).toList();

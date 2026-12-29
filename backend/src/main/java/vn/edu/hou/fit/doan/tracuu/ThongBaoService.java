@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.hou.fit.doan.common.Me;
 import vn.edu.hou.fit.doan.domain.*;
+import vn.edu.hou.fit.doan.hoidong.HoiDongService;
 
 /**
  * Thông báo sự kiện cho người liên quan, suy ra từ nhật ký hệ thống nên không cần bảng riêng
@@ -46,13 +47,13 @@ public class ThongBaoService {
             m("KHONG_DUYET_DINH_MUC", "Khoa trả lại đề xuất định mức hướng dẫn", "BM"),
             m("GVPB_YEU_CAU_SUA", "Giảng viên phản biện gửi góp ý yêu cầu chỉnh sửa", "SV HD"),
             m("SV_NOP_BAN_SUA_PHAN_BIEN", "Sinh viên đã nộp bản sửa theo góp ý", "PB HD"),
-            m("CONG_BO_LICH_HOI_DONG", "Giáo vụ đã công bố lịch hội đồng", "SV HD PB TV"),
+            m("CONG_BO_LICH_HOI_DONG", "Giáo vụ đã công bố lịch hội đồng", "DU HD PB TV"),
             m("XEP_PHONG_UC12", "Hội đồng đã được xếp phòng", "TV"),
-            m("DOI_PHONG_HOI_DONG", "Giáo vụ đã đổi phòng họp của hội đồng", "SV HD PB TV"),
+            m("DOI_PHONG_HOI_DONG", "Giáo vụ đã đổi phòng họp của hội đồng", "DU HD PB TV"),
             m("THAY_DOI_THANH_VIEN_HOI_DONG", "Thành viên hội đồng thay đổi", "TV"),
             m("DUYET_DON_HOAN_BAO_VE", "Khoa đồng ý đơn xin hoãn bảo vệ trong nhóm", "SV HD"),
             m("TU_CHOI_DON_HOAN_BAO_VE", "Khoa từ chối đơn xin hoãn bảo vệ trong nhóm", "SV"),
-            m("HOAN_BAO_VE", "Đề tài bị hoãn bảo vệ", "SV HD PB"),
+            m("HOAN_BAO_VE", "Buổi họp hội đồng của đề tài được hoãn, chờ xếp buổi khác", "SV HD PB"),
             m("CHU_TICH_KY_BIEN_BAN", "Chủ tịch hội đồng đã ký chốt biên bản", "SV HD"),
             m("YEU_CAU_SUA_TIEP_BM11", "Bản chỉnh sửa sau bảo vệ cần sửa tiếp", "SV"),
             m("KET_LUAN_KHONG_CHO_BAO_VE", "Giảng viên kết luận không cho nhóm bảo vệ", "SV HD"),
@@ -61,6 +62,8 @@ public class ThongBaoService {
             m("YEU_CAU_BO_SUNG_BC1", "Giáo vụ yêu cầu bổ sung báo cáo BC1", "SV"),
             m("YEU_CAU_BO_SUNG_BC2", "Giáo vụ yêu cầu bổ sung báo cáo BC2", "SV"),
             m("GHI_NHAN_SAI_LECH", "Giáo vụ thấy biên bản lệch với bản giấy, Thư ký sửa rồi Chủ tịch ký lại", "TV"),
+            m("THEM_THANH_VIEN_NHOM", "Nhóm có thêm thành viên", "SV HD"),
+            m("THOI_LAM_DO_AN", "Giáo vụ ghi nhận một thành viên thôi làm đồ án", "SV HD"),
             m("TRAO_DOI", "Có trao đổi mới trong đề tài", "SV HD PB"));
 
     private static Map.Entry<String, Mau> m(String action, String text, String to) {
@@ -79,10 +82,12 @@ public class ThongBaoService {
     private final YeuCauDoiDeTaiRepo renames;
     private final NguoiDungRepo users;
     private final BoMonRepo departments;
+    private final HoiDongService hoiDongService;
 
     public ThongBaoService(Me me, NhatKyRepo logs, DeTaiRepo topics, NhomSvRepo groups, ThanhVienNhomRepo members,
                            ThanhVienHoiDongRepo seats, PhanBoDeTaiRepo slots, HoiDongRepo councils,
-                           NopSanPhamDotRepo submissions, YeuCauDoiDeTaiRepo renames, NguoiDungRepo users, BoMonRepo departments) {
+                           NopSanPhamDotRepo submissions, YeuCauDoiDeTaiRepo renames, NguoiDungRepo users, BoMonRepo departments, HoiDongService hoiDongService) {
+        this.hoiDongService = hoiDongService;
         this.me = me;
         this.logs = logs;
         this.topics = topics;
@@ -101,7 +106,7 @@ public class ThongBaoService {
 
     /** Các bản ghi liên quan đến người đang đăng nhập, kèm tư cách của họ với từng bản ghi. Tính một lần nên không phải tra lại theo từng dòng nhật ký. */
     private static class LienQuan {
-        final Map<String, Set<String>> tuCach = new HashMap<>(); // "bảng:mã" → SV, HD, PB, TV, BM
+        final Map<String, Set<String>> tuCach = new HashMap<>(); // "bảng:mã" → SV, HD, PB, TV, BM; DU là sinh viên phải dự buổi đó
         final Map<String, String> ten = new HashMap<>();
         final Map<String, Set<String>> ma = new HashMap<>(); // bảng → các mã
 
@@ -141,7 +146,11 @@ public class ThongBaoService {
         Map<Long, Set<String>> hoiDong = new HashMap<>();
         for (ThanhVienHoiDong s : seats.findByMaGv(toi)) hoiDong.computeIfAbsent(s.maHd, x -> new HashSet<>()).add("TV");
         if (!deTai.isEmpty()) for (PhanBoDeTai p : slots.findByMaDeTaiIn(deTai)) hoiDong.computeIfAbsent(p.maHd, x -> new HashSet<>()).addAll(lq.cach("de_tai", p.maDeTai));
-        for (HoiDong h : councils.findAllById(hoiDong.keySet())) lq.them("hoi_dong", h.maHd, h.tenHd, hoiDong.get(h.maHd));
+        for (HoiDong h : councils.findAllById(hoiDong.keySet())) {
+            Set<String> cach = hoiDong.get(h.maHd);
+            if (cach.contains("SV") && slots.findByMaHd(h.maHd).stream().anyMatch(p -> deTai.contains(p.maDeTai) && hoiDongService.examinees(h, p.maDeTai).contains(toi))) cach.add("DU");
+            lq.them("hoi_dong", h.maHd, h.tenHd, cach);
+        }
         return lq;
     }
 
@@ -172,6 +181,7 @@ public class ThongBaoService {
     /** Kết quả và nhận xét khi xét cho dự BC1, BC2; phòng mới khi đổi phòng. */
     private static String ketQua(NhatKy log) {
         if (log.hanhDong.equals("DOI_PHONG_HOI_DONG") && log.duLieuMoiJson != null) return ", phòng mới: " + log.duLieuMoiJson.get("phong_hoc");
+        if (log.hanhDong.equals("THOI_LAM_DO_AN") && log.duLieuMoiJson != null) return ": " + log.duLieuMoiJson.get("ho_ten");
         if (!log.hanhDong.startsWith("XET_DIEU_KIEN_BC") || log.duLieuMoiJson == null) return "";
         var d = log.duLieuMoiJson;
         String nhanXet = Objects.toString(d.get("nhan_xet"), "");

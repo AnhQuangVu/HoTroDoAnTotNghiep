@@ -1,7 +1,7 @@
 import { saveXlsx } from '../exports.js'
 import { api } from '../api.js'
 import { gradesOf, ownTopic, secretaryOf, signable } from '../rows.js'
-import { person, topic, topicName, GRADE_HEAD, gradeRow, councils, councilTopics, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, topicTable, slotTable } from './chung.js'
+import { person, topic, topicName, GRADE_HEAD, gradeRow, sessionResult, councils, councilTopics, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, topicTable, slotTable } from './chung.js'
 
 const councilOf = (s, v) => s.hoi_dong?.find((h) => String(h.ma_hd) === v.hd)?.thanh_vien || []
 const minutesOf = (s, v) => s.bien_ban_hoi_dong?.find((x) => String(x.ma_hd) === v.hd && String(x.ma_de_tai) === v.topic)
@@ -21,12 +21,13 @@ const sheetsOf = (s, v) => (s.phieu_cham_hoi_dong || []).filter((p) => String(p.
 const savedScores = (s, v) => Object.fromEntries(sheetsOf(s, v).map((p) => [`d:${p.ma_sv}|${p.ma_gv}`, p.diem_ca_nhan]))
 const SEAT = { CHU_TICH: 'Chủ tịch', THU_KY: 'Thư ký', UY_VIEN: 'Ủy viên' }
 
+const resultsOf = (s, v) => (s.ket_qua_tung_buoi || []).filter((x) => String(x.ma_hd) === v.hd && String(x.ma_de_tai) === v.topic)
 // biên bản đã lưu, điền sẵn khi Thư ký mở lại để sửa; người không có phiếu chấm nào là người vắng
 const savedMinutes = (s, v) => {
   const b = minutesOf(s, v)
   if (!b) return {}
   const list = sheetsOf(s, v)
-  const results = (s.ket_qua_tung_buoi || []).filter((x) => String(x.ma_hd) === v.hd && String(x.ma_de_tai) === v.topic)
+  const results = resultsOf(s, v)
   return {
     away: b.vang_thanh_vien || (list.length ? board(s, v).filter((m) => !list.some((p) => p.ma_gv === m.ma_gv)).map((m) => m.ma_gv) : []),
     vang: results.length ? results.filter((x) => x.vang).map((x) => x.ma_sv) : examinees(s, v).filter((sv) => !list.some((p) => p.ma_sv === sv)),
@@ -52,7 +53,7 @@ const quorum = (s, v) => {
   const seats = councilOf(s, v)
   const away = seats.filter((m) => v.away?.includes(m.ma_gv))
   return away.length && (away.some((m) => m.vai_tro_hd !== 'UY_VIEN') || away.length * 3 >= seats.length)
-    ? 'Buổi họp không hợp lệ vì vắng Chủ tịch, Thư ký hoặc từ 1/3 số thành viên. Hãy báo Giáo vụ Khoa đổi thành viên hoặc hoãn buổi họp.' : ''
+    ? 'Buổi họp không hợp lệ vì vắng Chủ tịch, Thư ký hoặc từ 1/3 số thành viên. Hãy báo Ban Chủ nhiệm Khoa đổi thành viên hoặc hoãn buổi họp; phiếu đã lưu không cản việc này.' : ''
 }
 // buổi bảo vệ: Thư ký công bố nhận xét của hai giảng viên và câu hỏi phản biện, sinh viên trả lời trước hội đồng
 const readReviews = (s, v) => {
@@ -72,16 +73,19 @@ const readMinutes = (s, v) => {
   const sheets = sheetsOf(s, v)
   const graders = councilOf(s, v).filter((m) => sheets.some((p) => p.ma_gv === m.ma_gv))
   const score = (sv, gv) => sheets.find((p) => p.ma_sv === sv && p.ma_gv === gv)?.diem_ca_nhan
+  const results = resultsOf(s, v)
   const rows = examinees(s, v).map((sv) => {
     const list = graders.map((m) => score(sv, m.ma_gv))
     const given = list.filter((x) => x != null)
-    return [person(s, sv), ...list, given.length ? null : 'Vắng hoặc không đủ điều kiện']
+    return [person(s, sv), ...(results.length ? [sessionResult(results.find((r) => r.ma_sv === sv))] : []), ...list, given.length ? null : 'Vắng hoặc không đủ điều kiện']
   })
   const noted = rows.some((x) => x.at(-1))
-  return { tables: [{ title: 'Điểm đã chấm', head: ['Sinh viên', ...graders.map((m) => [person(s, m.ma_gv), SEAT[m.vai_tro_hd]]), ...(noted ? ['Ghi chú'] : [])], rows: noted ? rows : rows.map((x) => x.slice(0, -1)) }],
+  return { tables: [{ title: 'Điểm đã chấm', head: ['Sinh viên', ...(results.length ? ['Kết quả'] : []), ...graders.map((m) => [person(s, m.ma_gv), SEAT[m.vai_tro_hd]]), ...(noted ? ['Ghi chú'] : [])], rows: noted ? rows : rows.map((x) => x.slice(0, -1)) }],
     lines: [['Hỏi đáp', b.noi_dung_hoi_dap], ['Yêu cầu chỉnh sửa', b.yeu_cau_chinh_sua]] }
 }
-const readGrades = (s) => ({ tables: signable(s).map((t) => ({ title: t.ten_de_tai, head: GRADE_HEAD, rows: gradesOf(s, t).map((d) => gradeRow(person(s, d.ma_sv), d)) })) })
+// tổng kết và kết quả đứng ngay sau tên, để màn hình hẹp vẫn thấy trước khi ký
+const readGrades = (s) => ({ tables: signable(s).map((t) => ({ title: t.ten_de_tai, head: ['Sinh viên', 'Tổng kết', 'Kết quả', ...GRADE_HEAD.slice(1, -1)],
+  rows: gradesOf(s, t).map((d) => [person(s, d.ma_sv), d.diem_tong_ket, t.trang_thai_de_tai === 'KHONG_DU_DK' ? 'Không đủ điều kiện' : d.ket_qua_bao_ve === 'DAT' ? 'Đạt' : 'Không đạt', ...gradeRow('', d).slice(1, -1)]) })) })
 const bm11 = (s, v) => s.xac_nhan_chinh_sua_bm11?.find((x) => String(x.ma_bm11) === v.id)
 // yêu cầu chỉnh sửa của hội đồng, gộp các lần bảo vệ
 const requests = (s, id) => (s.bien_ban_hoi_dong || []).filter((b) => String(b.ma_de_tai) === String(id) && b.yeu_cau_chinh_sua

@@ -54,7 +54,8 @@ final class GhepNhom {
                 out.addAll(tach);
             }
         }
-        khac.forEach((u, vi) -> out.stream().filter(n -> FormDangKy.khoaNhom(n.ma).equals(FormDangKy.khoaNhom(u.dkMaNhom)))
+        Map<String, List<Nhom>> nhomTheoMa = out.stream().collect(Collectors.groupingBy(n -> FormDangKy.khoaNhom(n.ma)));
+        khac.forEach((u, vi) -> nhomTheoMa.getOrDefault(FormDangKy.khoaNhom(u.dkMaNhom), List.of())
                 .forEach(n -> n.ghiChu.add(ten(u) + " cũng khai mã này nhưng " + vi)));
         goiY(out, max);
         return out;
@@ -67,6 +68,7 @@ final class GhepNhom {
         List<String> thieu = khai.stream().filter(id -> list.stream().noneMatch(u -> u.maNd.equals(id))).toList();
         if (!thieu.isEmpty()) n.ha(KetQua.CHUA_DUOC, String.join(", ", thieu) + " chưa khai cùng nhóm này, chưa đủ điều kiện hoặc đã thuộc nhóm khác");
         String loi = khongHopLe(list, min, max);
+        if (loi == null && cacGiangVien(list).size() > 1) loi = "các thành viên khai nguyện vọng giảng viên khác nhau";
         if (loi != null) n.ha(KetQua.CHUA_DUOC, loi);
         if (khai.isEmpty()) {
             String lech = lechChu(n.ma, list);
@@ -75,11 +77,11 @@ final class GhepNhom {
         return n;
     }
 
-    /** Lý do không lập được nhóm với các bạn này, hoặc null nếu hợp lệ. */
+    /** Lý do không lập được nhóm với các bạn này, hoặc null nếu hợp lệ. Khai khác giảng viên thì Giáo vụ vẫn lập tay được. */
     static String khongHopLe(List<NguoiDung> list, int min, int max) {
         if (list.size() < min || list.size() > max) return "có " + list.size() + " sinh viên đủ điều kiện, mỗi nhóm cần " + min + "–" + max;
         if (list.stream().map(u -> u.dkLoaiHocPhan).filter(Objects::nonNull).distinct().count() > 1) return "có bạn đăng ký đồ án, có bạn đăng ký khóa luận";
-        return cacGiangVien(list).size() > 1 ? "các thành viên khai nguyện vọng giảng viên khác nhau" : null;
+        return null;
     }
 
     private static Set<String> cacGiangVien(List<NguoiDung> list) {
@@ -99,10 +101,10 @@ final class GhepNhom {
         for (int i = 0; i < ds.size(); i++) {
             for (int j = i + 1; j < ds.size(); j++) {
                 Nhom a = ds.get(i), b = ds.get(j);
-                if (a.ketQua == KetQua.KHOP && b.ketQua == KetQua.KHOP || a.sv.size() + b.sv.size() > max) continue;
+                if (a.ketQua == KetQua.KHOP && b.ketQua == KetQua.KHOP) continue;
                 List<NguoiDung> gop = new ArrayList<>(a.sv);
                 gop.addAll(b.sv);
-                if (khongHopLe(gop, 1, max) != null || lechChu(a.ma, gop) != null && lechChu(b.ma, gop) != null) continue;
+                if (khongHopLe(gop, 1, max) != null || cacGiangVien(gop).size() > 1 || lechChu(a.ma, gop) != null && lechChu(b.ma, gop) != null) continue;
                 a.ghiChu.add("Có thể cùng nhóm với mã " + b.ma + " (" + cacTen(b.sv) + ")");
                 b.ghiChu.add("Có thể cùng nhóm với mã " + a.ma + " (" + cacTen(a.sv) + ")");
             }
@@ -121,7 +123,7 @@ final class GhepNhom {
         String s = "mã có " + soChu + " chữ cái, có " + list.size() + " bạn khai";
         if (!thieu.isEmpty()) s += "; chưa có bạn tên bắt đầu bằng " + String.join(", ", thieu);
         if (!thua.isEmpty()) s += "; " + String.join(", ", thua) + " không khớp chữ nào trong mã";
-        return list.size() > soChu && soChu > 1 && list.size() >= 2 * soChu ? s + "; có thể là hai nhóm trùng mã" : s;
+        return soChu > 1 && list.size() >= 2 * soChu ? s + "; có thể là hai nhóm trùng mã" : s;
     }
 
     private static String chuDau(String hoTen) {

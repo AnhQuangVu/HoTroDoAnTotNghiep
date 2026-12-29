@@ -1,5 +1,5 @@
 import { api } from '../api.js'
-import { date } from '../labels.js'
+import { date, fold } from '../labels.js'
 import { closedOn, load } from '../rows.js'
 import { person, topic, label, lecturers, departments, candidates, F, Opt, Sel, fixed, pickTopic, approve, without, empty, collect, cohortTable, candidateTable, approved, ineligible } from './chung.js'
 
@@ -11,6 +11,11 @@ const lecturersWithLoad = (s) => {
     const more = waiting ? `, ${waiting} chờ duyệt` : ''
     return [id, bm ? `${text} (${taken}/${bm.dinh_muc_duyet} nhóm${more})` : `${text} (${taken} nhóm${more})`]
   })
+}
+// môn còn thiếu so với môn đã đăng ký, để quyết định sinh viên có kịp đủ điều kiện không
+const readCourses = (s, v) => {
+  const u = candidates(s).find((x) => x.ma_nd === (v.id || v.ma_sv))
+  return u ? { lines: [['Tín chỉ tích lũy', u.so_tc_tich_luy], ['Môn chưa học', u.dk_mon_chua_hoc], ['Môn đã đăng ký trong kỳ 2', u.dk_mon_dang_ky]] } : null
 }
 // Đề cương bản mới nhất, hiện trong hộp thoại duyệt để đọc trước khi quyết định
 const readOutline = (s, v) => {
@@ -26,30 +31,31 @@ const num = (name, text) => F(name, text, { type: 'number' })
 export const ungrouped = (s) => {
   const grouped = new Set((s.nhom_sv || []).filter((g) => g.ma_dot === s.dot_do_an?.ma_dot).flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
   const petition = new Set((s.don_bm01 || []).filter((d) => d.trang_thai === 'DA_DUYET').map((d) => d.ma_sv))
-  return (s.nguoi_dung || []).filter((u) => u.roles.includes('SV') && !grouped.has(u.ma_nd) && ((u.dk_trang_thai === 'DA_DUYET' && u.dk_ma_dot === s.dot_do_an?.ma_dot) || petition.has(u.ma_nd)))
+  return (s.nguoi_dung || []).filter((u) => u.roles.includes('SV') && !grouped.has(u.ma_nd) && u.dk_trang_thai !== 'THOI_LAM' && ((u.dk_trang_thai === 'DA_DUYET' && u.dk_ma_dot === s.dot_do_an?.ma_dot) || petition.has(u.ma_nd)))
 }
 // tài khoản không qua form thì chưa có chuyên ngành: hiện bộ môn của tài khoản
 const major = (s, u) => u.chuyen_nganh || (u.ma_bo_mon ? `bộ môn ${s.bo_mon?.find((b) => b.ma_bo_mon === u.ma_bo_mon)?.ten_bo_mon || u.ma_bo_mon}` : 'chưa khai chuyên ngành')
 const ungroupedLabel = (s) => (u) => [u.ma_nd, `${u.ho_ten} (${u.ma_nd}) · ${major(s, u)} · ${[u.dk_loai_hoc_phan === 'KLTN' ? 'Khóa luận' : 'Đồ án', u.dk_ma_nhom ? 'mã nhóm ' + u.dk_ma_nhom : 'chưa có nhóm',
   u.dk_gvhd_nguyen_vong && 'nguyện vọng ' + u.dk_gvhd_nguyen_vong].filter(Boolean).join(', ')}`]
 // Giảng viên mong muốn các bạn đã khai trên form, để lập nhóm bằng tay không làm mất nguyện vọng.
-const plain = (x) => ` ${(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `
+const words = (x) => ` ${fold(x).replace(/[^a-z0-9]+/g, ' ').trim()} `
 const wishes = (s, members) => {
   const wish = (members || []).map((id) => [person(s, id), s.nguoi_dung?.find((u) => u.ma_nd === id)?.dk_gvhd_nguyen_vong]).filter(([, w]) => w)
   const all = (s.nguoi_dung || []).filter((u) => u.roles.includes('GV'))
-  const found = wish.map(([, w]) => { const m = all.filter((u) => plain(w).includes(plain(u.ho_ten.replace(/^((PGS|GS|TS|ThS|CN|KS)\.?\s*)+/i, '')))); return m.length === 1 ? m[0] : null })
+  const found = wish.map(([, w]) => { const m = all.filter((u) => words(w).includes(words(u.ho_ten.replace(/^((PGS|GS|TS|ThS|CN|KS)\.?\s*)+/i, '')))); return m.length === 1 ? m[0] : null })
   const same = found.length > 0 && found.every((u) => u && u.ma_nd === found[0]?.ma_nd)
   return { wish, lecturer: same ? found[0] : null }
 }
+const fromWishes = (s, v) => { const { lecturer } = wishes(s, v.members); return { nv1: lecturer?.ma_nd || '', ma_bo_mon: lecturer?.ma_bo_mon || '' } }
 /** Nhóm của sinh viên ở đợt hiện tại đã có giảng viên hướng dẫn mà chưa đăng ký đề tài. */
 export const canRegister = (s) => {
   const g = s.nhom_sv?.find((x) => x.ma_dot === s.dot_do_an?.ma_dot)
   return !!g?.ma_gvhd && !s.de_tai?.some((t) => t.ma_nhom === g.ma_nhom)
 }
 // đã đủ điều kiện, đã nộp đơn hoặc quá hạn thì không nộp đơn xét riêng nữa
-const canPetition = (s) => {
+export const canPetition = (s) => {
   const me = s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)
-  return !s.don_bm01?.length && !closedOn(s, 'Nộp đơn xét riêng') && !(me?.dk_ma_dot === s.dot_do_an?.ma_dot && ['DU_DK', 'DA_DUYET'].includes(me?.dk_trang_thai))
+  return !s.don_bm01?.length && !closedOn(s, 'Nộp đơn xét riêng') && !(me?.dk_ma_dot === s.dot_do_an?.ma_dot && ['DU_DK', 'DA_DUYET', 'THOI_LAM'].includes(me?.dk_trang_thai))
 }
 const lastMember = (s, v) => s.nhom_sv?.find((g) => String(g.ma_nhom) === String(v.id))?.thanh_vien.length === 1
 const groupMembers = (s, v) => (s.nhom_sv?.find((g) => String(g.ma_nhom) === String(v.id))?.thanh_vien || []).map((m) => [m.ma_sv, person(s, m.ma_sv)])
@@ -222,8 +228,12 @@ export const dangKy = {
       fields: [Sel('ma_sv', 'Nhắc', (s) => [['TAT_CA', `Tất cả sinh viên chưa đủ điều kiện (${ineligible(s).length} bạn)`], ...ineligible(s).map(label)]), Opt('loi_nhan', 'Lời nhắn thêm (ví dụ: hạn bổ sung)', { type: 'textarea' })],
       body: (v) => ({ ...v, ma_sv: !v.ma_sv || v.ma_sv === 'TAT_CA' ? '' : v.ma_sv }) },
     { title: 'Đối chiếu tự động 4 điều kiện', submitLabel: 'Đối chiếu', warn: () => 'Hệ thống tự so 4 điều kiện của sinh viên chờ rà soát và các bạn lần trước bị thiếu tín chỉ, nên nhập nhầm số thì sửa rồi đối chiếu lại được: đủ tín chỉ theo hệ, học xong môn bắt buộc, không nợ học phí, không bị kỷ luật. Lớp có đuôi KS là kỹ sư, còn lại là cử nhân. Bạn nào thiếu dữ liệu hoặc lớp không khớp loại đăng ký thì để Giáo vụ rà tay.', roles: ['GVU'], path: () => '/course-registration/auto-check', fields: [num('so_tc_ky_su', 'Tín chỉ tối thiểu để làm đồ án (kỹ sư)'), num('so_tc_cu_nhan', 'Tín chỉ tối thiểu để làm khóa luận (cử nhân)')] },
-    { title: 'Rà soát điều kiện tham gia', submitLabel: 'Lưu kết quả rà soát', roles: ['GVU'], warn: (s, v) => candidates(s).find((u) => u.ma_nd === v.id)?.dk_ghi_chu || '', path: (v) => `/course-registration/${v.id}/review`, fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), approve('Kết quả (tín chỉ, môn bắt buộc, học phí, kỷ luật)', { name: 'eligible', yes: 'Đủ điều kiện', no: 'Không đủ điều kiện' }), Opt('ghi_chu', 'Điều kiện còn thiếu', { type: 'textarea' })], body: without('id') },
-    { title: 'Duyệt sinh viên đủ điều kiện', submitLabel: 'Gửi quyết định', roles: ['BCN'], path: () => '/course-registration/approve', fields: [Sel('ma_sv', 'Sinh viên', (s) => candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').map(label)), approve('Quyết định', { yes: 'Duyệt', no: 'Không duyệt' }), Opt('ghi_chu', 'Lý do (khi không duyệt)', { type: 'textarea' })] },
+    { title: 'Rà soát điều kiện tham gia', submitLabel: 'Lưu kết quả rà soát', roles: ['GVU'], read: readCourses, warn: (s, v) => candidates(s).find((u) => u.ma_nd === v.id)?.dk_ghi_chu || '', path: (v) => `/course-registration/${v.id}/review`, fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), approve('Kết quả (tín chỉ, môn bắt buộc, học phí, kỷ luật)', { name: 'eligible', yes: 'Đủ điều kiện', no: 'Không đủ điều kiện' }), Opt('ghi_chu', 'Điều kiện còn thiếu', { type: 'textarea' })], body: without('id') },
+    { title: 'Ghi nhận thôi làm đồ án', submitLabel: 'Ghi nhận', roles: ['GVU'], path: (v) => `/course-registration/${v.id}/withdraw`,
+      warn: (s, v) => (s.nhom_sv?.some((g) => g.thanh_vien.some((m) => m.ma_sv === v.id)) ? 'Sinh viên này sẽ ra khỏi nhóm, các bạn còn lại làm tiếp.' : 'Sinh viên này sẽ không được xếp nhóm nữa.'),
+      confirmSubmit: (v, s) => `Ghi nhận ${person(s, v.id)} thôi làm đồ án? Đưa trở lại nhóm sau khi đề cương đã duyệt thì không được.`,
+      fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
+    { title: 'Duyệt sinh viên đủ điều kiện', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readCourses, path: () => '/course-registration/approve', fields: [Sel('ma_sv', 'Sinh viên', (s) => candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').map(label)), approve('Quyết định', { yes: 'Duyệt', no: 'Không duyệt' }), Opt('ghi_chu', 'Lý do (khi không duyệt)', { type: 'textarea' })] },
     { title: 'Duyệt tất cả đủ điều kiện', submitLabel: 'Duyệt tất cả', when: (s) => candidates(s).some((u) => u.dk_trang_thai === 'DU_DK'), confirm: 'Thao tác này sẽ duyệt toàn bộ sinh viên đang ở trạng thái Đủ điều kiện.', warn: (s) => `Có ${candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').length} sinh viên sẽ được duyệt.`, roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
     { title: 'Phê duyệt đề tài', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readOutline, path: (v) => `/topics/${v.id}/approve-topic`, fields: [pickTopic, approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa hoặc đổi đề tài' }), Opt('ly_do', 'Lý do (khi trả lại)', { type: 'textarea' })], body: without('id') },
     { title: 'Lập nhóm theo mã nhóm trên form', roles: ['GVU'], when: (s) => ungrouped(s).some((u) => u.dk_ma_nhom), submitLabel: 'Lập nhóm', path: () => '/groups/from-form', confirm: 'Nhóm khớp đã được chọn sẵn. Nhóm cần xem lại thì kiểm tra thành viên rồi mới chọn; muốn ghép người khác thì dùng “Lập nhóm sinh viên”.', initial: (s) => ({ ma_bo_mon: departments(s)[0]?.[0] }), body: (v, s) => ({ ma_bo_mon: departments(s)[0]?.[0], ...v }), fields: [Opt('chon', 'Các nhóm dự kiến', { type: 'nhom' }), Sel('ma_bo_mon', 'Bộ môn phụ trách (khi không suy được từ giảng viên mong muốn hoặc chuyên ngành)', departments)] },
@@ -237,8 +247,8 @@ export const dangKy = {
         return n < min || n > max ? `Mỗi nhóm có ${min}–${max} sinh viên, đang chọn ${n}.` : ''
       },
       // cả nhóm cùng mong muốn một người thì điền sẵn; khai khác nhau thì để Giáo vụ chọn
-      initial: (s, v) => { const { lecturer } = wishes(s, v.members); return { nv1: lecturer?.ma_nd || '', ma_bo_mon: lecturer?.ma_bo_mon || '' } },
-      body: (v, s) => { const { lecturer } = wishes(s, v.members); return { nv1: lecturer?.ma_nd || '', ma_bo_mon: lecturer?.ma_bo_mon || '', ...v } },
+      initial: fromWishes,
+      body: (v, s) => ({ ...fromWishes(s, v), ...v }),
       warn: (s, v) => {
         const { wish, lecturer } = wishes(s, v.members)
         return wish.length && !lecturer ? `Chưa điền sẵn được giảng viên, vì các bạn khai khác nhau hoặc giảng viên chưa có tài khoản. Các bạn đã khai: ${wish.map(([n, w]) => `${n}: ${w}`).join('; ')}.` : ''

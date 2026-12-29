@@ -5,7 +5,7 @@ import { FileLink } from './files.jsx'
 import Comments from './comments.jsx'
 import { Panel, usePanel } from './panel.jsx'
 import { MiniTable } from './ui.jsx'
-import { documentKind, GRADE_HEAD, gradeRow, reviewRounds } from './modules/chung.js'
+import { documentKind, GRADE_HEAD, gradeRow, reviewRounds, sessionResult } from './modules/chung.js'
 
 const STEPS = ['Lập nhóm', 'Đề cương', 'BC1', 'BC2', 'Phản biện', 'Bảo vệ', 'Lưu chiểu']
 const AT = {
@@ -57,10 +57,13 @@ export default function TopicDetail({ topic, state }) {
     const h = council(p.ma_hd)
     const b = of('bien_ban_hoi_dong').find((x) => x.ma_hd === p.ma_hd)
     const marks = of('diem_hoi_dong_theo_lan').filter((x) => x.ma_hd === p.ma_hd)
+    const results = of('ket_qua_tung_buoi').filter((x) => x.ma_hd === p.ma_hd) // cùng một buổi, mỗi bạn một kết quả
     return (
       <li key={p.ma_hd}>{name}{h?.ca_hop ? `, ${date(h.ca_hop)}` : ''}{h?.phong_hoc ? `, phòng ${h.phong_hoc}` : ''}
-        {['DAT_CHO_SUA', 'KHONG_DAT'].includes(p.ket_luan_hd) && <><br />Kết luận: <b>{p.ket_luan_hd === 'KHONG_DAT' ? 'Không đạt' : 'Đạt, chờ chỉnh sửa'}</b></>}
-        {marks.length > 0 && <MiniTable head={['Sinh viên', 'Điểm hội đồng']} rows={marks.map((m) => [person(m.ma_sv), m.diem])} />}
+        {results.length > 0
+          ? <MiniTable head={['Sinh viên', 'Điểm hội đồng', 'Kết quả']} rows={results.map((r) => [person(r.ma_sv), marks.find((m) => m.ma_sv === r.ma_sv)?.diem, sessionResult(r)])} />
+          : marks.length > 0 && <MiniTable head={['Sinh viên', 'Điểm hội đồng']} rows={marks.map((m) => [person(m.ma_sv), m.diem])} />}
+        {state.activeRole === 'SV' && h?.loai_hd === 'BAO_VE' && b?.ky_chu_tich && results.length === 0 && <><br />Bạn không bảo vệ ở buổi này.</>}
         {b && <><br />Hỏi đáp: {b.noi_dung_hoi_dap || '—'}<br />Yêu cầu chỉnh sửa: {b.yeu_cau_chinh_sua || '—'}</>}
       </li>
     )
@@ -110,7 +113,7 @@ export default function TopicDetail({ topic, state }) {
                 rows={of('diem_hoc_phan_sv').map((d) => gradeRow(person(d.ma_sv), d))} />}
               {progress.length > 0 && <Block title="Hội đồng báo cáo tiến độ" rows={progress.map((p) => attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd))} />}
               {defenses.length === 0 && <Block title="Bảo vệ" rows={[]} />}
-              {defenses.map((p, i) => <Block key={p.ma_hd} title={`Bảo vệ lần ${i + 1}`} rows={[attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd)]} />)}
+              {defenses.map((p, i) => <Block key={p.ma_hd} title={`Buổi bảo vệ ${i + 1}`} rows={[attempt(p, council(p.ma_hd)?.ten_hd || p.ma_hd)]} />)}
               {topic.sv_hoan_bao_ve?.length > 0 && <Block title="Được hoãn, chờ bảo vệ buổi sau" rows={topic.sv_hoan_bao_ve.map((sv) => <li key={sv}>{person(sv)}</li>)} />}
               {of('hoan_bao_ve').length > 0 && <Block title="Hoãn bảo vệ" rows={of('hoan_bao_ve').map((h, i) => (
                 <li key={i}>{h.ten_hd}, hoãn ngày {date(h.thoi_gian.slice(0, 10))}: {h.ly_do}</li>

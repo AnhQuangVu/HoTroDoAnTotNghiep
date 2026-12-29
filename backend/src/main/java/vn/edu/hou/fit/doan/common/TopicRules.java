@@ -43,6 +43,16 @@ public class TopicRules {
 
     public static int rank(DeTai dt) { return dt == null ? 0 : RANK.getOrDefault(dt.trangThaiDeTai, 0); }
 
+    public static boolean cungTen(String a, String b) { return chuan(a).equals(chuan(b)); }
+
+    private static String chuan(String s) { return s == null ? "" : s.strip().replaceAll("\\s+", " ").toLowerCase(java.util.Locale.ROOT); }
+
+    /** Tên nhóm đang có đề tài trùng y hệt tên này; null khi không trùng ai. */
+    public String nhomTrungTen(long maDeTai, String ten) {
+        return topics.findAll().stream().filter(t -> t.maDeTai != maDeTai && cungTen(t.tenDeTai, ten)).findFirst()
+                .flatMap(t -> groups.findById(t.maNhom)).map(g -> g.tenNhom + " (đợt " + g.maDot + ")").orElse(null);
+    }
+
     public Topic topic(long id) {
         DeTai dt = topics.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy đề tài."));
         return new Topic(dt, groups.findById(dt.maNhom).orElseThrow(() -> ApiException.khongThay("Không tìm thấy nhóm của đề tài.")));

@@ -82,6 +82,12 @@ public class NhapDangKyService {
                 giuNguyen++; // Khoa đã duyệt thì không ghi đè
                 continue;
             }
+            if (trongDot && DangKyService.THOI_LAM.equals(u.dkTrangThai)) {
+                canhBao.add(dong + "đã được ghi nhận thôi làm đồ án nên giữ nguyên.");
+                continue;
+            }
+            // số liệu kém đi hoặc đổi khác thì kết quả "Đủ điều kiện" cũ không còn chắc đúng
+            String doi = trongDot && "DU_DK".equals(u.dkTrangThai) ? thayDoi(u, d) : "";
             boolean taoMoi = u == null;
             if (taoMoi) {
                 u = new NguoiDung();
@@ -100,6 +106,10 @@ public class NhapDangKyService {
             if (!trongDot) { // đã rà soát rồi thì giữ kết quả
                 u.dkTrangThai = "CHO_RA_SOAT";
                 u.dkGhiChu = null;
+            } else if (!doi.isEmpty()) {
+                u.dkTrangThai = "CHO_RA_SOAT";
+                u.dkGhiChu = "Danh sách nhập lại có thay đổi: " + doi;
+                canhBao.add(dong + doi + ", chuyển về chờ rà soát.");
             }
             users.save(u);
             if (taoMoi) {
@@ -118,6 +128,16 @@ public class NhapDangKyService {
                 + (giuNguyen > 0 ? ", " + giuNguyen + " sinh viên Khoa đã duyệt được giữ nguyên" : "")
                 + (loi.isEmpty() ? "." : ", " + loi.size() + " dòng lỗi không nhập.");
         return Res.ok(Map.of("created", moi, "updated", capNhat, "errors", loi, "warnings", canhBao), message);
+    }
+
+    /** Thay đổi làm kết quả rà soát trước có thể sai: tín chỉ giảm, môn chưa học, lớp hoặc loại đăng ký khác đi. */
+    private static String thayDoi(NguoiDung u, FormDangKy.Dong d) {
+        List<String> out = new ArrayList<>();
+        if (d.tinChi() != null && u.soTcTichLuy != null && d.tinChi() < u.soTcTichLuy) out.add("tín chỉ " + u.soTcTichLuy + " → " + d.tinChi());
+        if (d.monChuaHoc() != null && !d.monChuaHoc().equals(u.dkMonChuaHoc)) out.add("môn chưa học: " + d.monChuaHoc());
+        if (d.lop() != null && u.lopHanhChinh != null && !d.lop().equals(u.lopHanhChinh)) out.add("lớp " + u.lopHanhChinh + " → " + d.lop());
+        if (u.dkLoaiHocPhan != null && !d.loai().equals(u.dkLoaiHocPhan)) out.add("đổi loại đăng ký");
+        return String.join("; ", out);
     }
 
     private static void ghi(NguoiDung u, FormDangKy.Dong d) {
@@ -202,6 +222,7 @@ public class NhapDangKyService {
 
     /** Được nhận tài khoản: Ban Chủ nhiệm Khoa đã duyệt danh sách có bạn đó, hoặc đã duyệt đơn xét riêng BM-01. */
     private boolean daDuyet(NguoiDung u, String maDot) {
+        if (DangKyService.THOI_LAM.equals(u.dkTrangThai)) return false;
         return "DA_DUYET".equals(u.dkTrangThai)
                 || petitions.existsByMaDotAndMaSvAndTrangThai(maDot, u.maNd, "DA_DUYET");
     }

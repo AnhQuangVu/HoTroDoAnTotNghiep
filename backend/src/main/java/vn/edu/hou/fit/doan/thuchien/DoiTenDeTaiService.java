@@ -35,6 +35,8 @@ public class DoiTenDeTaiService {
         if (renames.existsByMaDeTaiAndTrangThaiIn(id, List.of("CHO_GVHD", "CHO_KHOA"))) {
             throw ApiException.xungDot("Đã có một yêu cầu đổi tên đang chờ duyệt.");
         }
+        if (TopicRules.cungTen(title, t.dt().tenDeTai)) throw ApiException.sai("Tên mới giống hệt tên hiện tại.");
+        String trung = rules.nhomTrungTen(id, title);
         YeuCauDoiDeTai y = new YeuCauDoiDeTai();
         y.maDeTai = id;
         y.tenCu = t.dt().tenDeTai;
@@ -42,7 +44,7 @@ public class DoiTenDeTaiService {
         y.lyDo = reason;
         renames.save(y);
         audit.log("XIN_DOI_TEN_DE_TAI", "yeu_cau_doi_de_tai", y.maYc, Map.of("ten_cu", y.tenCu), Map.of("ten_moi", title));
-        return Res.ok(Map.of("ma_yc", y.maYc), "Đã gửi yêu cầu đổi tên đề tài (chờ GVHD).");
+        return Res.ok(Map.of("ma_yc", y.maYc), "Đã gửi yêu cầu đổi tên đề tài (chờ GVHD)." + (trung == null ? "" : " Lưu ý: tên này trùng với đề tài của " + trung + "."));
     }
 
     public Res decideRename(long id, Body in) {

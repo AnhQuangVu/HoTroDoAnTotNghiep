@@ -4,7 +4,7 @@ import Due from './due.jsx'
 import { saveXlsx } from './exports.js'
 import BusyButton from './busy.jsx'
 import TopicDetail from './detail.jsx'
-import { badge, date, text } from './labels.js'
+import { badge, date, fold, text } from './labels.js'
 import { FileField, FileLink } from './files.jsx'
 import { nextDays, oldCohort, waitingFor } from './rows.js'
 import SimilarityResult, { LevelBadge } from './similarity.jsx'
@@ -16,8 +16,6 @@ import { Panel, PanelSlot, usePanel } from './panel.jsx'
 const STEPS = new Set(['xac_nhan_gvhd', 'xac_nhan_thu_ky_hd', 'giao_vu_nhan_luu_chieu', 'bcn_ky_duyet', 'da_khoa_so_hoc_phan', 'ky_chu_tich',
   'giao_vu_doi_chieu_ban_cung', 'gvhd_xac_nhan_gate', 'du_dieu_kien_ho_so'])
 const yesNo = (v, f) => (v ? 'Có' : STEPS.has(f) ? 'Chưa' : 'Không')
-// tìm không phân biệt dấu và hoa thường
-const fold = (x) => String(x ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
 
 // phiếu do hệ thống lập từ dữ liệu đã nhập, không phải tệp sinh viên nộp
 const FORM = /^\/api\/topics\/\d+\/forms\//
@@ -453,7 +451,8 @@ export function Action({ action, state, reload, notify, preset, label, autoOpen,
       const msg = action.validate(v, state)
       if (msg) { setError(msg); return }
     }
-    if (action.confirmSubmit) {
+    // hàm trả về chuỗi rỗng: lựa chọn này không cần hỏi lại
+    if (typeof action.confirmSubmit === 'function' ? action.confirmSubmit({ ...values, ...preset }, state) : action.confirmSubmit) {
       setError('')
       setAsking(true)
       return

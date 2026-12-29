@@ -1,7 +1,8 @@
 // Việc đang chờ chính người đăng nhập, kèm hạn của đợt (FR-09.4: nhắc hạn trên màn hình).
 // Dùng lại điều kiện của nút trên từng dòng (rows.js), thêm điều kiện "chưa làm".
 import { cohortOf, defenseDay, closedOn, oldCohort, ROW_ACTIONS, signable, toRedo, unreviewed } from './rows.js'
-import { canRegister, pendingQuotas, ungrouped } from './modules/dangKy.js'
+import { canPetition, canRegister, pendingQuotas, ungrouped } from './modules/dangKy.js'
+import { date } from './labels.js'
 import { needCouncil } from './modules/hoiDong.js'
 
 const groupOf = (s, t) => s.nhom_sv?.find((g) => g.ma_nhom === t.ma_nhom)
@@ -12,7 +13,7 @@ const reviewed = (s, t, type) => s.nhan_xet_bm07_bm08?.some((n) => n.ma_de_tai =
 const missingGuide = (s, t) => t.trang_thai_de_tai === 'DU_DK_BAO_VE' && s.diem_hoc_phan_sv?.some((d) => d.ma_de_tai === t.ma_de_tai && (d.a11_5 == null || d.a12_10 == null))
 const scored = (s, p) => s.bien_ban_hoi_dong?.some((b) => b.ma_hd === p.ma_hd && b.ma_de_tai === p.ma_de_tai && !b.sai_lech)
 
-// [phân hệ, thao tác, việc, dữ liệu, điều kiện chưa làm, cột hạn]
+// [phân hệ, thao tác, việc, dữ liệu, điều kiện chưa làm, cột hạn, mốc điền sẵn khi nộp]
 const RULES = [
   ['Đăng ký đề tài', 'Rà soát điều kiện tham gia', 'Rà soát điều kiện tham gia', 'nguoi_dung', (s, u) => u.dk_trang_thai === 'CHO_RA_SOAT', null],
   ['Đăng ký đề tài', 'Duyệt sinh viên đủ điều kiện', 'Duyệt sinh viên đủ điều kiện', 'nguoi_dung', null, null],
@@ -25,15 +26,15 @@ const RULES = [
   ['Thực hiện đề tài', 'Duyệt đổi tên đề tài', 'Duyệt đổi tên đề tài', 'yeu_cau_doi_de_tai', null, 'han_doi_de_tai'],
   // mỗi đề tài một việc, mở bài chờ lâu nhất
   ['Thực hiện đề tài', 'Xác nhận nhật ký tiến độ', 'Xác nhận nhật ký tiến độ', 'nop_san_pham_dot', (s, n) => unreviewed(s, n.ma_de_tai)[0]?.ma_nop === n.ma_nop, null],
-  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Sửa và nộp lại nhật ký tuần', 'de_tai', (s, t) => toRedo(s, t.ma_de_tai).length > 0, null],
+  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Sửa và nộp lại nhật ký tuần', 'de_tai', (s, t) => toRedo(s, t.ma_de_tai).length > 0, null, 'TUAN_BM04'],
   ['Thực hiện đề tài', 'Xét điều kiện sinh viên tham gia báo cáo', 'Xét điều kiện sinh viên tham gia BC1', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DANG_THUC_HIEN', 'han_nop_bc1'],
   ['Thực hiện đề tài', 'Xét điều kiện sinh viên tham gia báo cáo', 'Xét điều kiện sinh viên tham gia BC2', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DA_CHAM_BC1', 'han_nop_bc2'],
-  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && (!submitted(s, t, 'BC1') || t.yeu_cau_bo_sung_bc), 'han_nop_bc1'],
-  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && (!submitted(s, t, 'BC2') || t.yeu_cau_bo_sung_bc), 'han_nop_bc2'],
+  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && (!submitted(s, t, 'BC1') || t.yeu_cau_bo_sung_bc), 'han_nop_bc1', 'BC1'],
+  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Nộp báo cáo chuyên môn (BC2)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC2' && (!submitted(s, t, 'BC2') || t.yeu_cau_bo_sung_bc), 'han_nop_bc2', 'BC2'],
   ['Thực hiện đề tài', 'Tiếp nhận hồ sơ báo cáo', 'Tiếp nhận hồ sơ báo cáo', 'de_tai', null, null],
   ['Xét bảo vệ', 'Đăng ký bảo vệ', 'Đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Duyệt đơn đăng ký bảo vệ', 'Duyệt đơn đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
-  ['Xét bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
+  ['Xét bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'Nộp hồ sơ đăng ký bảo vệ', 'de_tai', (s, t) => !s.ho_so_bao_ve_bm09?.some((h) => h.ma_de_tai === t.ma_de_tai && !h.yeu_cau_bo_sung), 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Kiểm tra hồ sơ bảo vệ', 'Kiểm tra hồ sơ bảo vệ', 'de_tai', null, 'han_nop_ho_so_bv'],
   ['Xét bảo vệ', 'Kết luận không đủ điều kiện bảo vệ', 'Kết luận không đủ điều kiện bảo vệ', 'de_tai', null, null],
   ['Xét bảo vệ', 'Phân công phản biện', 'Phân công phản biện', 'de_tai', (s, t) => !t.ma_gvpb && !t.ma_gvpb_de_xuat, 'han_bao_ve'],
@@ -73,11 +74,11 @@ export function tasks(state, allowed) {
   if (!state.de_tai) return []
   const today = Date.parse(new Date().toLocaleDateString('sv-SE'))
   const out = []
-  for (const [module, action, title, key, pending, deadline] of RULES) {
+  for (const [module, action, title, key, pending, deadline, moc] of RULES) {
     if (!allowed(action)) continue
     const waiting = (state[key] || []).filter((row) => ROW_ACTIONS[action].when(row, state) && (!pending || pending(state, row)))
     // focus: dòng cần mở và nổi bật khi bấm “Mở”
-    const focus = (row) => ({ action, preset: JSON.stringify(ROW_ACTIONS[action].preset(row)) })
+    const focus = (row) => ({ action, moc, preset: JSON.stringify(ROW_ACTIONS[action].preset(row)) })
     if (key === 'nguoi_dung') { // cả đợt có thể có hàng trăm sinh viên: gộp thành một việc, mở ra bảng đã lọc
       const [first] = waiting
       if (first) out.push({ module, title, about: waiting.length > 1 ? `${waiting.length} sinh viên` : first.ho_ten, due: null, days: null, focus: { ...focus(first), status: first.dk_trang_thai } })
@@ -85,11 +86,11 @@ export function tasks(state, allowed) {
     }
     for (const row of waiting) {
       const t = key === 'de_tai' ? row : null
-      const week = key === 'nop_san_pham_dot' ? ` · tuần ${unreviewed(state, row.ma_de_tai).map((n) => n.tuan_thu).join(', ')}`
-        : title === 'Sửa và nộp lại nhật ký tuần' ? ` · tuần ${toRedo(state, row.ma_de_tai).map((n) => n.tuan_thu).join(', ')}` : ''
+      const weeks = moc === 'TUAN_BM04' ? toRedo(state, row.ma_de_tai) : key === 'nop_san_pham_dot' ? unreviewed(state, row.ma_de_tai) : []
+      const week = weeks.length ? ` · tuần ${weeks.map((n) => n.tuan_thu).join(', ')}` : ''
       const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || row.ma_sv
       const due = dueOf(state, row, action, deadline)
-      const closed = title === 'Sửa và nộp lại nhật ký tuần' ? '' : closedOn(state, action === 'Nộp hồ sơ báo cáo' ? (row.trang_thai_de_tai === 'DU_DK_BC1' ? 'BC1' : 'BC2') : action, row)
+      const closed = moc === 'TUAN_BM04' ? '' : closedOn(state, moc || action, row)
       const old = oldCohort(state, row)
       out.push({ module, title, about: (old ? `${about} (đợt trước, ${old})` : about) + week, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: focus(row), closed })
     }
@@ -105,8 +106,9 @@ export function tasks(state, allowed) {
       if (!list.length) continue
       const again = list.filter((t) => t.trang_thai_de_tai !== `DU_DK_${kind}`).length // bảo vệ lần 2 hoặc được hoãn: không theo hạn của đợt
       // có đề tài đợt trước thì lấy hạn sớm nhất
-      const due = again ? null : list.map((t) => cohortOf(state, t)?.[deadline]).filter(Boolean).sort()[0]
-      out.push({ module: 'Hội đồng', title, focus: { action: 'Lập hội đồng' }, about: `${list.length} đề tài${again ? `, trong đó ${again} đề tài có sinh viên chờ bảo vệ buổi sau` : ''}`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
+      const retake = list.map((t) => t.han_bao_ve_lai).filter(Boolean).sort()[0] // hết 45 ngày thì không bảo vệ lần 2 được nữa
+      const due = retake || (again === list.length ? null : list.filter((t) => t.trang_thai_de_tai === `DU_DK_${kind}`).map((t) => cohortOf(state, t)?.[deadline]).filter(Boolean).sort()[0])
+      out.push({ module: 'Hội đồng', title, focus: { action: 'Lập hội đồng' }, about: `${list.length} đề tài${again ? `, trong đó ${again} đề tài có sinh viên chờ bảo vệ buổi sau` : ''}${retake ? `, bảo vệ lần 2 muộn nhất ngày ${date(retake)}` : ''}`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null })
     }
   }
   // hội đồng đã công bố mà mình phải dự, từ ngày mai trở đi (hôm nay đã có việc chấm điểm)
@@ -134,6 +136,12 @@ export function tasks(state, allowed) {
       const due = state.dot_do_an?.[mine[1]]
       out.push({ module: 'Đăng ký đề tài', title: mine[0], about: '', due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, closed: closedOn(state, mine[0]) })
     }
+  }
+  // chưa đủ điều kiện mà còn hạn thì được nộp đơn xét riêng
+  const me = state.activeRole === 'SV' && state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)
+  if (me && me.dk_trang_thai === 'KHONG_DU_DK' && canPetition(state)) {
+    const due = state.dot_do_an?.han_nop_don_bm01
+    out.push({ module: 'Đăng ký đề tài', title: 'Nộp đơn xét riêng', about: me.dk_ghi_chu ? `Điều kiện còn thiếu: ${me.dk_ghi_chu}` : '', due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: { action: 'Nộp đơn xét riêng' } })
   }
   return out.sort((a, b) => (a.days ?? 1e9) - (b.days ?? 1e9))
 }

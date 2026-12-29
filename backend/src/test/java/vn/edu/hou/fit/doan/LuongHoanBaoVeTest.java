@@ -151,6 +151,8 @@ class LuongHoanBaoVeTest {
         send(bcn, 200, "/grades/sign", Map.of());
         assertEquals("true|false", row(B, "bcn_ky_duyet::text") + "|" + row(A, "bcn_ky_duyet::text"));
         db.update("INSERT INTO xac_nhan_chinh_sua_bm11 (ma_de_tai, noi_dung_da_sua, tep_bao_cao_luu_chieu_url, xac_nhan_gvhd, xac_nhan_thu_ky_hd, giao_vu_nhan_luu_chieu) VALUES (920,'x','/api/files/x.pdf',true,true,true)");
+        send(gvu, 409, "/topics/920/lock-grades", Map.of()); // chưa đối chiếu bản giấy
+        send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
         send(gvu, 200, "/topics/920/lock-grades", Map.of());
         assertEquals("true|false", row(B, "da_khoa_so_hoc_phan::text") + "|" + row(A, "da_khoa_so_hoc_phan::text"));
         assertEquals("DA_BAO_VE_CHO_SUA", topic());
@@ -178,6 +180,7 @@ class LuongHoanBaoVeTest {
         assertEquals(buoi1, bienBan(920), "biên bản buổi trước không đổi vì buổi sau");
         assertEquals(buoi2, bienBan(hd), "biên bản buổi trước không đổi vì buổi sau");
         send(tbm, 409, "/councils", hoiDong(46)); // không có lần ba
+        for (long x : List.of(hd, hd3)) send(gvu, 200, "/councils/" + x + "/topics/920/verify-hardcopy", Map.of("approve", true));
         send(bcn, 200, "/grades/sign", Map.of());
         // A đạt ở lần 2 (4,2 điểm) nên bản chỉnh sửa phải được xác nhận lại
         send(gvu, 409, "/topics/920/lock-grades", Map.of());
@@ -225,6 +228,8 @@ class LuongHoanBaoVeTest {
         String loi = send(tk, 409, DIEM, ca);
         assertTrue(loi.contains("(A12)") && loi.contains("Giảng viên hướng dẫn nhập"), loi);
         assertNull(db.queryForObject("SELECT diem_tong_ket FROM diem_hoc_phan_sv WHERE ma_de_tai = 920 AND ma_sv = ?", java.math.BigDecimal.class, B));
+        // bạn thiếu điểm mà vắng thì chắc chắn 0 điểm, không giữ biên bản của cả nhóm
+        send(tk, 200, DIEM, Map.of("scores", Map.of(A, d), "vang_bao_ve", Map.of(B, true), "noi_dung_hoi_dap", "Vang"));
         db.update("UPDATE diem_hoc_phan_sv SET a12_10 = 8 WHERE ma_de_tai = 920 AND ma_sv = ?", B);
         send(tk, 200, DIEM, ca);
     }
@@ -284,6 +289,43 @@ class LuongHoanBaoVeTest {
         } finally {
             db.update("UPDATE dot_do_an SET han_chinh_sua_bm11 = ? WHERE ma_dot = 'DOT-2026-1'", han);
         }
+    }
+
+    @Test
+    void lapBuoiSauKhongLamMatLuotCuaBanChuaDat() throws Exception {
+        send(a, 200, DON, Map.of("ly_do", "Om"));
+        send(bcn, 200, "/councils/postpone-requests/" + don(A) + "/decide", Map.of("approve", true));
+        send(tk, 200, DIEM, diem(B, 0));
+        send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
+        String loi = send(tbm, 409, "/councils", hoiDong(46));
+        assertTrue(loi.contains("Trần Thảo Vy") && loi.contains("trước hết ngày"), loi);
+        // B đã quá 45 ngày thì không giữ A lại nữa
+        db.update("UPDATE hoi_dong SET ca_hop = ca_hop - interval '50 days' WHERE ma_hd = 920");
+        send(tbm, 200, "/councils", hoiDong(46));
+    }
+
+    @Test
+    void chuaKyBienBanThiSinhVienChoVaBanDaDatKhongNhanTinBuoiSau() throws Exception {
+        send(a, 200, DON, Map.of("ly_do", "Om"));
+        send(bcn, 200, "/councils/postpone-requests/" + don(A) + "/decide", Map.of("approve", true));
+        send(tk, 200, DIEM, diem(B, 8));
+        assertTrue(state(b).at("/de_tai/0/cho_ky_bien_ban").asBoolean());
+        assertTrue(state(b).get("ket_qua_tung_buoi").isEmpty(), "chưa ký thì sinh viên chưa thấy kết quả buổi này");
+        send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
+        assertFalse(state(b).at("/de_tai/0/cho_ky_bien_ban").asBoolean());
+        assertEquals("DAT", state(b).at("/ket_qua_tung_buoi/0/ket_qua").asText());
+        assertTrue(state(a).get("ket_qua_tung_buoi").isEmpty(), "kết quả của bạn khác thì không gửi xuống");
+
+        long hd = json.readTree(send(tbm, 200, "/councils", hoiDong(20))).at("/data/ma_hd").asLong();
+        db.update("UPDATE hoi_dong SET ten_hd = 'HD rieng buoi sau', trang_thai = 'DA_DUYET_CHO_CONG_BO', phong_hoc = 'P1' WHERE ma_hd = ?", hd);
+        send(gvu, 200, "/councils/" + hd + "/publish", Map.of());
+        assertTrue(tinBao(a).contains("HD rieng buoi sau"));
+        assertFalse(tinBao(b).contains("HD rieng buoi sau"), "đã đạt thì không phải dự buổi sau");
+        assertTrue(tinBao(ct).contains("HD rieng buoi sau"));
+    }
+
+    private String tinBao(String token) throws Exception {
+        return mvc.perform(get("/api/notifications").header("Authorization", "Bearer " + token)).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
     private String bienBan(long maHd) throws Exception {

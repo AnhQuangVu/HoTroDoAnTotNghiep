@@ -40,6 +40,8 @@ export const collect = (v, prefix) => Object.fromEntries(Object.entries(v).filte
 export const perStudent = (s, id, title, cols) => students(s, id).flatMap((sv) => cols.map(([prefix, text, note]) => F(prefix + sv, `${text}: ${person(s, sv)}`, {
   type: 'number', min: 0, max: 10, decimals: 1, cell: { title, row: sv, rowName: person(s, sv), col: prefix, colName: text, note } })))
 export const GRADE_HEAD = ['Sinh viên', ['Quá trình', 'A11 · 5%'], ['Hướng dẫn', 'A12 · 10%'], ['BC1', 'A13 · 15%'], ['BC2', 'A14 · 15%'], ['Bảo vệ', 'A22 · 55%'], 'Tổng kết']
+// kết quả của một sinh viên ở một buổi bảo vệ
+export const sessionResult = (r) => (r ? (r.ket_qua === 'DAT' ? 'Đạt' : r.vang ? 'Không đạt (vắng)' : 'Không đạt') : null)
 export const gradeRow = (name, d) => [name, d.a11_5, d.a12_10, d.a13_15, d.a14_15, d.a22_55, d.diem_tong_ket]
 
 // Bảng hiện ở nhiều phân hệ. Nút theo dòng chỉ hiện khi trang có bảng đúng kind (rows.js).

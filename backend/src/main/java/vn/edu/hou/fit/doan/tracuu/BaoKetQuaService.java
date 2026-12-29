@@ -48,7 +48,8 @@ public class BaoKetQuaService {
 
     private static final Set<String> KHAC = Set.of("DUYET_BM01", "TU_CHOI_BM01", "PHAN_CONG_GVHD_UC09A", "BCN_KHONG_DUYET_GVHD", "DUYET_DINH_MUC", "KHONG_DUYET_DINH_MUC",
             "GVHD_DUYET_DOI_TEN", "KHOA_DUYET_DOI_TEN", "KHOA_KHONG_DUYET_DOI_TEN", "XET_DIEU_KIEN_BC1", "XET_DIEU_KIEN_BC2",
-            "PHE_DUYET_HOI_DONG_UC11", "YEU_CAU_SUA_HOI_DONG", "CONG_BO_LICH_HOI_DONG", "DOI_PHONG_HOI_DONG", "DUYET_DON_HOAN_BAO_VE", "TU_CHOI_DON_HOAN_BAO_VE");
+            "PHE_DUYET_HOI_DONG_UC11", "YEU_CAU_SUA_HOI_DONG", "CONG_BO_LICH_HOI_DONG", "DOI_PHONG_HOI_DONG", "DUYET_DON_HOAN_BAO_VE", "TU_CHOI_DON_HOAN_BAO_VE",
+            "THAY_DOI_THANH_VIEN_HOI_DONG", "BCN_PHE_DUYET_GVPB_UC09B", "THEM_THANH_VIEN_NHOM", "RUT_KHOI_NHOM", "THOI_LAM_DO_AN");
 
     private static Map.Entry<String, Mau> m(String viec, String tieuDe, String noiDung, String nhan) { return Map.entry(viec, new Mau(tieuDe, noiDung, nhan)); }
 
@@ -125,13 +126,23 @@ public class BaoKetQuaService {
         String ve, noiDung, tieuDe;
         Mau mau = DE_TAI.get(log.hanhDong);
         if (mau != null) {
-            // đơn xin hoãn được duyệt đã có thư riêng cho người nộp đơn
-            if (log.hanhDong.equals("HOAN_BAO_VE") && lyDo.startsWith("Mọi sinh viên")) return List.of();
             long so = maCuoi(log.maBanGhi);
             DeTai t = topics.findById(log.hanhDong.equals("NHAN_LUU_CHIEU") ? corrections.findById(so).orElseThrow().maDeTai : so).orElseThrow();
-            nguoiCuaDeTai(t, mau.nhan(), nhan);
+            // mọi sinh viên được hoãn: người nộp đơn và người hướng dẫn đã có thư riêng
+            boolean hoanBv = log.hanhDong.equals("HOAN_BAO_VE");
+            nguoiCuaDeTai(t, hoanBv && lyDo.startsWith("Mọi sinh viên") ? "PB" : mau.nhan(), nhan);
             tieuDe = mau.tieuDe();
             noiDung = mau.noiDung() + coLyDo;
+            if (hoanBv) { // thành viên hội đồng cũng phải biết để không đến họp
+                HoiDong h = councils.findById(Long.valueOf(log.maBanGhi.split(":")[0])).orElseThrow();
+                if (h.trangThai.equals("DA_CONG_BO") || h.trangThai.equals("DA_NHAP_BIEN_BAN")) seats.findByMaHd(h.maHd).forEach(s -> nhan.add(s.maGv));
+                if (!h.loaiHd.equals("BAO_VE")) {
+                    tieuDe = "Hoãn báo cáo " + h.loaiHd;
+                    noiDung = "Buổi báo cáo " + h.loaiHd + " của đề tài được hoãn và chờ xếp buổi khác." + coLyDo;
+                }
+                noiDung += "\nHội đồng: " + h.tenHd + "\nBuổi họp đã hoãn: " + luc(h);
+                if (slots.findByMaHd(h.maHd).isEmpty()) noiDung += "\nHội đồng không còn đề tài nào nên không họp.";
+            }
             if (log.hanhDong.equals("CHU_TICH_KY_BIEN_BAN")) noiDung += "\nHội đồng: " + councils.findById(Long.valueOf(log.maBanGhi.split("-")[0])).orElseThrow().tenHd;
             ve = "Đề tài: " + t.tenDeTai;
         } else switch (log.hanhDong) {
@@ -181,7 +192,8 @@ public class BaoKetQuaService {
                 nguoiCuaDeTai(t, "SV", nhan);
                 tieuDe = (ok ? "Đã đồng ý cho tham gia " : khongCho ? "Không được tham gia " : "Chưa được tham gia ") + moc;
                 ve = "Đề tài: " + t.tenDeTai;
-                noiDung = "Giảng viên hướng dẫn " + (ok ? "đã đồng ý cho nhóm tham gia " + moc + ". Nhóm nộp báo cáo trên hệ thống." : khongCho ? "không cho nhóm tham gia " + moc + "."
+                noiDung = "Giảng viên hướng dẫn " + (ok ? "đã đồng ý cho nhóm tham gia " + moc + ". " + (Objects.toString(d.get("qua_han"), "").isEmpty() ? "Nhóm nộp báo cáo trên hệ thống."
+                        : "Hạn nộp đã hết từ ngày " + d.get("qua_han") + ", nhóm liên hệ Giáo vụ Khoa để được gia hạn rồi mới nộp.") : khongCho ? "không cho nhóm tham gia " + moc + ". Kết quả " + moc + " của nhóm có trên trang Điểm."
                         : "chưa đồng ý cho nhóm tham gia " + moc + ". Nhóm hoàn thiện theo nhận xét.") + (nhanXet.isEmpty() ? "" : "\nNhận xét: " + nhanXet);
             }
             case "DUYET_DON_HOAN_BAO_VE", "TU_CHOI_DON_HOAN_BAO_VE" -> {
@@ -203,11 +215,50 @@ public class BaoKetQuaService {
                 ve = "Hội đồng: " + h.tenHd + "\nThời gian: " + luc(h);
                 noiDung = ok ? "Ban Chủ nhiệm Khoa đã phê duyệt hội đồng. Hội đồng đang chờ Giáo vụ Khoa công bố lịch." : "Ban Chủ nhiệm Khoa chưa phê duyệt hội đồng. Trưởng bộ môn lập lại." + coLyDo;
             }
+            case "THAY_DOI_THANH_VIEN_HOI_DONG" -> { // người mới đã có thư riêng, ở đây báo người ra khỏi hội đồng
+                HoiDong h = councils.findById(maCuoi(log.maBanGhi)).orElseThrow();
+                if (!h.trangThai.equals("DA_CONG_BO")) return List.of(); // chưa công bố thì họ chưa nhận lịch
+                Set<String> con = new HashSet<>();
+                seats.findByMaHd(h.maHd).forEach(s -> con.add(s.maGv));
+                if (log.duLieuCuJson != null && log.duLieuCuJson.get("thanh_vien") instanceof Collection<?> cu)
+                    for (Object x : cu) if (!con.contains(String.valueOf(x).split(":")[0])) nhan.add(String.valueOf(x).split(":")[0]);
+                tieuDe = "Thôi tham gia hội đồng";
+                ve = "Hội đồng: " + h.tenHd + "\nThời gian: " + luc(h);
+                noiDung = "Ban Chủ nhiệm Khoa đã thay đổi thành viên hội đồng. Thầy/cô không còn trong hội đồng này nên không phải dự họp.";
+            }
+            case "BCN_PHE_DUYET_GVPB_UC09B" -> {
+                Object cu = log.duLieuCuJson == null ? null : log.duLieuCuJson.get("ma_gvpb");
+                if (cu == null || cu.equals(d.get("ma_gvpb"))) return List.of();
+                nhan.add(String.valueOf(cu));
+                tieuDe = "Thôi phản biện đề tài";
+                ve = "Đề tài: " + topics.findById(maCuoi(log.maBanGhi)).orElseThrow().tenDeTai;
+                noiDung = "Ban Chủ nhiệm Khoa đã phân công giảng viên khác phản biện đề tài. Thầy/cô không phải viết phiếu nhận xét cho đề tài này nữa.";
+            }
+            case "THEM_THANH_VIEN_NHOM", "RUT_KHOI_NHOM", "THOI_LAM_DO_AN" -> {
+                boolean go = log.hanhDong.equals("RUT_KHOI_NHOM");
+                String sv = go ? log.maBanGhi.split(":")[1] : String.valueOf(d.get("ma_sv"));
+                NguoiDung u = users.findById(sv).orElseThrow();
+                nhan.add(sv);
+                String ten = u.hoTen + " (" + sv + ")";
+                if (log.bangTacDong.equals("nguoi_dung")) ve = "Sinh viên: " + ten; // bạn chưa có nhóm
+                else {
+                    NhomSv g = groups.findById(Long.valueOf(log.maBanGhi.split(":")[0])).orElseThrow();
+                    members.findByMaNhom(g.maNhom).forEach(x -> nhan.add(x.maSv));
+                    if (g.maGvhd != null) nhan.add(g.maGvhd);
+                    ve = "Nhóm: " + g.tenNhom;
+                }
+                tieuDe = go ? "Sinh viên ra khỏi nhóm" : log.hanhDong.equals("THOI_LAM_DO_AN") ? "Ghi nhận thôi làm đồ án" : "Thêm sinh viên vào nhóm";
+                noiDung = go ? "Sinh viên " + ten + " không còn trong nhóm." : log.hanhDong.equals("THOI_LAM_DO_AN") ? "Giáo vụ Khoa đã ghi nhận sinh viên " + ten + " thôi làm đồ án trong đợt này."
+                        : "Sinh viên " + ten + " đã được thêm vào nhóm.";
+            }
             default -> { return thuLichHoiDong(councils.findById(maCuoi(log.maBanGhi)).orElseThrow(), log); }
         }
         nhan.remove(log.maNd); // người vừa quyết định không tự nhận thư
         List<ReminderService.Thu> out = new ArrayList<>();
         for (String ma : nhan) them(out, ma, tieuDe + tenNgan(ve), noiDung + "\n\n" + ve);
+        Object gvCu = log.hanhDong.equals("PHAN_CONG_GVHD_UC09A") && log.duLieuCuJson != null ? log.duLieuCuJson.get("ma_gvhd") : null;
+        if (gvCu != null && !gvCu.equals(d.get("ma_gvhd"))) them(out, String.valueOf(gvCu), "Thôi hướng dẫn nhóm" + tenNgan(ve),
+                "Ban Chủ nhiệm Khoa đã phân công giảng viên khác hướng dẫn nhóm. Thầy/cô không còn hướng dẫn nhóm này nữa.\n\n" + ve);
         return out;
     }
 
@@ -222,17 +273,24 @@ public class BaoKetQuaService {
             nhan.addAll(hoiDong.examinees(h, p.maDeTai)); // bạn đã bảo vệ xong hoặc được hoãn thì không dự buổi này
             nhan.forEach(ma -> deTai.computeIfAbsent(ma, k -> new ArrayList<>()).add(t.tenDeTai));
         }
+        String tieuDe, moDau, phong;
         if (doiPhong) {
             List<String> tatCa = deTai.values().stream().flatMap(List::stream).distinct().toList();
-            seats.findByMaHd(h.maHd).forEach(s -> deTai.put(s.maGv, new ArrayList<>(tatCa)));
-        } else seats.findByMaHd(h.maHd).forEach(s -> deTai.remove(s.maGv));
-        String phongCu = doiPhong && log.duLieuCuJson != null ? Objects.toString(log.duLieuCuJson.get("phong_hoc"), "") : "";
-        String phongMoi = doiPhong ? String.valueOf(log.duLieuMoiJson.get("phong_hoc")) : h.phongHoc;
+            seats.findByMaHd(h.maHd).forEach(s -> deTai.put(s.maGv, tatCa));
+            String cu = log.duLieuCuJson == null ? "" : Objects.toString(log.duLieuCuJson.get("phong_hoc"), "");
+            String moi = String.valueOf(log.duLieuMoiJson.get("phong_hoc"));
+            tieuDe = "Đổi phòng sang " + moi + ": " + h.tenHd + ", ";
+            moDau = "Giáo vụ Khoa đã đổi phòng họp của hội đồng. Thời gian giữ nguyên.";
+            phong = "Phòng mới: " + moi + (cu.isEmpty() ? "" : "\nPhòng cũ: " + cu);
+        } else {
+            seats.findByMaHd(h.maHd).forEach(s -> deTai.remove(s.maGv));
+            tieuDe = ("BAO_VE".equals(h.loaiHd) ? "Lịch bảo vệ" : "Lịch báo cáo " + h.loaiHd) + ": ";
+            moDau = "Giáo vụ Khoa đã công bố lịch hội đồng.";
+            phong = "Phòng: " + h.phongHoc;
+        }
         List<ReminderService.Thu> out = new ArrayList<>();
-        String loai = "BAO_VE".equals(h.loaiHd) ? "Lịch bảo vệ" : "Lịch báo cáo " + h.loaiHd;
-        deTai.forEach((ma, ds) -> them(out, ma, (doiPhong ? "Đổi phòng sang " + phongMoi + ": " + h.tenHd + ", " : loai + ": ") + luc(h),
-                (doiPhong ? "Giáo vụ Khoa đã đổi phòng họp của hội đồng. Thời gian giữ nguyên." : "Giáo vụ Khoa đã công bố lịch hội đồng.") + "\n\nHội đồng: " + h.tenHd + "\nThời gian: " + luc(h)
-                + (doiPhong ? "\nPhòng mới: " + phongMoi + (phongCu.isEmpty() ? "" : "\nPhòng cũ: " + phongCu) : "\nPhòng: " + phongMoi) + "\nĐề tài:\n- " + String.join("\n- ", ds)));
+        deTai.forEach((ma, ds) -> them(out, ma, tieuDe + luc(h), moDau + "\n\nHội đồng: " + h.tenHd + "\nThời gian: " + luc(h)
+                + "\n" + phong + "\nĐề tài:\n- " + String.join("\n- ", ds)));
         return out;
     }
 

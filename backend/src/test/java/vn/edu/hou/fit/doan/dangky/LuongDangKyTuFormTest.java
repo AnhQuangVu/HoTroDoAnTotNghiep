@@ -60,6 +60,25 @@ class LuongDangKyTuFormTest {
     }
 
     @Test
+    void nhapLaiTinChiGiamThiRaSoatLai() throws Exception {
+        String gvu = login("GVU01", "GVU");
+        List<String> d = new ArrayList<>(FormDangKyTest.dong("23T0000001", "Sinh Viên 1", "2310A01KS", "0", "0"));
+        d.set(7, "145");
+        List<List<String>> tep = List.of(FormDangKyTest.TIEU_DE, d);
+        send(gvu, 200, "/course-registration/import", Map.of("rows", tep));
+        send(gvu, 200, "/course-registration/23T0000001/review", Map.of("eligible", true));
+        String tt = "SELECT dk_trang_thai FROM nguoi_dung WHERE ma_nd = '23T0000001'";
+        send(gvu, 200, "/course-registration/import", Map.of("rows", tep));
+        assertEquals("DU_DK", db.queryForObject(tt, String.class), "nhập lại y hệt thì giữ kết quả");
+        d.set(7, "90");
+        assertTrue(send(gvu, 200, "/course-registration/import", Map.of("rows", tep)).at("/data/warnings").toString().contains("145 → 90"));
+        assertEquals("CHO_RA_SOAT", db.queryForObject(tt, String.class));
+        send(gvu, 200, "/course-registration/23T0000001/withdraw", Map.of("ly_do", "Nghi hoc"));
+        send(gvu, 200, "/course-registration/import", Map.of("rows", tep));
+        assertEquals("THOI_LAM", db.queryForObject(tt, String.class), "nhập lại không đưa người đã thôi làm vào lại");
+    }
+
+    @Test
     void nhapFormRoiLapNhom() throws Exception {
         String gvu = login("GVU01", "GVU"), bcn = login("BCN01", "BCN"), sv = login("22A1001D0101", "SV");
         List<List<String>> rows = new ArrayList<>(List.of(FormDangKyTest.TIEU_DE));
@@ -130,7 +149,11 @@ class LuongDangKyTuFormTest {
         send(gvu, 422, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of()));
         send(gvu, 409, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of(khop, chuaDuoc)));
         send(gvu, 409, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of("23T0000001|23T0000002")));
-        assertEquals(1, send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of(canXem))).at("/data/created").asInt());
+        JsonNode lap = send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "CNPM", "chon", List.of(canXem)));
+        assertEquals(1, lap.at("/data/created").asInt());
+        // còn nhóm khớp bị bỏ chọn (3 bạn) và mã chỉ có 1 bạn
+        int chuaKhai = send(gvu, 200, "/groups/from-form", Map.of("xem_truoc", true)).at("/data/chua_co_nhom").asInt(); // sinh viên mẫu không khai nhóm
+        assertTrue(lap.get("message").asText().contains("2 mã nhóm chưa lập. Còn " + (chuaKhai + 4) + " sinh viên chưa có nhóm."), lap.toString());
         assertEquals(0, db.queryForObject("SELECT count(*) FROM thanh_vien_nhom WHERE ma_sv = '23T0000001'", Integer.class), "nhóm khớp nhưng Giáo vụ bỏ chọn");
         assertEquals(1, send(gvu, 200, "/groups/from-form", Map.of("ma_bo_mon", "CNPM")).at("/data/created").asInt(), "không gửi chọn thì chỉ lập nhóm khớp");
         assertEquals("GV_DUNG", db.queryForObject("SELECT ma_gv FROM nguyen_vong_gvhd JOIN thanh_vien_nhom USING (ma_nhom) WHERE ma_sv = '23T0000003'", String.class));

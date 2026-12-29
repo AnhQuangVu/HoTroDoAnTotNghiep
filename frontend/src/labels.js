@@ -1,3 +1,6 @@
+// bỏ dấu và hoa thường, để tìm kiếm và so tên
+export const fold = (x) => String(x ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase()
+
 // Đổi mã trong cơ sở dữ liệu thành chữ dễ đọc, kèm màu của nhãn trạng thái.
 export const ROLE_NAMES = { ADMIN: 'Quản trị viên', BCN: 'Ban Chủ nhiệm Khoa', GVU: 'Giáo vụ Khoa', TBM: 'Trưởng bộ môn', GV: 'Giảng viên', SV: 'Sinh viên' }
 
@@ -10,7 +13,7 @@ const BADGES = {
   CHO_PHE_DUYET: ['Chờ phê duyệt', 'amber'], YEU_CAU_SUA: ['Yêu cầu sửa', 'red'], CHO_XEP_PHONG: ['Chờ xếp phòng', 'blue'], DA_DUYET_CHO_CONG_BO: ['Đã duyệt, chờ công bố', 'blue'],
   DA_CONG_BO: ['Đã công bố', 'green'], DA_NHAP_BIEN_BAN: ['Đã có biên bản', 'purple'], DA_DOI_CHIEU_BAN_CUNG: ['Đã đối chiếu', 'green'],
   HET_DE_TAI: ['Không còn đề tài', 'slate'], CHO_KHOA_DUYET: ['Chờ Khoa duyệt đề tài', 'amber'], KHONG_DU_DK: ['Không đủ điều kiện', 'red'], KHONG_DAT: ['Không đạt', 'red'],
-  CHO_RA_SOAT: ['Chờ rà soát', 'amber'], DU_DK: ['Đủ điều kiện', 'blue'], DAT: ['Đạt', 'green'],
+  CHO_RA_SOAT: ['Chờ rà soát', 'amber'], THOI_LAM: ['Thôi làm đồ án', 'slate'], HOI_DONG_HOAN: ['Buổi họp đã hoãn', 'slate'], DU_DK: ['Đủ điều kiện', 'blue'], DAT: ['Đạt', 'green'],
   BM07_GVHD: ['Nhận xét hướng dẫn', 'slate'], BM08_GVPB: ['Nhận xét phản biện', 'slate'], TUAN_BM04: ['Tiến độ tuần', 'slate'],
   BC1: ['Báo cáo giữa kỳ (BC1)', 'blue'], BC2: ['Báo cáo chuyên môn (BC2)', 'purple'],
   BAO_VE: ['Bảo vệ', 'blue'], CHO_BAO_VE: ['Chờ bảo vệ', 'amber'], DA_DUYET: ['Đã duyệt', 'green'], DONG_Y: ['Đồng ý', 'green'], TU_CHOI: ['Từ chối', 'red'],
@@ -66,7 +69,7 @@ const AUDIT_LABELS = {
   KY_BANG_DIEM: 'Ký duyệt bảng điểm', KHOA_SO_HOC_PHAN: 'Khóa sổ học phần',
   KET_LUAN_KHONG_DU_DK: 'Kết luận không đủ điều kiện bảo vệ', KET_LUAN_KHONG_CHO_BAO_VE: 'Kết luận không cho bảo vệ',
   YEU_CAU_BO_SUNG_HO_SO: 'Yêu cầu bổ sung hồ sơ bảo vệ', YEU_CAU_BO_SUNG_BC1: 'Yêu cầu bổ sung báo cáo BC1', YEU_CAU_BO_SUNG_BC2: 'Yêu cầu bổ sung báo cáo BC2',
-  GHI_NHAN_SAI_LECH: 'Ghi nhận sai lệch biên bản giấy', GIAI_THE_NHOM: 'Giải thể nhóm',
+  GHI_NHAN_SAI_LECH: 'Ghi nhận sai lệch biên bản giấy', GIAI_THE_NHOM: 'Giải thể nhóm', THOI_LAM_DO_AN: 'Ghi nhận thôi làm đồ án',
   CHUYEN_VAI_TRO: 'Chuyển vai trò', LAP_HOI_DONG_UC10A: 'Lập hội đồng',
   PHE_DUYET_HOI_DONG_UC10B: 'Phê duyệt hội đồng', XEP_PHONG_CONG_BO: 'Xếp phòng & công bố lịch',
 }

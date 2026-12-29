@@ -78,7 +78,7 @@ public class ThucHienService {
         String grade = moc.equals("TUAN_BM04") ? in.str("danh_gia") : "";
         if (!grade.isEmpty() && !List.of("DAT", "SUA_LAI", "KHONG_DAT").contains(grade)) throw ApiException.sai("Mức đánh giá không hợp lệ.");
         boolean ok = grade.isEmpty() ? in.requireBool("approve", "Vui lòng chọn đồng ý hoặc không đồng ý.") : grade.equals("DAT");
-        if (List.of("SUA_LAI", "KHONG_DAT").contains(grade) && in.str("nhan_xet").isEmpty()) throw ApiException.sai("Vui lòng ghi nhận xét để nhóm biết cần sửa gì.");
+        if (!grade.isEmpty() && !ok && in.str("nhan_xet").isEmpty()) throw ApiException.sai("Vui lòng ghi nhận xét để nhóm biết cần sửa gì.");
         int rank = TopicRules.rank(t.dt());
         if (rank < 2 || rank > (moc.equals("TUAN_BM04") ? 5 : 3) || t.dt().trangThaiDeTai.equals("KHONG_DU_DK")) throw ApiException.xungDot("Đề tài không ở giai đoạn xét tiến độ.");
         if (moc.equals("TUAN_BM04")) {
@@ -99,6 +99,7 @@ public class ThucHienService {
         }
         // Không cho dự và không cho bổ sung: nhóm không báo cáo trước Hội đồng, điểm mốc đó bằng 0, đề tài đi tiếp.
         boolean refused = !ok && Boolean.TRUE.equals(in.bool("khong_cho_du"));
+        if (refused && in.str("nhan_xet").isEmpty()) throw ApiException.sai("Vui lòng ghi lý do không cho nhóm tham gia " + moc + ".");
         if (refused) {
             for (String sv : rules.memberIds(t.dt().maNhom)) {
                 DiemHocPhan d = rules.editableScore(id, sv);
@@ -108,9 +109,11 @@ public class ThucHienService {
         }
         if (ok) t.dt().trangThaiDeTai = "DU_DK_" + moc;
         else if (refused) t.dt().trangThaiDeTai = "DA_CHAM_" + moc;
-        audit.log("XET_DIEU_KIEN_" + moc, "de_tai", id, null, Map.of("dong_y", ok, "khong_cho_du", refused, "nhan_xet", in.str("nhan_xet")));
+        LocalDate han = moc.equals("BC1") ? rules.cohortOf(t.nhom()).hanNopBc1 : rules.cohortOf(t.nhom()).hanNopBc2;
+        String quaHan = ok && han != null && LocalDate.now().isAfter(han) ? han.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) : "";
+        audit.log("XET_DIEU_KIEN_" + moc, "de_tai", id, null, Map.of("dong_y", ok, "khong_cho_du", refused, "nhan_xet", in.str("nhan_xet"), "qua_han", quaHan));
         if (refused) return Res.ok("Đã ghi nhận nhóm không được dự " + moc + ": điểm " + moc + " là 0.");
-        return Res.ok(ok ? "Đã đồng ý cho nhóm dự " + moc + "." : "Đã ghi nhận nhóm chưa đủ điều kiện dự " + moc + ".");
+        return Res.ok(ok ? "Đã đồng ý cho nhóm dự " + moc + "." + (quaHan.isEmpty() ? "" : " Hạn nộp " + moc + " đã hết từ " + quaHan + ", nhóm cần Giáo vụ Khoa gia hạn mới nộp được.") : "Đã ghi nhận nhóm chưa đủ điều kiện dự " + moc + ".");
     }
 
     /** Thêm vào sau nhận xét cũ của cùng bài nộp, không ghi đè. */
