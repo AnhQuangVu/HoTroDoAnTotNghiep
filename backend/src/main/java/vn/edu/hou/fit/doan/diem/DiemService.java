@@ -42,7 +42,9 @@ public class DiemService {
     public Res submitBm11(long id, Body in) {
         var t = rules.memberTopic(id, 6, 6, "Chỉ nộp bản chỉnh sửa sau khi đã bảo vệ trước hội đồng.");
         if (t.dt().trangThaiDeTai.equals("CHO_BAO_VE_LAI")) throw ApiException.xungDot("Đề tài chưa bảo vệ đạt, đang chờ bảo vệ lần 2.");
-        if (defense.chuaKyChot(id)) throw ApiException.xungDot("Chủ tịch hội đồng chưa ký biên bản bảo vệ. Ký xong mới có yêu cầu chỉnh sửa chính thức.");
+        if (defense.chuaKyChot(id, me.id())) throw ApiException.xungDot("Chủ tịch hội đồng chưa ký biên bản bảo vệ. Ký xong mới có yêu cầu chỉnh sửa chính thức.");
+        // Bản này gồm mọi bạn đã đạt mà chưa được xác nhận xong; bạn đã xong thì giữ nguyên.
+        var gom = scores.findByMaDeTai(id).stream().filter(d -> "DAT".equals(d.ketQuaBaoVe) && !XONG.equals(d.xacNhanChinhSua) && !defense.chuaKyChot(id, d.maSv)).toList();
         XacNhanChinhSua x = corrections.findByMaDeTai(id).orElseGet(XacNhanChinhSua::new);
         var deadline = rules.cohortOf(t.nhom()).hanChinhSuaBm11;
         // bị yêu cầu sửa tiếp thì vẫn được nộp lại sau hạn, nếu không cả hai bên cùng bị chặn
@@ -50,11 +52,13 @@ public class DiemService {
         if (x.yeuCauSuaTiep == null && defense.defenses(id).size() < 2 && !logs.existsByHanhDongAndMaBanGhiEndingWith("HOAN_BAO_VE", ":" + id) && deadline != null && java.time.LocalDate.now().isAfter(deadline)) throw ApiException.xungDot("Đã quá hạn nộp bản chỉnh sửa.");
         String content = in.str("noi_dung_da_sua"), url = in.tep("tep_bao_cao_luu_chieu_url", "pdf");
         if (content.isEmpty() || url.isEmpty()) throw ApiException.sai("Vui lòng nhập giải trình chỉnh sửa và tải tệp lưu chiểu.");
+        if (gom.isEmpty()) throw ApiException.xungDot("Bản chỉnh sửa đã được xác nhận xong, không cần nộp lại.");
         x.maDeTai = id;
         x.noiDungDaSua = content;
         x.tepBaoCaoLuuChieuUrl = url;
         clearSignatures(x); // bản mới thì phải xác nhận lại từ đầu
         x.yeuCauSuaTiep = null;
+        gom.forEach(d -> d.xacNhanChinhSua = "DANG_XET");
         corrections.save(x);
         LichSuTaiLieu h = new LichSuTaiLieu();
         h.maDeTai = id;
@@ -65,6 +69,8 @@ public class DiemService {
         audit.log("NOP_BM11_QT15", "xac_nhan_chinh_sua_bm11", id, null, Map.of("url", url));
         return Res.ok("Đã nộp bản chỉnh sửa sau bảo vệ.");
     }
+
+    private static final String XONG = "XONG";
 
     private static void clearSignatures(XacNhanChinhSua x) {
         x.xacNhanGvhd = false;
@@ -99,7 +105,9 @@ public class DiemService {
                 throw ApiException.xungDot("Chưa nhận được lưu chiểu: giấy xác nhận chỉnh sửa cần đủ chữ ký của giảng viên hướng dẫn và Thư ký hội đồng.");
             }
             x.giaoVuNhanLuuChieu = true;
-            audit.log("NHAN_LUU_CHIEU", "xac_nhan_chinh_sua_bm11", id, null, null);
+            var gom = scores.findByMaDeTai(x.maDeTai).stream().filter(d -> "DANG_XET".equals(d.xacNhanChinhSua)).toList();
+            gom.forEach(d -> d.xacNhanChinhSua = XONG);
+            audit.log("NHAN_LUU_CHIEU", "xac_nhan_chinh_sua_bm11", id, null, Map.of("sinh_vien", gom.stream().map(d -> d.maSv).toList()));
             return Res.ok("Đã ghi nhận quyển lưu chiểu.");
         }
         if (Boolean.FALSE.equals(in.bool("approve"))) {
@@ -129,11 +137,11 @@ public class DiemService {
         rules.carriedOver().forEach(t -> groupIds.add(t.maNhom));
         int count = 0;
         for (DeTai dt : topics.findAll()) {
-            if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai) || defense.waitingRetake(dt.maDeTai)
-                    || defense.chuaKyChot(dt.maDeTai)) continue;
+            if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai)) continue;
             var list = scores.findByMaDeTai(dt.maDeTai);
-            // Sinh viên được hoãn chưa có điểm; các bạn cùng nhóm không phải chờ.
-            list = list.stream().filter(d -> !defense.choSauHoan(dt.maDeTai, d.maSv)).toList();
+            // Xét theo từng người: bạn được hoãn, chờ bảo vệ lần 2 hoặc chờ ký biên bản buổi sau không làm các bạn khác phải chờ.
+            Set<String> cho = chuaKyDuoc(dt.maDeTai);
+            list = list.stream().filter(d -> !cho.contains(d.maSv)).toList();
             // Không đủ điều kiện bảo vệ theo kết luận của Giáo vụ thì không có điểm tổng kết, vẫn ký để khóa sổ được.
             if (!dt.trangThaiDeTai.equals("KHONG_DU_DK") && list.stream().anyMatch(DiemService::thieuDiem)) continue;
             for (var d : list) {
@@ -147,37 +155,53 @@ public class DiemService {
         return Res.ok("Đã ký duyệt bảng điểm của " + count + " sinh viên.");
     }
 
+    /** Sinh viên chưa ký điểm được: chưa có kết quả cuối, hoặc biên bản buổi mình dự chưa được Chủ tịch ký. */
+    public Set<String> chuaKyDuoc(long id) {
+        Set<String> out = defense.chuaCoKetQuaCuoi(id);
+        if (defense.chuaKyChot(id)) scores.findByMaDeTai(id).stream().filter(d -> defense.chuaKyChot(id, d.maSv)).forEach(d -> out.add(d.maSv));
+        return out;
+    }
+
+    /** Vì sao chưa khóa sổ được cho sinh viên này; null khi khóa được. */
+    private String vuongKhoaSo(DeTai dt, DiemHocPhan d) {
+        if (defense.chuaKyChot(dt.maDeTai, d.maSv)) return "Chủ tịch hội đồng chưa ký chốt biên bản bảo vệ.";
+        if (defense.chuaDoiChieu(dt.maDeTai, d.maSv)) return "còn biên bản hội đồng chưa đối chiếu với bản giấy. Khóa rồi thì không sửa điểm được nữa.";
+        if (dt.trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA")) {
+            if ("DAT".equals(d.ketQuaBaoVe) && !XONG.equals(d.xacNhanChinhSua))
+                return "cần đủ 3 xác nhận — giảng viên hướng dẫn, Thư ký hội đồng và Giáo vụ đã nhận 2 quyển lưu chiểu.";
+            if (thieuDiem(d)) return "còn sinh viên thiếu điểm thành phần (A11, A12, A13, A14 hoặc A22).";
+        }
+        return d.bcnKyDuyet ? null : "Ban Chủ nhiệm Khoa chưa ký duyệt bảng điểm.";
+    }
+
+    /** Sinh viên Giáo vụ khóa sổ được ngay; các bạn còn lại khóa sau. */
+    public List<String> khoaDuoc(DeTai dt) {
+        if (!CO_KET_QUA.contains(dt.trangThaiDeTai)) return List.of();
+        Set<String> cho = defense.chuaCoKetQuaCuoi(dt.maDeTai);
+        return scores.findByMaDeTai(dt.maDeTai).stream().filter(d -> !d.daKhoaSoHocPhan && !cho.contains(d.maSv) && vuongKhoaSo(dt, d) == null).map(d -> d.maSv).toList();
+    }
+
     public Res lock(long id) {
         me.require("GVU");
         DeTai dt = rules.topic(id).dt();
         if (!CO_KET_QUA.contains(dt.trangThaiDeTai)) throw ApiException.xungDot("Đề tài chưa có kết quả cuối để khóa sổ.");
-        if (defense.waitingRetake(id)) {
-            throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên chờ bảo vệ lần 2 (trong 45 ngày kể từ lần 1).");
-        }
-        if (defense.chuaKyChot(id)) throw ApiException.xungDot("Chưa thể khóa sổ: Chủ tịch hội đồng chưa ký chốt biên bản bảo vệ.");
-        if (defense.chuaDoiChieu(id)) throw ApiException.xungDot("Chưa thể khóa sổ: còn biên bản hội đồng chưa đối chiếu với bản giấy. Khóa rồi thì không sửa điểm được nữa.");
-        // Chỉ khóa điểm của người đã có kết quả; còn người được hoãn thì đề tài vẫn mở để xếp buổi bảo vệ sau.
+        // Chỉ khóa điểm của người đã xong; còn người được hoãn, chờ lần 2 hoặc chưa đủ xác nhận thì đề tài vẫn mở.
         var all = scores.findByMaDeTai(id);
-        var list = all.stream().filter(d -> !defense.choSauHoan(id, d.maSv)).toList();
-        boolean open = list.size() < all.size();
-        // Quá 45 ngày mà không bảo vệ lại: không đạt, đơn vị đào tạo giao đề tài khác (Phụ lục 20.1, 6e).
-        if (!open && dt.trangThaiDeTai.equals("CHO_BAO_VE_LAI")) dt.trangThaiDeTai = "KHONG_DAT";
-        if (list.stream().allMatch(d -> d.daKhoaSoHocPhan)) throw ApiException.xungDot("Đề tài đã được khóa sổ.");
-        boolean passed = dt.trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA");
-        if (passed) {
-            XacNhanChinhSua x = corrections.findByMaDeTai(id).orElse(null);
-            if (x == null || !x.xacNhanGvhd || !x.xacNhanThuKyHd || !x.giaoVuNhanLuuChieu) {
-                throw ApiException.xungDot("Chưa thể khóa sổ: cần đủ 3 xác nhận — giảng viên hướng dẫn, Thư ký hội đồng và Giáo vụ đã nhận 2 quyển lưu chiểu.");
-            }
-            if (list.stream().anyMatch(DiemService::thieuDiem)) {
-                throw ApiException.xungDot("Chưa thể khóa sổ: còn sinh viên thiếu điểm thành phần (A11, A12, A13, A14 hoặc A22).");
-            }
+        if (all.stream().allMatch(d -> d.daKhoaSoHocPhan)) throw ApiException.xungDot("Đề tài đã được khóa sổ.");
+        Set<String> cho = defense.chuaCoKetQuaCuoi(id);
+        var xet = all.stream().filter(d -> !d.daKhoaSoHocPhan && !cho.contains(d.maSv)).toList();
+        if (xet.isEmpty()) {
+            throw ApiException.xungDot("Chưa thể khóa sổ: các sinh viên còn lại đang chờ bảo vệ (lần 2 trong 45 ngày kể từ lần 1, hoặc buổi sau khi được hoãn).");
         }
-        if (list.stream().anyMatch(d -> !d.bcnKyDuyet)) throw ApiException.xungDot("Chưa thể khóa sổ: Ban Chủ nhiệm Khoa chưa ký duyệt bảng điểm.");
+        // Quá 45 ngày mà không bảo vệ lại: không đạt, đơn vị đào tạo giao đề tài khác (Phụ lục 20.1, 6e).
+        if (cho.isEmpty() && dt.trangThaiDeTai.equals("CHO_BAO_VE_LAI")) dt.trangThaiDeTai = "KHONG_DAT";
+        var list = xet.stream().filter(d -> vuongKhoaSo(dt, d) == null).toList();
+        if (list.isEmpty()) throw ApiException.xungDot("Chưa thể khóa sổ: " + vuongKhoaSo(dt, xet.get(0)));
         list.forEach(d -> d.daKhoaSoHocPhan = true);
+        boolean open = all.stream().anyMatch(d -> !d.daKhoaSoHocPhan), passed = dt.trangThaiDeTai.equals("DA_BAO_VE_CHO_SUA");
         if (passed && !open) dt.trangThaiDeTai = "HOAN_THANH_LUU_CHIEU";
         audit.log("KHOA_SO_HOC_PHAN_UC19", "diem_hoc_phan_sv", id, Map.of("da_khoa_so_hoc_phan", false), Map.of("da_khoa_so_hoc_phan", true));
-        return Res.ok(open ? "Đã khóa sổ cho sinh viên đã có kết quả. Đề tài còn sinh viên được hoãn bảo vệ." : passed ? "Đã khóa sổ học phần và lưu chiểu đề tài." : "Đã khóa sổ học phần.");
+        return Res.ok(open ? "Đã khóa sổ cho " + list.size() + " sinh viên. Đề tài còn sinh viên " + (cho.isEmpty() ? "chưa xong." : "chờ bảo vệ.") : passed ? "Đã khóa sổ học phần và lưu chiểu đề tài." : "Đã khóa sổ học phần.");
     }
 
     /** Chưa có tổng kết, hoặc tổng kết được tính khi còn thiếu điểm thành phần; người bị 0 điểm thì không cần đủ thành phần. */

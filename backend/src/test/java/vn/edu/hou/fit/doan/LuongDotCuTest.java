@@ -175,6 +175,7 @@ class LuongDotCuTest {
         send(bcn, 200, "/grades/sign", Map.of());
         assertTrue(db.queryForObject("SELECT bcn_ky_duyet FROM diem_hoc_phan_sv WHERE ma_de_tai = 930", Boolean.class));
         db.update("INSERT INTO xac_nhan_chinh_sua_bm11 (ma_de_tai, noi_dung_da_sua, tep_bao_cao_luu_chieu_url, xac_nhan_gvhd, xac_nhan_thu_ky_hd, giao_vu_nhan_luu_chieu) VALUES (930,'x','x',true,true,true)");
+        db.update("UPDATE diem_hoc_phan_sv SET xac_nhan_chinh_sua = 'XONG' WHERE ma_de_tai = 930");
         db.update("UPDATE bien_ban_hoi_dong SET giao_vu_doi_chieu_ban_cung = true WHERE ma_de_tai = 930");
         send(gvu, 200, "/topics/930/lock-grades", Map.of());
         assertFalse(ids(state(gvu).get("de_tai"), "ma_de_tai").contains(930L), "xong rồi thì không hiện ở đợt mới nữa");
@@ -183,5 +184,34 @@ class LuongDotCuTest {
         var bang = mvc.perform(get("/api/grades").param("ma_dot", CU).header("Authorization", "Bearer " + gvu)).andReturn().getResponse();
         assertEquals(Set.of(930L, 931L), ids(json.readTree(bang.getContentAsString(StandardCharsets.UTF_8)).get("data"), "ma_de_tai"));
         assertEquals(403, mvc.perform(get("/api/grades").param("ma_dot", CU).header("Authorization", "Bearer " + tbm)).andReturn().getResponse().getStatus());
+    }
+
+    /** Đã đăng ký đợt này mà còn nhóm ở đợt trước: Giáo vụ được báo, và thôi làm ở đợt nào thì chỉ ra khỏi nhóm của đợt đó. */
+    @Test
+    @Order(5)
+    void conNhomDotTruocThiBaoVaThoiLamTheoDot() throws Exception {
+        String c = "22A1001D0103", d = "22A1001D0104";
+        for (String sv : List.of(c, d)) db.update("INSERT INTO nguoi_dung (ma_nd, ho_ten, email, mat_khau_hash) SELECT ?, 'Sinh vien ' || ?, ? || '@example.edu.vn', mat_khau_hash FROM nguoi_dung WHERE ma_nd = ? "
+                + "ON CONFLICT DO NOTHING", sv, sv, sv, A);
+        for (String sv : List.of(c, d)) db.update("INSERT INTO nguoi_dung_vai_tro (ma_nd, ma_vai_tro) VALUES (?, 'SV') ON CONFLICT DO NOTHING", sv);
+        db.update("DELETE FROM thanh_vien_nhom WHERE ma_sv IN (?,?)", c, d);
+        db.update("UPDATE nguoi_dung SET dk_ma_dot = 'DOT-2026-1', dk_trang_thai = 'DA_DUYET' WHERE ma_nd IN (?,?)", c, d);
+        db.update("INSERT INTO nhom_sv (ma_nhom, ma_dot, ma_bo_mon, ten_nhom, ma_gvhd, trang_thai_nhom) VALUES (934,?,'CNPM','Nhom 934','GV_DUNG','DA_PHAN_GVHD')", CU);
+        db.update("INSERT INTO de_tai (ma_de_tai, ma_nhom, loai_hoc_phan, ten_de_tai, de_cuong_duyet, trang_thai_de_tai) VALUES (934,934,'DATN','De tai 934',true,'DANG_THUC_HIEN')");
+        db.update("INSERT INTO thanh_vien_nhom (ma_nhom, ma_dot, ma_sv, la_truong_nhom) VALUES (934,?,?,false), (934,?,?,true)", CU, c, CU, d);
+        assertEquals("còn đề tài chưa xong ở đợt " + CU, dotKhac(c));
+        assertTrue(send(gvu, 200, "/course-registration/" + c + "/withdraw", Map.of("ma_dot", CU, "ly_do", "Bo do an dot truoc")).contains("ở đợt " + CU));
+        assertEquals("DOT-2026-1|DA_DUYET", db.queryForObject("SELECT dk_ma_dot || '|' || dk_trang_thai FROM nguoi_dung WHERE ma_nd = ?", String.class, c));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM thanh_vien_nhom WHERE ma_nhom = 934", Integer.class));
+        assertEquals("", dotKhac(c));
+        send(gvu, 409, "/course-registration/" + c + "/withdraw", Map.of("ma_dot", CU, "ly_do", "Lan nua"));
+        assertTrue(send(gvu, 200, "/course-registration/" + d + "/withdraw", Map.of("ly_do", "Bo dot nay")).contains("vẫn còn trong nhóm ở đợt " + CU));
+        db.update("INSERT INTO diem_hoc_phan_sv (ma_de_tai, ma_sv, diem_tong_ket, ket_qua_bao_ve, da_khoa_so_hoc_phan) VALUES (934,?,8,'DAT',true)", d);
+        assertEquals("đã bảo vệ đạt ở đợt " + CU, dotKhac(d));
+    }
+
+    private String dotKhac(String sv) throws Exception {
+        for (JsonNode u : state(gvu).get("nguoi_dung")) if (u.get("ma_nd").asText().equals(sv)) return u.path("dot_khac").isNull() ? "" : u.path("dot_khac").asText();
+        return fail("không thấy " + sv);
     }
 }

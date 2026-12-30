@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.*;
 
 public interface ThanhVienNhomRepo extends JpaRepository<ThanhVienNhom, ThanhVienNhom.Khoa> {
     List<ThanhVienNhom> findByMaDot(String maDot);
+    List<ThanhVienNhom> findByMaDotNot(String maDot);
     List<ThanhVienNhom> findByMaNhom(Long maNhom);
     List<ThanhVienNhom> findByMaNhomIn(Collection<Long> maNhom);
     List<ThanhVienNhom> findByMaSv(String maSv);

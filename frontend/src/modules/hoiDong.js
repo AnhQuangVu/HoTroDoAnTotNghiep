@@ -179,6 +179,15 @@ const suggestRoom = (s, id) => {
   return usedRooms(s).findLast((x) => !taken.includes(x)) || ''
 }
 
+const SEAT_NAME = { CHU_TICH: 'Chủ tịch', THU_KY: 'Thư ký', UY_VIEN: 'Ủy viên' }
+// nội dung hội đồng, để người duyệt, xếp phòng, công bố không phải mở lại danh sách
+const readCouncil = (s, v) => {
+  const h = s.hoi_dong?.find((x) => String(x.ma_hd) === String(v.id))
+  return h ? { lines: [['Loại', `Hội đồng ${KIND_NAME[h.loai_hd]}`], ['Ngày giờ họp', date(h.ca_hop)], ['Phòng', h.phong_hoc || 'Chưa xếp'],
+    ['Đề tài', (s.phan_bo_de_tai_hoi_dong || []).filter((p) => p.ma_hd === h.ma_hd).map((p) => `\n• ${topic(s, p.ma_de_tai)?.ten_de_tai}`).join('')],
+    ['Thành viên', h.thanh_vien.map((m) => `\n• ${SEAT_NAME[m.vai_tro_hd]}: ${person(s, m.ma_gv)}`).join('')]] } : null
+}
+
 const pastNote = (what) => (s, v) => { const h = s.hoi_dong?.find((x) => String(x.ma_hd) === String(v.id)); return h && pastDay(h) ? `Ngày họp ${date(h.ca_hop.slice(0, 10))} đã qua. ${what}` : '' }
 
 export const hoiDong = {
@@ -210,9 +219,9 @@ export const hoiDong = {
     },
     LAP,
     LAP_LAI,
-    { title: 'Phê duyệt hội đồng', submitLabel: 'Gửi quyết định', roles: ['BCN'], warn: pastNote('Hãy chọn “Yêu cầu sửa” để Trưởng bộ môn chọn ngày khác.'), path: (v) => `/councils/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Hội đồng', councils), approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa' }), ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần sửa', { type: 'textarea' })] : [])], body: without('id') },
-    { title: 'Công bố lịch hội đồng', submitLabel: 'Công bố lịch', warn: pastNote('Hãy báo Ban Chủ nhiệm Khoa trả lại hội đồng để chọn ngày khác.'), confirm: 'Sinh viên và thành viên sẽ thấy lịch ngay, từng thành viên nhận email ghi vai trò của mình. Không rút công bố được.', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
-    { title: 'Xếp phòng hội đồng', submitLabel: 'Lưu phòng', warn: (s, v) => {
+    { title: 'Phê duyệt hội đồng', read: readCouncil, submitLabel: 'Gửi quyết định', roles: ['BCN'], warn: pastNote('Hãy chọn “Yêu cầu sửa” để Trưởng bộ môn chọn ngày khác.'), path: (v) => `/councils/${v.id}/decide`, fields: (_s, v) => [Sel('id', 'Hội đồng', councils), approve('Quyết định', { yes: 'Phê duyệt', no: 'Yêu cầu sửa' }), ...(v.approve === '0' ? [F('ly_do', 'Nội dung cần sửa', { type: 'textarea' })] : [])], body: without('id') },
+    { title: 'Công bố lịch hội đồng', read: readCouncil, submitLabel: 'Công bố lịch', warn: pastNote('Hãy báo Ban Chủ nhiệm Khoa trả lại hội đồng để chọn ngày khác.'), confirm: 'Sinh viên và thành viên sẽ thấy lịch ngay, từng thành viên nhận email ghi vai trò của mình. Không rút công bố được.', roles: ['GVU'], path: (v) => `/councils/${v.id}/publish`, fields: [Sel('id', 'Hội đồng', councils)], body: without('id') },
+    { title: 'Xếp phòng hội đồng', read: readCouncil, submitLabel: 'Lưu phòng', warn: (s, v) => {
       const mine = s.hoi_dong?.find((h) => String(h.ma_hd) === v.id)
       const room = v.phong_hoc?.trim().toLowerCase()
       const clash = mine && room && s.hoi_dong.find((h) => h.ma_hd !== mine.ma_hd && sameSession(h, mine.ca_hop) && h.phong_hoc?.trim().toLowerCase() === room)

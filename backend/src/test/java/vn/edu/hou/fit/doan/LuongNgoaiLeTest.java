@@ -48,6 +48,7 @@ class LuongNgoaiLeTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
+    @Autowired vn.edu.hou.fit.doan.domain.NhomSvRepo nhomRepo;
     private String a, hd, ct, tbm, bcn, gvu;
 
     private String login(String id, String role) throws Exception {
@@ -124,7 +125,7 @@ class LuongNgoaiLeTest {
     }
 
     @BeforeEach
-    void reset() {
+    void reset() throws Exception {
         for (String t : List.of("don_hoan_bao_ve", "ket_qua_tung_buoi", "phieu_cham_hoi_dong", "bien_ban_hoi_dong", "phan_bo_de_tai_hoi_dong", "xac_nhan_chinh_sua_bm11", "nhan_xet_bm07_bm08",
                 "yeu_cau_doi_de_tai", "ho_so_bao_ve_bm09", "lich_su_tai_lieu", "nop_san_pham_dot", "diem_hoc_phan_sv", "de_tai")) db.update("DELETE FROM " + t + " WHERE ma_de_tai >= 930");
         db.update("DELETE FROM hoi_dong WHERE ma_hd >= 930");
@@ -136,6 +137,7 @@ class LuongNgoaiLeTest {
         for (String x : List.of(A, B, C)) db.update("INSERT INTO thanh_vien_nhom (ma_nhom, ma_dot, ma_sv, la_truong_nhom) VALUES (930,'DOT-2026-1',?,?)", x, x.equals(A));
         db.update("INSERT INTO de_tai (ma_de_tai, ma_nhom, loai_hoc_phan, ten_de_tai, de_cuong_duyet, trang_thai_de_tai) VALUES (930,930,'DATN','De tai ngoai le',true,'DANG_THUC_HIEN')");
         for (String x : List.of(A, B, C)) db.update("INSERT INTO diem_hoc_phan_sv (ma_de_tai, ma_sv) VALUES (930,?)", x);
+        Thread.sleep(300); // thư của kiểm thử trước gửi ở luồng khác, có thể đến muộn
         thu.clear();
         when(mail.configured()).thenReturn(true);
         when(mail.sendMails(any())).thenAnswer(i -> {
@@ -191,6 +193,27 @@ class LuongNgoaiLeTest {
         assertTrue(tin(send(gvu, 200, "/course-registration/" + A + "/withdraw", Map.of("ly_do", "Rieng tu"))).contains("đã giải thể"));
         String t = nhan(A, "GV_DUNG");
         assertTrue(t.contains("Nhóm đã giải thể: Nhom ngoai le") && !t.contains("Rieng tu"), t);
+    }
+
+    @Test
+    void banCuoiCungDaCoDeTaiThoiLamThiDungDeTai() throws Exception {
+        db.update("DELETE FROM thanh_vien_nhom WHERE ma_nhom = 930 AND ma_sv <> ?", A);
+        db.update("DELETE FROM diem_hoc_phan_sv WHERE ma_de_tai = 930 AND ma_sv <> ?", A);
+        state("DU_DK_BC1");
+        hoiDong("BC1", "DA_CONG_BO", 3);
+        db.update("UPDATE de_tai SET ma_gvpb = '24NGV' WHERE ma_de_tai = 930");
+        db.update("INSERT INTO yeu_cau_doi_de_tai (ma_de_tai, ten_cu, ten_moi, ly_do, trang_thai) VALUES (930,'x','y','z','CHO_KHOA')");
+        assertTrue(tin(send(gvu, 200, "/course-registration/" + A + "/withdraw", Map.of("ly_do", "Rieng tu"))).contains("đề tài đã dừng"));
+        String t = nhan(A, "GV_DUNG", "24NGV", "GV_TUAN", "GV_HA", "GV_NAM");
+        assertTrue(t.contains("đề tài đã dừng") && !t.contains("Rieng tu"), t);
+        assertEquals("THOI_LAM|0|0|TU_CHOI", db.queryForObject("SELECT concat_ws('|', trang_thai_de_tai, (SELECT count(*) FROM phan_bo_de_tai_hoi_dong WHERE ma_de_tai = 930), "
+                + "(SELECT count(*) FROM thanh_vien_nhom WHERE ma_nhom = 930), (SELECT trang_thai FROM yeu_cau_doi_de_tai WHERE ma_de_tai = 930)) FROM de_tai WHERE ma_de_tai = 930", String.class));
+        assertTrue(chuong(ct).contains("vì không còn ai làm"));
+        assertEquals("THOI_LAM", deTai(gvu).get("trang_thai_de_tai").asText());
+        send(gvu, 409, "/groups/930/add-member", Map.of("ma_sv", D));
+        assertEquals(0L, nhomRepo.demTrongDot("DOT-2026-1", "GV_DUNG", 0L), "không tính vào định mức");
+        // ghi nhầm thì vẫn rà soát lại được để xếp nhóm khác
+        send(gvu, 200, "/course-registration/" + A + "/review", Map.of("eligible", true));
     }
 
     @Test

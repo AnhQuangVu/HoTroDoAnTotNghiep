@@ -42,6 +42,7 @@ class LuongHoanBaoVeTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
+    @Autowired vn.edu.hou.fit.doan.tracuu.ReminderService reminders;
 
     private String a, b, tk, ct, tbm, bcn, gvu;
 
@@ -150,8 +151,9 @@ class LuongHoanBaoVeTest {
         // bạn đã đạt được ký, khóa điểm trước; đề tài vẫn mở cho người được hoãn
         send(bcn, 200, "/grades/sign", Map.of());
         assertEquals("true|false", row(B, "bcn_ky_duyet::text") + "|" + row(A, "bcn_ky_duyet::text"));
-        db.update("INSERT INTO xac_nhan_chinh_sua_bm11 (ma_de_tai, noi_dung_da_sua, tep_bao_cao_luu_chieu_url, xac_nhan_gvhd, xac_nhan_thu_ky_hd, giao_vu_nhan_luu_chieu) VALUES (920,'x','/api/files/x.pdf',true,true,true)");
+        daNhanLuuChieu(B);
         send(gvu, 409, "/topics/920/lock-grades", Map.of()); // chưa đối chiếu bản giấy
+        assertEquals("[\"" + B + "\"]", state(gvu).at("/phan_bo_de_tai_hoi_dong/0/sv_du_cham").toString(), "Giáo vụ thấy điểm từng người để đối chiếu");
         send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
         send(gvu, 200, "/topics/920/lock-grades", Map.of());
         assertEquals("true|false", row(B, "da_khoa_so_hoc_phan::text") + "|" + row(A, "da_khoa_so_hoc_phan::text"));
@@ -183,9 +185,9 @@ class LuongHoanBaoVeTest {
         send(tbm, 409, "/councils", hoiDong(46)); // không có lần ba
         send(gvu, 200, "/councils/" + hd3 + "/topics/920/verify-hardcopy", Map.of("approve", true));
         send(bcn, 200, "/grades/sign", Map.of());
-        // A đạt ở lần 2 (4,2 điểm) nên bản chỉnh sửa phải được xác nhận lại
-        send(gvu, 409, "/topics/920/lock-grades", Map.of());
-        db.update("UPDATE xac_nhan_chinh_sua_bm11 SET xac_nhan_gvhd = true, xac_nhan_thu_ky_hd = true, giao_vu_nhan_luu_chieu = true WHERE ma_de_tai = 920");
+        // A đạt ở lần 2 (4,2 điểm) nên phải nộp bản chỉnh sửa của mình
+        assertTrue(send(gvu, 409, "/topics/920/lock-grades", Map.of()).contains("3 xác nhận"));
+        daNhanLuuChieu(A);
         send(gvu, 200, "/topics/920/lock-grades", Map.of());
         assertEquals("HOAN_THANH_LUU_CHIEU", topic());
     }
@@ -206,6 +208,29 @@ class LuongHoanBaoVeTest {
         denNgay(hd);
         send(tk, 200, "/councils/" + hd + "/topics/920/scores", Map.of("scores", Map.of(A, d, B, d)));
         assertEquals("DAT|DAT", row(A, "ket_qua_bao_ve") + "|" + row(B, "ket_qua_bao_ve"));
+    }
+
+    @Test
+    void banDaDatKhoaSoTruocKhongChoBanBoBaoVe() throws Exception {
+        send(tk, 200, DIEM, Map.of("scores", diem(B, 8).get("scores"), "vang_bao_ve", Map.of(A, true), "noi_dung_hoi_dap", "A vang mat"));
+        send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
+        send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
+        assertEquals("[\"" + A + "\"]", state(gvu).at("/de_tai/0/sv_chua_ket_qua").toString());
+        send(bcn, 200, "/grades/sign", Map.of());
+        assertEquals("true|false", row(B, "bcn_ky_duyet::text") + "|" + row(A, "bcn_ky_duyet::text"));
+        send(gvu, 409, "/topics/920/lock-grades", Map.of()); // B chưa nộp lưu chiểu
+        daNhanLuuChieu(B);
+        send(gvu, 200, "/topics/920/lock-grades", Map.of());
+        assertEquals("true|false", row(B, "da_khoa_so_hoc_phan::text") + "|" + row(A, "da_khoa_so_hoc_phan::text"));
+        assertTrue(send(gvu, 409, "/topics/920/lock-grades", Map.of()).contains("đang chờ bảo vệ"));
+        // A vẫn còn quyền bảo vệ lần 2
+        long hd = json.readTree(send(tbm, 200, "/councils", hoiDong(30))).at("/data/ma_hd").asLong();
+        send(bcn, 200, "/councils/" + hd + "/topics/920/postpone", Map.of("ly_do", "A bo han"));
+        db.update("UPDATE hoi_dong SET ca_hop = ca_hop - interval '46 days' WHERE ma_hd = 920");
+        send(bcn, 200, "/grades/sign", Map.of());
+        send(gvu, 200, "/topics/920/lock-grades", Map.of());
+        assertEquals("DAT|true|KHONG_DAT|true", row(B, "ket_qua_bao_ve, da_khoa_so_hoc_phan::text") + "|" + row(A, "ket_qua_bao_ve, da_khoa_so_hoc_phan::text"));
+        assertEquals("HOAN_THANH_LUU_CHIEU", topic());
     }
 
     @Test
@@ -244,26 +269,81 @@ class LuongHoanBaoVeTest {
         send(a, 409, DON, Map.of("ly_do", "Om")); // hội đồng đã chấm thì không xin hoãn được nữa
     }
 
+    private void daNhanLuuChieu(String sv) {
+        db.update("INSERT INTO xac_nhan_chinh_sua_bm11 (ma_de_tai, noi_dung_da_sua, tep_bao_cao_luu_chieu_url, xac_nhan_gvhd, xac_nhan_thu_ky_hd, giao_vu_nhan_luu_chieu) SELECT 920,'x','/api/files/x.pdf',true,true,true "
+                + "WHERE NOT EXISTS (SELECT 1 FROM xac_nhan_chinh_sua_bm11 WHERE ma_de_tai = 920)");
+        db.update("UPDATE diem_hoc_phan_sv SET xac_nhan_chinh_sua = 'XONG' WHERE ma_de_tai = 920 AND ma_sv = ?", sv);
+    }
+
+    /** Bạn đã đạt và đã xong bản chỉnh sửa không bị buổi sau của bạn cùng nhóm kéo lại; bạn bảo vệ sau nộp bản riêng. */
     @Test
-    void buoiSauPhaiXacNhanChinhSuaLai() throws Exception {
+    void buoiSauKhongKeoLaiBanDaXong() throws Exception {
         int truoc = soLanBaoKyLai();
+        Map<String, Object> ban = Map.of("noi_dung_da_sua", "Da sua", "tep_bao_cao_luu_chieu_url", "/api/files/x.pdf");
         send(a, 200, DON, Map.of("ly_do", "Om"));
         send(bcn, 200, "/councils/postpone-requests/" + don(A) + "/decide", Map.of("approve", true));
         send(tk, 200, DIEM, diem(B, 8));
         send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
         send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
-        db.update("INSERT INTO xac_nhan_chinh_sua_bm11 (ma_de_tai, noi_dung_da_sua, tep_bao_cao_luu_chieu_url, xac_nhan_gvhd, xac_nhan_thu_ky_hd, giao_vu_nhan_luu_chieu) VALUES (920,'x','/api/files/x.pdf',true,true,true)");
+        send(b, 200, "/topics/920/bm11", ban);
+        kyBanChinhSua();
+        assertEquals("XONG", row(B, "xac_nhan_chinh_sua"));
+        send(b, 409, "/topics/920/bm11", ban); // đã xong thì không nộp lại
+        assertTrue(state(gvu).at("/de_tai/0/sv_khoa_so_duoc").isEmpty(), "Khoa chưa ký điểm");
+
         long hd = json.readTree(send(tbm, 200, "/councils", hoiDong(20))).at("/data/ma_hd").asLong();
         db.update("UPDATE hoi_dong SET trang_thai = 'DA_CONG_BO' WHERE ma_hd = ?", hd);
-        Map<String, Object> in = new HashMap<>(diem(A, 8));
-        in.put("yeu_cau_chinh_sua", "Bo sung chuong 3");
         denNgay(hd);
-        send(tk, 200, "/councils/" + hd + "/topics/920/scores", in);
-        send(ct, 200, "/councils/" + hd + "/topics/920/chair-sign", Map.of());
+        send(tk, 200, "/councils/" + hd + "/topics/920/scores", diem(A, 8));
+        // biên bản buổi sau chưa ký: A chờ, còn B vẫn được Khoa ký và khóa sổ
+        assertEquals("true|false", state(a).at("/de_tai/0/cho_ky_bien_ban").asText() + "|" + state(b).at("/de_tai/0/cho_ky_bien_ban").asText());
+        assertEquals("DA_BAO_VE_CHO_SUA", state(b).at("/de_tai/0/trang_thai_de_tai").asText());
+        assertEquals("XONG|", row(B, "xac_nhan_chinh_sua") + "|" + row(A, "xac_nhan_chinh_sua"));
+        assertEquals(truoc, soLanBaoKyLai());
         send(bcn, 200, "/grades/sign", Map.of());
-        assertEquals("false|false|false|Bo sung chuong 3", db.queryForObject("SELECT concat_ws('|', xac_nhan_gvhd::text, xac_nhan_thu_ky_hd::text, giao_vu_nhan_luu_chieu::text, yeu_cau_sua_tiep) FROM xac_nhan_chinh_sua_bm11 WHERE ma_de_tai = 920", String.class));
+        assertEquals("[\"" + B + "\"]", state(gvu).at("/de_tai/0/sv_khoa_so_duoc").toString());
+        send(gvu, 200, "/topics/920/lock-grades", Map.of());
+        assertEquals("true|false", row(B, "da_khoa_so_hoc_phan::text") + "|" + row(A, "da_khoa_so_hoc_phan::text"));
+        assertEquals("DA_BAO_VE_CHO_SUA", topic());
+
+        send(ct, 200, "/councils/" + hd + "/topics/920/chair-sign", Map.of());
+        send(gvu, 200, "/councils/" + hd + "/topics/920/verify-hardcopy", Map.of("approve", true));
+        send(bcn, 200, "/grades/sign", Map.of());
+        send(gvu, 409, "/topics/920/lock-grades", Map.of()); // A chưa nộp bản chỉnh sửa
+        db.update("UPDATE dot_do_an SET han_chinh_sua_bm11 = CURRENT_DATE + 1 WHERE ma_dot = 'DOT-2026-1'");
+        var nhac = reminders.pending(n -> n == 1, false);
+        assertTrue(nhac.getOrDefault(A, List.of()).toString().contains("Nộp bản chỉnh sửa"), nhac.toString());
+        assertFalse(nhac.getOrDefault(B, List.of()).toString().contains("Nộp bản chỉnh sửa"), "đã xong thì không nhắc");
+        send(a, 200, "/topics/920/bm11", ban);
+        assertEquals("DANG_XET", row(A, "xac_nhan_chinh_sua"));
+        kyBanChinhSua();
+        send(gvu, 200, "/topics/920/lock-grades", Map.of());
+        assertEquals("HOAN_THANH_LUU_CHIEU", topic());
+    }
+
+    private void kyBanChinhSua() throws Exception {
+        String ky = "/bm11/" + db.queryForObject("SELECT ma_bm11 FROM xac_nhan_chinh_sua_bm11 WHERE ma_de_tai = 920", Long.class) + "/sign";
+        send(login("GV_DUNG", "GV"), 200, ky, Map.of("who", "gvhd", "approve", true));
+        send(tk, 200, ky, Map.of("who", "tk", "approve", true));
+        send(gvu, 200, ky, Map.of("who", "gvu"));
+    }
+
+    /** Sửa điểm của chính người đã nộp bản chỉnh sửa thì bản đó phải xác nhận lại. */
+    @Test
+    void suaDiemThiXacNhanLaiBanChinhSua() throws Exception {
+        int truoc = soLanBaoKyLai();
+        Map<String, Object> d = Map.of("GV_NAM", 8, "GV_HA", 8, "GV_TUAN", 8), hai = Map.of("scores", Map.of(A, d, B, d), "noi_dung_hoi_dap", "Hoi dap");
+        send(tk, 200, DIEM, hai);
+        send(ct, 200, "/councils/920/topics/920/chair-sign", Map.of());
+        send(a, 200, "/topics/920/bm11", Map.of("noi_dung_da_sua", "Da sua", "tep_bao_cao_luu_chieu_url", "/api/files/x.pdf"));
+        assertEquals("DANG_XET|DANG_XET", row(A, "xac_nhan_chinh_sua") + "|" + row(B, "xac_nhan_chinh_sua"));
+        db.update("UPDATE xac_nhan_chinh_sua_bm11 SET xac_nhan_gvhd = true WHERE ma_de_tai = 920");
+        send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", false, "ly_do", "Ban giay ghi khac"));
+        Map<String, Object> lai = new HashMap<>(hai);
+        lai.put("yeu_cau_chinh_sua", "Bo sung chuong 3");
+        send(tk, 200, DIEM, lai);
         assertEquals(truoc + 1, soLanBaoKyLai());
-        send(gvu, 409, "/topics/920/lock-grades", Map.of());
+        assertEquals("false|Bo sung chuong 3", db.queryForObject("SELECT xac_nhan_gvhd::text || '|' || yeu_cau_sua_tiep FROM xac_nhan_chinh_sua_bm11 WHERE ma_de_tai = 920", String.class));
     }
 
     @Test

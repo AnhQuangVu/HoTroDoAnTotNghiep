@@ -69,7 +69,7 @@ const AUDIT_LABELS = {
   KY_BANG_DIEM: 'Ký duyệt bảng điểm', KHOA_SO_HOC_PHAN: 'Khóa sổ học phần',
   KET_LUAN_KHONG_DU_DK: 'Kết luận không đủ điều kiện bảo vệ', KET_LUAN_KHONG_CHO_BAO_VE: 'Kết luận không cho bảo vệ',
   YEU_CAU_BO_SUNG_HO_SO: 'Yêu cầu bổ sung hồ sơ bảo vệ', YEU_CAU_BO_SUNG_BC1: 'Yêu cầu bổ sung báo cáo BC1', YEU_CAU_BO_SUNG_BC2: 'Yêu cầu bổ sung báo cáo BC2',
-  GHI_NHAN_SAI_LECH: 'Ghi nhận sai lệch biên bản giấy', GIAI_THE_NHOM: 'Giải thể nhóm', THOI_LAM_DO_AN: 'Ghi nhận thôi làm đồ án',
+  GHI_NHAN_SAI_LECH: 'Ghi nhận sai lệch biên bản giấy', GIAI_THE_NHOM: 'Giải thể nhóm', RUT_DE_TAI_DUNG: 'Rút đề tài đã dừng khỏi buổi họp', THOI_LAM_DO_AN: 'Ghi nhận thôi làm đồ án',
   CHUYEN_VAI_TRO: 'Chuyển vai trò', LAP_HOI_DONG_UC10A: 'Lập hội đồng',
   PHE_DUYET_HOI_DONG_UC10B: 'Phê duyệt hội đồng', XEP_PHONG_CONG_BO: 'Xếp phòng & công bố lịch',
 }

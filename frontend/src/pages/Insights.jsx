@@ -13,7 +13,7 @@ export default function Insights({ state }) {
   const topics = (state.de_tai || []).filter((t) => groups.some((g) => g.ma_nhom === t.ma_nhom && mine(g.ma_bo_mon)))
   // sinh viên thường chưa ghi bộ môn: đã có nhóm thì tính theo bộ môn của nhóm
   const deptOf = (u) => groups.find((g) => g.thanh_vien.some((m) => m.ma_sv === u.ma_nd))?.ma_bo_mon || u.ma_bo_mon
-  const students = people.filter((u) => u.dk_ma_dot === dot && mine(deptOf(u)))
+  const students = people.filter((u) => u.dk_ma_dot === dot && u.dk_trang_thai !== 'THOI_LAM' && mine(deptOf(u)))
   const inGroup = new Set(groups.flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
   const withTopic = new Set(groups.filter((g) => topics.some((t) => t.ma_nhom === g.ma_nhom)).flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
   const noGroup = students.filter((u) => !inGroup.has(u.ma_nd)).length
@@ -36,7 +36,7 @@ export default function Insights({ state }) {
     const count = (lo, hi) => scores.filter((d) => d.diem_tong_ket >= lo && d.diem_tong_ket < hi).length
     return {
       bo_mon: b.ten_bo_mon, tong: scores.length, kem: count(0, 4), trung_binh: count(4, 6.5), kha: count(6.5, 8), gioi: count(8, 11),
-      dat: percent(scores.length - count(0, 4), scores.length),
+      dat: percent(scores.filter((d) => d.ket_qua_bao_ve === 'DAT').length, scores.length), // hội đồng kết luận không đạt thì điểm trên 4 vẫn là không đạt,
     }
   })
 

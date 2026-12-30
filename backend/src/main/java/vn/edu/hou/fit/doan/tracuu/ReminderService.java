@@ -39,7 +39,7 @@ public class ReminderService {
     private final NopSanPhamDotRepo submissions;
     private final HoSoBaoVeRepo dossiers;
     private final NhanXetRepo reviews;
-    private final XacNhanChinhSuaRepo corrections;
+    private final DiemHocPhanRepo scores;
     private final HoiDongRepo councils;
     private final PhanBoDeTaiRepo slots;
     private final ThanhVienHoiDongRepo seats;
@@ -48,7 +48,7 @@ public class ReminderService {
     private final JavaMailSenderImpl mail;
 
     public ReminderService(DotDoAnRepo cohorts, NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, NhomSvRepo groups, ThanhVienNhomRepo members, DeTaiRepo topics,
-                           NopSanPhamDotRepo submissions, HoSoBaoVeRepo dossiers, NhanXetRepo reviews, XacNhanChinhSuaRepo corrections,
+                           NopSanPhamDotRepo submissions, HoSoBaoVeRepo dossiers, NhanXetRepo reviews, DiemHocPhanRepo scores,
                            HoiDongRepo councils, PhanBoDeTaiRepo slots, ThanhVienHoiDongRepo seats,
                            @Value("${app.smtp.host:}") String host, @Value("${app.smtp.port:587}") int port,
                            @Value("${app.smtp.user:}") String user, @Value("${app.smtp.password:}") String password,
@@ -63,7 +63,7 @@ public class ReminderService {
         this.submissions = submissions;
         this.dossiers = dossiers;
         this.reviews = reviews;
-        this.corrections = corrections;
+        this.scores = scores;
         this.councils = councils;
         this.slots = slots;
         this.seats = seats;
@@ -171,9 +171,9 @@ public class ReminderService {
             if (rank == 2 && !submitted1.contains(t.maDeTai)) teamTask.accept(due(d.hanNopBc1, daysLeft), "Nộp báo cáo giữa kỳ (BC1)");
             if (rank == 3 && !submitted2.contains(t.maDeTai)) teamTask.accept(due(d.hanNopBc2, daysLeft), "Nộp báo cáo chuyên môn (BC2)");
             if (rank == 4 && dossiers.findByMaDeTai(t.maDeTai).isEmpty()) teamTask.accept(due(d.hanNopHoSoBv, daysLeft), "Nộp hồ sơ bảo vệ");
-            if ("DA_BAO_VE_CHO_SUA".equals(t.trangThaiDeTai) && corrections.findByMaDeTai(t.maDeTai).isEmpty()) {
-                teamTask.accept(due(d.hanChinhSuaBm11, daysLeft), "Nộp bản chỉnh sửa và giấy xác nhận chỉnh sửa");
-            }
+            // từng bạn đã đạt mà chưa nộp; bạn đã nộp hoặc còn chờ bảo vệ thì không nhắc
+            if ("DA_BAO_VE_CHO_SUA".equals(t.trangThaiDeTai)) due(d.hanChinhSuaBm11, daysLeft).ifPresent(h -> scores.findByMaDeTai(t.maDeTai).stream()
+                    .filter(x -> "DAT".equals(x.ketQuaBaoVe) && x.xacNhanChinhSua == null).forEach(x -> add.accept(x.maSv, "Nộp bản chỉnh sửa và giấy xác nhận chỉnh sửa – hạn " + h)));
             if (rank >= 4 && rank <= 5 && !"KHONG_DU_DK".equals(t.trangThaiDeTai)) {
                 due(d.hanBaoVe, daysLeft).ifPresent(h -> {
                     if (t.maGvpb != null && reviews.findByMaDeTaiAndLoaiPhieu(t.maDeTai, "BM08_GVPB").isEmpty()) {

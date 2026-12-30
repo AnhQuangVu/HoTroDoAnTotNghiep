@@ -20,17 +20,19 @@ public class NhapDangKyService {
     private final NguoiDungVaiTroRepo userRoles;
     private final DonBm01Repo petitions;
     private final TopicRules rules;
+    private final vn.edu.hou.fit.doan.hoidong.HoiDongService hoiDong;
     private final PasswordEncoder passwords;
     private final ReminderService mail;
     private final AuditService audit;
     private final Me me;
 
-    public NhapDangKyService(NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, DonBm01Repo petitions, TopicRules rules, PasswordEncoder passwords,
+    public NhapDangKyService(NguoiDungRepo users, NguoiDungVaiTroRepo userRoles, DonBm01Repo petitions, TopicRules rules, vn.edu.hou.fit.doan.hoidong.HoiDongService hoiDong, PasswordEncoder passwords,
                              ReminderService mail, AuditService audit, Me me) {
         this.users = users;
         this.userRoles = userRoles;
         this.petitions = petitions;
         this.rules = rules;
+        this.hoiDong = hoiDong;
         this.passwords = passwords;
         this.mail = mail;
         this.audit = audit;
@@ -122,10 +124,12 @@ public class NhapDangKyService {
                 r.nguoiCap = me.id();
                 userRoles.save(r);
             }
+            String dotKhac = taoMoi ? null : hoiDong.dotKhac(u.maNd, maDot);
+            if (dotKhac != null) canhBao.add(dong + "cần xem lại, " + dotKhac + ".");
             if (!d.canhBao().isEmpty()) canhBao.add(dong + String.join("; ", d.canhBao()) + ".");
         }
         audit.log("NHAP_DANH_SACH_DANG_KY", "nguoi_dung", maDot, null, Map.of("tao_moi", moi, "cap_nhat", capNhat, "loi", loi.size()));
-        String message = "Đã nhập " + (moi + capNhat) + " sinh viên (" + moi + " tài khoản mới)"
+        String message = "Đã nhập " + (moi + capNhat) + " sinh viên (" + moi + " sinh viên mới, chưa gửi tài khoản)"
                 + (nopLai > 0 ? ", " + nopLai + " lần nộp lại lấy lần sau cùng" : "")
                 + (giuNguyen > 0 ? ", " + giuNguyen + " sinh viên Khoa đã duyệt được giữ nguyên" : "")
                 + (loi.isEmpty() ? "." : ", " + loi.size() + " dòng lỗi không nhập.");

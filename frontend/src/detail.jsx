@@ -76,7 +76,7 @@ export default function TopicDetail({ topic, state }) {
         <div className="panel-body topic-detail">
           {open && (
             <>
-              <Stepper status={topic.trang_thai_de_tai} />
+              {topic.trang_thai_de_tai === 'THOI_LAM' ? <p className="note muted">Nhóm không còn ai làm nên đề tài đã dừng.</p> : <Stepper status={topic.trang_thai_de_tai} />}
               <table className="grid facts">
                 <tbody>
                   <tr><th scope="row">Trạng thái</th><td><span className={'badge ' + (badge(topic.trang_thai_de_tai)?.[1] || 'slate')}>{badge(topic.trang_thai_de_tai)?.[0] || topic.trang_thai_de_tai}</span></td>

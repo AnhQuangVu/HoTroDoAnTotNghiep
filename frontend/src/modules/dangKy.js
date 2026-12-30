@@ -15,7 +15,7 @@ const lecturersWithLoad = (s) => {
 // môn còn thiếu so với môn đã đăng ký, để quyết định sinh viên có kịp đủ điều kiện không
 const readCourses = (s, v) => {
   const u = candidates(s).find((x) => x.ma_nd === (v.id || v.ma_sv))
-  return u ? { lines: [['Tín chỉ tích lũy', u.so_tc_tich_luy], ['Môn chưa học', u.dk_mon_chua_hoc], ['Môn đã đăng ký trong kỳ 2', u.dk_mon_dang_ky]] } : null
+  return u ? { lines: [['Tín chỉ tích lũy', u.so_tc_tich_luy], ['Môn chưa học', u.dk_mon_chua_hoc], ['Môn đã đăng ký trong kỳ 2', u.dk_mon_dang_ky], ['Cần xem lại', u.dot_khac]] } : null
 }
 // Đề cương bản mới nhất, hiện trong hộp thoại duyệt để đọc trước khi quyết định
 const readOutline = (s, v) => {
@@ -74,8 +74,14 @@ const outline = (s, id) => {
   return { ten_de_tai: t.ten_de_tai || '', muc_tieu: t.muc_tieu || '', pham_vi: t.pham_vi || '', cong_nghe: t.cong_nghe || '' }
 }
 
+// thành viên các đề tài đợt trước chưa xong; mỗi dòng mang đợt của nhóm, không phải đợt đang đăng ký
+const unfinished = (s) => (s.nhom_sv || []).filter((g) => g.ma_dot !== s.dot_do_an?.ma_dot).flatMap((g) => {
+  const t = s.de_tai?.find((x) => x.ma_nhom === g.ma_nhom)
+  return g.thanh_vien.filter((m) => !s.diem_hoc_phan_sv?.some((d) => d.ma_de_tai === t?.ma_de_tai && d.ma_sv === m.ma_sv && d.da_khoa_so_hoc_phan))
+    .map((m) => ({ ...s.nguoi_dung?.find((u) => u.ma_nd === m.ma_sv), dk_ma_dot: g.ma_dot, dk_trang_thai: null, ten_nhom: g.ten_nhom, ten_de_tai_cu: t?.ten_de_tai }))
+})
 // sinh viên Khoa đã duyệt mà chưa được gửi tài khoản
-const waitingAccount = (s) => approved(s).filter((u) => !u.da_cap_tai_khoan)
+export const waitingAccount = (s) => approved(s).filter((u) => !u.da_cap_tai_khoan)
 const myDepartment = (s) => s.bo_mon?.find((b) => b.ma_bo_mon === s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)?.ma_bo_mon)
 const myQuota = (s) => ({ ma_bo_mon: myDepartment(s)?.ma_bo_mon || '', value: String(myDepartment(s)?.dinh_muc_de_xuat ?? '') })
 export const pendingQuotas = (s) => (s.bo_mon || []).filter((b) => b.dinh_muc_de_xuat !== b.dinh_muc_duyet)
@@ -126,6 +132,7 @@ export const dangKy = {
     { ...candidateTable, rows: (s) => (s.activeRole === 'GVU' ? candidates(s).filter((u) => !ineligible(s).includes(u)) : candidates(s)) },
     { ...candidateTable, title: 'Sinh viên chưa đủ điều kiện', roles: ['GVU'], tab: 'thieu', rows: ineligible,
       cols: [['Mã', 'ma_nd'], ['Họ tên', 'ho_ten'], ['Điều kiện còn thiếu', 'dk_ghi_chu'], ['Lớp', 'lop_hanh_chinh'], ['Tín chỉ', 'so_tc_tich_luy'], ['Môn chưa học', 'dk_mon_chua_hoc'], ['Đủ học phí', 'hoc_phi_ok'], ['Không kỷ luật', 'ky_luat_ok'], ['Email', 'email'], ['Đã có tài khoản', 'da_cap_tai_khoan']] },
+    { ...candidateTable, title: 'Sinh viên đợt trước chưa xong', roles: ['GVU'], rows: unfinished, cols: [['Mã', 'ma_nd'], ['Họ tên', 'ho_ten'], ['Đợt', 'dk_ma_dot'], ['Nhóm', 'ten_nhom'], ['Đề tài', 'ten_de_tai_cu'], ['Lớp', 'lop_hanh_chinh']] },
     { title: 'Đơn xét riêng', kind: 'bm01', rows: (s) => s.don_bm01, cols: [['Sinh viên', 'ma_sv'], ['GVHD dự kiến', 'ma_gvhd_du_kien'], ['Lý do', 'ly_do'], ['Trạng thái', 'trang_thai'], ['Lý do từ chối', 'ly_do_tu_choi']] },
     { title: 'Nhóm sinh viên', kind: 'group', rows: (s) => s.nhom_sv, cols: [['Nhóm', 'ten_nhom'], ['Sinh viên', (r) => r.members_list], ['Đề tài', (r) => r.topic_text], ['Nguyện vọng', (r) => r.wishes_text], ['GVHD', (r) => r.gvhd_text], ['Trạng thái', 'trang_thai_nhom']] },
     { title: 'Đề tài', kind: 'topic', rows: (s) => s.de_tai, cols: [['Tên đề tài', 'ten_de_tai'], ['Nhóm', 'ten_nhom'], ['Sinh viên', (r) => r.members_list], ['Trạng thái', 'trang_thai_de_tai'], ['Loại', 'loai_hoc_phan'], ['Trùng (%)', 'ty_le_trung_ai']] },
@@ -232,13 +239,13 @@ export const dangKy = {
     { title: 'Rà soát điều kiện tham gia', submitLabel: 'Lưu kết quả rà soát', roles: ['GVU'], read: readCourses, warn: (s, v) => { const u = candidates(s).find((x) => x.ma_nd === v.id); return u?.dk_trang_thai === 'THOI_LAM' ? `Bạn này đã được ghi nhận thôi làm đồ án: ${u.dk_ghi_chu}.` : u?.dk_ghi_chu || '' }, path: (v) => `/course-registration/${v.id}/review`, fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), approve('Kết quả (tín chỉ, môn bắt buộc, học phí, kỷ luật)', { name: 'eligible', yes: 'Đủ điều kiện', no: 'Không đủ điều kiện' }), Opt('ghi_chu', 'Điều kiện còn thiếu', { type: 'textarea' })], body: without('id') },
     { title: 'Ghi nhận thôi làm đồ án', submitLabel: 'Ghi nhận', roles: ['GVU'], path: (v) => `/course-registration/${v.id}/withdraw`,
       warn: (s, v) => {
-        const g = s.nhom_sv?.find((x) => x.thanh_vien.some((m) => m.ma_sv === v.id))
-        return !g ? 'Sinh viên này sẽ không được xếp nhóm nữa.' : g.thanh_vien.length === 1 ? s.de_tai?.some((t) => t.ma_nhom === g.ma_nhom) ? `${g.ten_nhom} chỉ còn bạn này và đã có đề tài nên chưa ghi nhận được. Hãy liên hệ Ban Chủ nhiệm Khoa.` : `${g.ten_nhom} chỉ còn bạn này nên sẽ bị giải thể.` : 'Sinh viên này sẽ ra khỏi nhóm, các bạn còn lại làm tiếp.'
+        const g = s.nhom_sv?.find((x) => x.ma_dot === (v.ma_dot || s.dot_do_an?.ma_dot) && x.thanh_vien.some((m) => m.ma_sv === v.id))
+        return !g ? 'Sinh viên này sẽ không được xếp nhóm nữa.' : g.thanh_vien.length === 1 ? s.de_tai?.some((t) => t.ma_nhom === g.ma_nhom) ? `${g.ten_nhom} chỉ còn bạn này nên đề tài sẽ dừng hẳn và không mở lại được. Ghi nhầm thì phải lập nhóm mới, làm lại từ đề cương. Bài đã nộp vẫn giữ để tra cứu.` : `${g.ten_nhom} chỉ còn bạn này nên sẽ bị giải thể.` : 'Sinh viên này sẽ ra khỏi nhóm, các bạn còn lại làm tiếp.'
       },
-      confirmSubmit: (v, s) => `Ghi nhận ${person(s, v.id)} thôi làm đồ án? Đưa trở lại nhóm sau khi đề cương đã duyệt thì không được.`,
-      fields: [Sel('id', 'Sinh viên', (s) => candidates(s).map(label)), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
+      confirmSubmit: (v, s) => `Ghi nhận ${person(s, v.id)} thôi làm đồ án${v.ma_dot && v.ma_dot !== s.dot_do_an?.ma_dot ? ` ở đợt ${v.ma_dot}` : ''}? Đưa trở lại nhóm sau khi đề cương đã duyệt thì không được.`,
+      fields: [Sel('id', 'Sinh viên', (s) => [...candidates(s), ...unfinished(s)].map(label)), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
     { title: 'Duyệt sinh viên đủ điều kiện', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readCourses, path: () => '/course-registration/approve', fields: [Sel('ma_sv', 'Sinh viên', (s) => candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').map(label)), approve('Quyết định', { yes: 'Duyệt', no: 'Không duyệt' }), Opt('ghi_chu', 'Lý do (khi không duyệt)', { type: 'textarea' })] },
-    { title: 'Duyệt tất cả đủ điều kiện', submitLabel: 'Duyệt tất cả', when: (s) => candidates(s).some((u) => u.dk_trang_thai === 'DU_DK'), confirm: 'Thao tác này sẽ duyệt toàn bộ sinh viên đang ở trạng thái Đủ điều kiện.', warn: (s) => `Có ${candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').length} sinh viên sẽ được duyệt.`, roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
+    { title: 'Duyệt tất cả đủ điều kiện', submitLabel: 'Duyệt tất cả', when: (s) => candidates(s).some((u) => u.dk_trang_thai === 'DU_DK'), confirm: 'Thao tác này sẽ duyệt toàn bộ sinh viên đang ở trạng thái Đủ điều kiện.', warn: (s) => { const list = candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK'), check = list.filter((u) => u.dot_khac); return `Có ${list.length} sinh viên sẽ được duyệt.${check.length ? ` Cần xem lại: ${check.map((u) => `${u.ho_ten} (${u.dot_khac})`).join('; ')}.` : ''}` }, roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
     { title: 'Phê duyệt đề tài', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readOutline,
       warn: (s, v) => {
         const t = topic(s, v.id), g = s.nhom_sv?.find((x) => x.ma_nhom === t?.ma_nhom), min = shortOf(s, g)

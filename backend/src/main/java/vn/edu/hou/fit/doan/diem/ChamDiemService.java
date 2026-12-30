@@ -250,10 +250,12 @@ public class ChamDiemService {
         b.kyChuTich = false;
         minutes.save(b);
         h.trangThai = "DA_NHAP_BIEN_BAN";
-        if (defense && passed > 0) {
-            // Giấy xác nhận chỉnh sửa nộp trước buổi này chưa gồm yêu cầu của buổi này nên phải xác nhận lại.
+        if (defense) {
+            // Sửa điểm của người đã nộp bản chỉnh sửa thì bản đó phải xác nhận lại. Bạn cùng nhóm bảo vệ buổi sau thì nộp bản riêng, không kéo theo người đã xong.
             String yeuCau = b.yeuCauChinhSua;
-            corrections.findByMaDeTai(maDeTai).ifPresent(x -> {
+            var daNop = team.stream().map(sv -> rules.score(maDeTai, sv)).filter(d -> d.xacNhanChinhSua != null).toList();
+            daNop.forEach(d -> d.xacNhanChinhSua = "DAT".equals(d.ketQuaBaoVe) ? "DANG_XET" : null);
+            if (!daNop.isEmpty()) corrections.findByMaDeTai(maDeTai).ifPresent(x -> {
                 if (x.xacNhanGvhd || x.xacNhanThuKyHd || x.giaoVuNhanLuuChieu) audit.log("XAC_NHAN_LAI_BAN_SUA", "de_tai", maDeTai, null, Map.of("ten_hd", h.tenHd));
                 x.xacNhanGvhd = false;
                 x.xacNhanThuKyHd = false;
@@ -334,6 +336,6 @@ public class ChamDiemService {
                 .allMatch(p -> minutes.findByMaHdAndMaDeTai(maHd, p.maDeTai).map(x -> x.giaoVuDoiChieuBanCung).orElse(false));
         if (all) h.trangThai = "DA_DOI_CHIEU_BAN_CUNG";
         audit.log("DOI_CHIEU_BAN_CUNG_UC16", "bien_ban_hoi_dong", maHd + "-" + maDeTai, null, Map.of("giao_vu_doi_chieu_ban_cung", true));
-        return Res.ok("Đã đối chiếu biên bản bản cứng.");
+        return Res.ok("Đã đối chiếu biên bản với bản giấy.");
     }
 }

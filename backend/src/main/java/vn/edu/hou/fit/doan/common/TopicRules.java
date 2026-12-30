@@ -11,12 +11,15 @@ import vn.edu.hou.fit.doan.domain.*;
 @Service
 public class TopicRules {
     /** Thứ hạng giai đoạn của đề tài, dùng để chặn thao tác sai thứ tự quy trình. */
+    /** Người cuối cùng của nhóm đã thôi làm: đề tài dừng, chỉ còn để tra cứu. */
+    public static final String DA_DUNG = "THOI_LAM";
+
     private static final Map<String, Integer> RANK = Map.ofEntries(
             Map.entry("CHO_SUA_DE_CUONG", 1), Map.entry("MOI_DANG_KY", 1), Map.entry("CHO_KHOA_DUYET", 1),
             Map.entry("DA_PHAN_GVHD", 2), Map.entry("DANG_THUC_HIEN", 2), Map.entry("DU_DK_BC1", 2),
             Map.entry("DA_CHAM_BC1", 3), Map.entry("DU_DK_BC2", 3),
             Map.entry("DA_CHAM_BC2", 4), Map.entry("DU_DK_BAO_VE", 5), Map.entry("KHONG_DU_DK", 5),
-            Map.entry("DA_BAO_VE_CHO_SUA", 6), Map.entry("CHO_BAO_VE_LAI", 6), Map.entry("KHONG_DAT", 7), Map.entry("HOAN_THANH_LUU_CHIEU", 7));
+            Map.entry("DA_BAO_VE_CHO_SUA", 6), Map.entry("CHO_BAO_VE_LAI", 6), Map.entry("KHONG_DAT", 7), Map.entry(DA_DUNG, 7), Map.entry("HOAN_THANH_LUU_CHIEU", 7));
 
     public record Topic(DeTai dt, NhomSv nhom) {}
 
@@ -49,7 +52,7 @@ public class TopicRules {
 
     /** Tên nhóm đang có đề tài trùng y hệt tên này; null khi không trùng ai. */
     public String nhomTrungTen(long maDeTai, String ten) {
-        return topics.findAll().stream().filter(t -> t.maDeTai != maDeTai && cungTen(t.tenDeTai, ten)).findFirst()
+        return topics.findAll().stream().filter(t -> t.maDeTai != maDeTai && !DA_DUNG.equals(t.trangThaiDeTai) && cungTen(t.tenDeTai, ten)).findFirst()
                 .flatMap(t -> groups.findById(t.maNhom)).map(g -> g.tenNhom + " (đợt " + g.maDot + ")").orElse(null);
     }
 
@@ -77,6 +80,13 @@ public class TopicRules {
     public static boolean eligible(NguoiDung u) {
         return !Boolean.FALSE.equals(u.hocPhiOk) && !Boolean.FALSE.equals(u.kyLuatOk) && !Boolean.FALSE.equals(u.sucKhoeOk);
     }
+
+    /** Các nhóm của sinh viên ở những đợt khác. */
+    public List<NhomSv> nhomDotKhac(String sv, String maDot) {
+        return members.findByMaSv(sv).stream().filter(m -> !m.maDot.equals(maDot)).map(m -> groups.findById(m.maNhom).orElseThrow()).toList();
+    }
+
+    public DeTai topicOf(long maNhom) { return topics.findByMaNhom(maNhom).orElse(null); }
 
     public List<String> memberIds(long maNhom) { return members.findByMaNhom(maNhom).stream().map(m -> m.maSv).toList(); }
 

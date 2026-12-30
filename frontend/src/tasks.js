@@ -1,7 +1,7 @@
 // Việc đang chờ chính người đăng nhập, kèm hạn của đợt (FR-09.4: nhắc hạn trên màn hình).
 // Dùng lại điều kiện của nút trên từng dòng (rows.js), thêm điều kiện "chưa làm".
-import { cohortOf, defenseDay, closedOn, oldCohort, ROW_ACTIONS, shortOf, signable, toRedo, unreviewed } from './rows.js'
-import { canPetition, canRegister, pendingQuotas, ungrouped } from './modules/dangKy.js'
+import { cohortOf, defenseDay, closedOn, myRevision, needDiary, oldCohort, ROW_ACTIONS, shortOf, signable, toRedo, unreviewed, weekly } from './rows.js'
+import { canPetition, canRegister, pendingQuotas, ungrouped, waitingAccount } from './modules/dangKy.js'
 import { date } from './labels.js'
 import { needCouncil } from './modules/hoiDong.js'
 
@@ -28,6 +28,7 @@ const RULES = [
   // mỗi đề tài một việc, mở bài chờ lâu nhất
   ['Thực hiện đề tài', 'Xác nhận nhật ký tiến độ', 'Xác nhận nhật ký tiến độ', 'nop_san_pham_dot', (s, n) => unreviewed(s, n.ma_de_tai)[0]?.ma_nop === n.ma_nop, null],
   ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Sửa và nộp lại nhật ký tuần', 'de_tai', (s, t) => toRedo(s, t.ma_de_tai).length > 0, null, 'TUAN_BM04'],
+  ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Nộp nhật ký tuần', 'de_tai', needDiary, null, 'TUAN_BM04'],
   ['Thực hiện đề tài', 'Xét điều kiện sinh viên tham gia báo cáo', 'Xét điều kiện sinh viên tham gia BC1', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DANG_THUC_HIEN', 'han_nop_bc1'],
   ['Thực hiện đề tài', 'Xét điều kiện sinh viên tham gia báo cáo', 'Xét điều kiện sinh viên tham gia BC2', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DA_CHAM_BC1', 'han_nop_bc2'],
   ['Thực hiện đề tài', 'Nộp hồ sơ báo cáo', 'Nộp báo cáo giữa kỳ (BC1)', 'de_tai', (s, t) => t.trang_thai_de_tai === 'DU_DK_BC1' && (!submitted(s, t, 'BC1') || t.yeu_cau_bo_sung_bc), 'han_nop_bc1', 'BC1'],
@@ -51,7 +52,7 @@ const RULES = [
   ['Điểm', 'Nhập điểm và lập biên bản hội đồng', 'Nhập điểm và lập biên bản hội đồng', 'phan_bo_de_tai_hoi_dong', (s, p) => !scored(s, p), 'han_bao_ve'],
   ['Điểm', 'Ký xác nhận biên bản hội đồng', 'Ký xác nhận biên bản', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
   ['Điểm', 'Đối chiếu biên bản giấy', 'Đối chiếu biên bản giấy', 'phan_bo_de_tai_hoi_dong', null, 'han_bao_ve'],
-  ['Điểm', 'Nộp bản chỉnh sửa sau bảo vệ', 'Nộp bản chỉnh sửa sau bảo vệ', 'de_tai', (s, t) => !s.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === t.ma_de_tai && !x.yeu_cau_sua_tiep), 'han_chinh_sua_bm11'],
+  ['Điểm', 'Nộp bản chỉnh sửa sau bảo vệ', 'Nộp bản chỉnh sửa sau bảo vệ', 'de_tai', (s, t) => !myRevision(s, t) || !!s.xac_nhan_chinh_sua_bm11?.some((x) => x.ma_de_tai === t.ma_de_tai && x.yeu_cau_sua_tiep), 'han_chinh_sua_bm11'],
   ['Điểm', 'Ký xác nhận chỉnh sửa sau bảo vệ', 'Ký xác nhận chỉnh sửa sau bảo vệ', 'xac_nhan_chinh_sua_bm11', null, 'han_chinh_sua_bm11'],
   ['Điểm', 'Khóa sổ học phần', 'Khóa sổ học phần', 'de_tai', null, null],
 ]
@@ -61,10 +62,12 @@ const DAY = 86400000
 // Mốc bảo vệ của đợt là mốc chung: đã có lịch họp thì hạn là ngày họp.
 // Ký và đối chiếu biên bản làm sau buổi họp nên không sớm hơn mốc chung.
 const AFTER_MEETING = ['Ký xác nhận biên bản hội đồng', 'Đối chiếu biên bản giấy']
+const beforeDefense = (h, action) => !!h && h.loai_hd !== 'BAO_VE' && AFTER_MEETING.includes(action)
 function dueOf(state, row, action, deadline) {
-  const general = deadline && cohortOf(state, row)?.[deadline]
-  if (deadline !== 'han_bao_ve') return general
   const h = row.ma_hd && state.hoi_dong?.find((x) => x.ma_hd === row.ma_hd)
+  // biên bản BC1, BC2 phải xong trước khi lập hội đồng bảo vệ, tức trong thời gian nộp hồ sơ bảo vệ
+  const general = deadline && cohortOf(state, row)?.[beforeDefense(h, action) ? 'han_nop_ho_so_bv' : deadline]
+  if (deadline !== 'han_bao_ve') return general
   const day = h ? h.ca_hop?.slice(0, 10) : defenseDay(state, row.ma_de_tai)
   if (!day) return general
   return AFTER_MEETING.includes(action) && general > day ? general : day
@@ -88,10 +91,10 @@ export function tasks(state, allowed) {
     for (const row of waiting) {
       const t = key === 'de_tai' ? row : null
       const weeks = moc === 'TUAN_BM04' ? toRedo(state, row.ma_de_tai) : key === 'nop_san_pham_dot' ? unreviewed(state, row.ma_de_tai) : []
-      const week = weeks.length ? ` · tuần ${weeks.map((n) => n.tuan_thu).join(', ')}` : ''
+      const week = weeks.length ? ` · tuần ${weeks.map((n) => n.tuan_thu).join(', ')}` : moc === 'TUAN_BM04' ? ` · ${weekly(state, row.ma_de_tai).length ? 'đã hơn 7 ngày chưa nộp' : 'nhóm chưa nộp lần nào'}` : ''
       const about = t?.ten_de_tai || row.ho_ten || row.ten_nhom || row.ten_hd || row.ten_moi || topicName(state, row.ma_de_tai) || groupOf(state, row)?.ten_nhom || state.nguoi_dung?.find((u) => u.ma_nd === row.ma_sv)?.ho_ten || row.ma_sv
       const h = key === 'phan_bo_de_tai_hoi_dong' && state.hoi_dong?.find((x) => x.ma_hd === row.ma_hd) // một đề tài qua nhiều hội đồng
-      const council = h ? ` · ${h.ten_hd}` : ''
+      const council = h ? ` · ${h.ten_hd}${beforeDefense(h, action) ? ' · cần xong trước khi lập hội đồng bảo vệ' : ''}` : ''
       const due = dueOf(state, row, action, deadline)
       const closed = moc === 'TUAN_BM04' ? '' : closedOn(state, moc || action, row)
       const old = oldCohort(state, row)
@@ -127,6 +130,10 @@ export function tasks(state, allowed) {
     const n = ungrouped(state).length
     const due = state.dot_do_an?.han_dang_ky_nhom
     if (n) out.push({ module: 'Đăng ký đề tài', title: 'Lập nhóm sinh viên', about: `${n} sinh viên chưa có nhóm`, due, days: due ? Math.round((Date.parse(due) - today) / DAY) : null, focus: { action: 'Lập nhóm sinh viên' } })
+  }
+  if (allowed('Gửi tài khoản cho sinh viên')) {
+    const n = waitingAccount(state).length
+    if (n) out.push({ module: 'Đăng ký đề tài', title: 'Gửi tài khoản cho sinh viên', about: `${n} sinh viên Khoa đã duyệt chưa đăng nhập được`, due: null, days: null, focus: { action: 'Gửi tài khoản cho sinh viên' } })
   }
   if (allowed('Ký duyệt bảng điểm')) {
     const n = signable(state).length

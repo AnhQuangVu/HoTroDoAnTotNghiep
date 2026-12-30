@@ -318,6 +318,7 @@ class LuongDuyetVaTraLaiTest {
     @Test
     void banChinhSuaKyLaiVaLuuChieu() throws Exception {
         state("DA_BAO_VE_CHO_SUA");
+        db.update("INSERT INTO diem_hoc_phan_sv (ma_de_tai, ma_sv, ket_qua_bao_ve) VALUES (910,'22A1001D0102','DAT')");
         db.update("UPDATE dot_do_an SET han_chinh_sua_bm11 = CURRENT_DATE WHERE ma_dot = 'DOT-2026-1'");
         db.update("INSERT INTO hoi_dong (ma_hd, ma_dot, ma_bo_mon, ten_hd, loai_hd, ca_hop, trang_thai) VALUES "
                 + "(910,'DOT-2026-1','CNPM','HD BC1','BC1','2026-10-01 08:00','DA_DOI_CHIEU_BAN_CUNG'), (911,'DOT-2026-1','CNPM','HD BV','BAO_VE','2026-12-01 08:00','DA_DOI_CHIEU_BAN_CUNG')");
@@ -396,6 +397,7 @@ class LuongDuyetVaTraLaiTest {
     @Test
     void nhomBaoVeLan2KhongBiKhoaTheoHanLan1() throws Exception {
         state("DA_BAO_VE_CHO_SUA");
+        db.update("INSERT INTO diem_hoc_phan_sv (ma_de_tai, ma_sv, ket_qua_bao_ve) VALUES (910,'22A1001D0102','DAT')");
         db.update("UPDATE dot_do_an SET han_chinh_sua_bm11 = CURRENT_DATE - 1 WHERE ma_dot = 'DOT-2026-1'");
         Map<String, Object> ban = Map.of("noi_dung_da_sua", "Da sua", "tep_bao_cao_luu_chieu_url", "/api/files/x.pdf");
         hoiDongBaoVe(911, 30);

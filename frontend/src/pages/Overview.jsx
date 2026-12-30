@@ -5,7 +5,7 @@ import { PanelSlot } from '../panel.jsx'
 import Due from '../due.jsx'
 import { badge, date } from '../labels.js'
 import { canPetition } from '../modules/dangKy.js'
-import { myCase, rank, shortNote, waitingFor } from '../rows.js'
+import { myCase, oldCohort, rank, shortNote, waitingFor } from '../rows.js'
 
 const REGISTRATION = 'Đăng ký đề tài'
 const PROGRESS = 'Thực hiện đề tài'
@@ -34,6 +34,7 @@ const STAGES = [
 function stepOf(topic, state) {
   if (!topic) return 0
   const status = topic.trang_thai_de_tai, level = rank(topic)
+  if (['XONG', 'CHO_KHOA_SO'].includes(myCase(state, topic))) return 10
   if (myCase(state, topic)) return 7 // chưa bảo vệ xong dù cả nhóm đã sang bước sau
   if (status === 'HOAN_THANH_LUU_CHIEU') return 10
   if (status === 'KHONG_DAT' || status === 'CHO_BAO_VE_LAI') return 7
@@ -47,7 +48,7 @@ function stepOf(topic, state) {
 }
 
 // kết quả riêng của sinh viên khi khác với cả nhóm
-const MY_CASE = { HOAN: ['Bạn được hoãn bảo vệ', 'amber'], CHO_KY: ['Đã bảo vệ, chờ ký biên bản', 'amber'], LAN_2: ['Bạn chưa đạt, chờ bảo vệ lần 2', 'amber'], KHONG_DAT: ['Bạn không đạt', 'red'] }
+const MY_CASE = { HOAN: ['Bạn được hoãn bảo vệ', 'amber'], CHO_KY: ['Đã bảo vệ, chờ ký biên bản', 'amber'], CHO_KHOA_SO: ['Đã bảo vệ, chờ khóa sổ', 'amber'], LAN_2: ['Bạn chưa đạt, chờ bảo vệ lần 2', 'amber'], XONG: ['Bạn đã hoàn thành', 'green'], KHONG_DAT: ['Bạn không đạt', 'red'] }
 
 // chưa có nhóm: đang chờ bước nào tùy kết quả rà soát điều kiện
 export function beforeGroup(state) {
@@ -61,10 +62,15 @@ export function beforeGroup(state) {
     if (me?.dk_trang_thai === 'KHONG_DU_DK') return ''
     if (me?.dk_trang_thai === 'CHO_RA_SOAT') return 'Giáo vụ Khoa rà soát điều kiện làm đồ án'
   }
-  return 'Giáo vụ Khoa lập nhóm'
+  if (petition === 'DA_DUYET') return 'Giáo vụ Khoa lập nhóm'
+  return ['CHO_DUYET', 'CHO_GV'].includes(petition) ? 'Khoa duyệt đơn xét riêng của bạn' : ''
 }
+/** Không có trong danh sách của đợt này: đã học xong, đã thôi hoặc chưa đăng ký. */
+const outside = (state) => state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)?.dk_ma_dot !== state.dot_do_an?.ma_dot && !beforeGroup(state)
 export const stoppedNote = (state) => {
   const me = state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)
+  if (outside(state)) return state.diem_hoc_phan_sv?.some((d) => d.ket_qua_bao_ve === 'DAT') ? 'Bạn đã bảo vệ đạt ở đợt trước nên không cần đăng ký đợt này.'
+    : `Bạn chưa có trong danh sách đăng ký của đợt này. Muốn ${state.de_tai?.length || me?.dk_ma_dot ? 'làm lại' : 'làm đồ án'}, bạn điền form đăng ký của Khoa hoặc liên hệ Giáo vụ Khoa.`
   if (me?.dk_ma_dot !== state.dot_do_an?.ma_dot) return ''
   if (me.dk_trang_thai === 'THOI_LAM') return 'Giáo vụ Khoa đã ghi nhận bạn thôi làm đồ án trong đợt này. Nếu có nhầm lẫn, hãy liên hệ Giáo vụ Khoa.'
   if (me.dk_trang_thai !== 'KHONG_DU_DK' || beforeGroup(state)) return ''
@@ -74,7 +80,8 @@ export const stoppedNote = (state) => {
 
 function StudentProgress({ topic, state, open, waiting, stoppedText }) {
   const at = stepOf(topic, state)
-  const quit = !!stoppedText && state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)?.dk_trang_thai === 'THOI_LAM'
+  const out = !topic && !!stoppedText && outside(state)
+  const quit = !!stoppedText && !out && state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)?.dk_trang_thai === 'THOI_LAM'
   const mine = topic && myCase(state, topic)
   const status = MY_CASE[mine] || badge(topic?.trang_thai_de_tai)
   const stopped = mine === 'KHONG_DAT' || ['KHONG_DU_DK', 'KHONG_DAT'].includes(topic?.trang_thai_de_tai)
@@ -82,13 +89,14 @@ function StudentProgress({ topic, state, open, waiting, stoppedText }) {
     <>
       <section className="card dashboard-card">
         <div className="card-head">
-          <div>{topic ? <h2><TopicDetail topic={topic} state={state} /></h2> : <h2>{quit ? 'Bạn đã thôi làm đồ án trong đợt này' : 'Bạn chưa có đề tài trong đợt này'}</h2>}
-            {topic && <small className="muted">Hướng dẫn: {topic.gvhd || 'chưa phân công'}</small>}</div>
+          <div>{topic ? <h2><TopicDetail topic={topic} state={state} /></h2> : <h2>{out ? 'Bạn không tham gia đợt này' : quit ? 'Bạn đã thôi làm đồ án trong đợt này' : 'Bạn chưa có đề tài trong đợt này'}</h2>}
+            {topic && <small className="muted">{oldCohort(state, topic) && `Đợt trước (${oldCohort(state, topic)}) · `}Hướng dẫn: {topic.gvhd || 'chưa phân công'}</small>}</div>
           {status && <span className={'badge ' + status[1]}>{status[0]}</span>}
         </div>
         {waiting && <p className="note muted">Đang chờ {waiting}.</p>}
-        {stoppedText && <p className="warning">{stoppedText}</p>}
-        {!quit && <ol className="stages">
+        {(mine === 'KHONG_DAT' || topic?.trang_thai_de_tai === 'KHONG_DAT') && <p className="warning">Bạn không đạt trong đợt này. Bạn đăng ký làm lại vào đợt sau.</p>}
+        {stoppedText && <p className={out ? 'note' : 'warning'}>{stoppedText}</p>}
+        {!quit && !out && <ol className="stages">
           {STAGES.map(([name, module, steps], i) => {
             const done = steps.every(([, n]) => n < at), now = !done && steps.some(([, n]) => n === at)
             return (
@@ -134,12 +142,16 @@ export default function Overview({ state, todo, open, destinations, taskAction, 
 
   const student = state.activeRole === 'SV'
   // đề tài đợt trước đã xong chỉ để xem lại, không tính là việc đang làm
-  const topic = state.de_tai?.find((t) => !t.da_xong)
+  const topics = state.de_tai?.filter((t) => !t.da_xong) || []
   const finished = state.de_tai?.filter((t) => t.da_xong) || []
   const done = new Set(finished.map((t) => t.ma_nhom))
-  const group = state.nhom_sv?.find((g) => !done.has(g.ma_nhom))
+  const group = state.nhom_sv?.find((g) => g.ma_dot === cohort.ma_dot)
+  // Sinh viên có thể vừa chờ bảo vệ lần 2 ở đợt trước vừa đăng ký đợt này: mỗi đề tài một thẻ, thêm thẻ trống khi đợt này chưa có đề tài
+  const current = topics.some((t) => !oldCohort(state, t))
+  const registered = !!group || state.nguoi_dung?.find((u) => u.ma_nd === state.currentUserId)?.dk_ma_dot === cohort.ma_dot
+  const cards = student ? [...topics, ...(!topics.length || (!current && registered) ? [null] : [])] : []
   // sinh viên không có việc thì cần biết đang chờ ai
-  const waiting = !student ? '' : topic ? waitingFor(state, topic)
+  const waitingOf = (topic) => topic ? waitingFor(state, topic)
     : !group ? beforeGroup(state) : !group.ma_gvhd ? 'Khoa phân công giảng viên hướng dẫn' : shortNote(state, group)
   const carried = (state.nhom_sv || []).filter((g) => !done.has(g.ma_nhom) && state.dot_cu?.some((d) => d.ma_dot === g.ma_dot)).length
   const next = todo.find((x) => !x.closed)
@@ -178,7 +190,7 @@ export default function Overview({ state, todo, open, destinations, taskAction, 
         </section>
       )}
       <PanelSlot />
-      {student && <StudentProgress topic={topic} state={state} open={open} waiting={waiting} stoppedText={topic || group ? '' : stoppedNote(state)} />}
+      {cards.map((t) => <StudentProgress key={t?.ma_de_tai ?? 'moi'} topic={t} state={state} open={open} waiting={waitingOf(t)} stoppedText={t || group ? '' : stoppedNote(state)} />)}
       {!student && (
         <div className="stats">
           {stats.map(([label, n]) => <div className="stat" key={label}><b>{n ?? 0}</b><span>{label}</span></div>)}

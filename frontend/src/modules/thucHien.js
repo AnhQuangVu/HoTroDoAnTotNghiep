@@ -66,7 +66,7 @@ export const thucHien = {
       body: ({ id, ...v }, s) => { const moc = progressMoc(s, { id, ...v }); return { moc_tien_do: moc, tuan_thu: nextWeek(s, id, moc), ...v } }, // ô điền sẵn chưa sửa thì chưa có trong v
     },
     { title: 'Ghi yêu cầu theo mốc', when: (s) => myTopics(s).length > 0, submitLabel: 'Gửi yêu cầu', roles: ['GV'], path: (v) => `/topics/${v.id}/requirements`, fields: [pickMyTopic, Sel('moc', 'Mốc', fixed([['DE_CUONG', 'Đề cương'], ['TIEN_DO_1', 'Tiến độ 1'], ['TIEN_DO_2', 'Tiến độ 2'], ['BAO_CAO', 'Báo cáo hoàn chỉnh']])), F('noi_dung', 'Yêu cầu', { type: 'textarea' })], body: without('id') },
-    { title: 'Xác nhận nhật ký tiến độ', submitLabel: 'Lưu đánh giá', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: (_s, v) => [pickMyTopic, Sel('danh_gia', 'Đánh giá', fixed([['DAT', 'Đạt'], ['SUA_LAI', 'Sửa lại'], ['KHONG_DAT', 'Không đạt']])),
+    { title: 'Xác nhận nhật ký tiến độ', read: (s, v) => { const n = s.nop_san_pham_dot?.find((x) => String(x.ma_nop) === String(v.ma_nop)); return n && { files: [[`Nhật ký tuần ${n.tuan_thu}`, n.tep_bao_cao_url]] } }, submitLabel: 'Lưu đánh giá', roles: ['GV'], path: (v) => `/topics/${v.id}/gate`, fields: (_s, v) => [pickMyTopic, Sel('danh_gia', 'Đánh giá', fixed([['DAT', 'Đạt'], ['SUA_LAI', 'Sửa lại'], ['KHONG_DAT', 'Không đạt']])),
       ['SUA_LAI', 'KHONG_DAT'].includes(v.danh_gia) ? F('nhan_xet', 'Nhận xét, nội dung cần sửa', { type: 'textarea' }) : Opt('nhan_xet', 'Nhận xét', { type: 'textarea' })], body: without('id') },
     {
       title: 'Xét điều kiện sinh viên tham gia báo cáo', submitLabel: 'Gửi quyết định',

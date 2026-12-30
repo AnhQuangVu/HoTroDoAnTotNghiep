@@ -131,6 +131,7 @@ public class BaoKetQuaService {
             // mọi sinh viên được hoãn: người nộp đơn và người hướng dẫn đã có thư riêng
             boolean hoanBv = log.hanhDong.equals("HOAN_BAO_VE");
             nguoiCuaDeTai(t, hoanBv && lyDo.startsWith("Mọi sinh viên") ? "PB BM" : mau.nhan(), nhan);
+            if (d.get("sinh_vien") instanceof Collection<?> rieng) members.findByMaNhom(t.maNhom).stream().filter(m -> !rieng.contains(m.maSv)).forEach(m -> nhan.remove(m.maSv)); // việc của riêng vài bạn
             tieuDe = mau.tieuDe();
             if (hoanBv) coLyDo = "\nLý do: " + lyDo; // hoãn thì không có gì phải sửa
             noiDung = mau.noiDung() + coLyDo;
@@ -254,17 +255,20 @@ public class BaoKetQuaService {
                     members.findByMaNhom(g.maNhom).forEach(x -> nhan.add(x.maSv));
                     if (g.maGvhd != null) nhan.add(g.maGvhd);
                     ve = "Nhóm: " + g.tenNhom;
+                    if (d.get("bao_them") instanceof Collection<?> them) them.forEach(x -> nhan.add(String.valueOf(x)));
+                    if (d.get("de_tai_dung") != null) ve += "\nĐề tài: " + d.get("de_tai_dung");
                 }
                 tieuDe = go ? "Sinh viên ra khỏi nhóm" : log.hanhDong.equals("THOI_LAM_DO_AN") ? "Ghi nhận thôi làm đồ án" : "Thêm sinh viên vào nhóm";
-                noiDung = go ? "Sinh viên " + ten + " không còn trong nhóm." : log.hanhDong.equals("THOI_LAM_DO_AN") ? "Giáo vụ Khoa đã ghi nhận sinh viên " + ten + " thôi làm đồ án trong đợt này."
+                noiDung = go ? "Sinh viên " + ten + " không còn trong nhóm." : log.hanhDong.equals("THOI_LAM_DO_AN") ? "Giáo vụ Khoa đã ghi nhận sinh viên " + ten + " thôi làm đồ án " + dotThoi(d) + "."
                         : "Sinh viên " + ten + " đã được thêm vào nhóm.";
+                if (d != null && d.get("de_tai_dung") != null) noiDung += " Nhóm không còn ai nên đề tài đã dừng. Thầy/cô không phải hướng dẫn, phản biện hay chấm đề tài này nữa.";
             }
             default -> { return thuLichHoiDong(councils.findById(maCuoi(log.maBanGhi)).orElseThrow(), log); }
         }
         nhan.remove(log.maNd); // người vừa quyết định không tự nhận thư
         List<ReminderService.Thu> out = new ArrayList<>();
         if (log.hanhDong.equals("THOI_LAM_DO_AN")) {
-            them(out, String.valueOf(d.get("ma_sv")), tieuDe, "Giáo vụ Khoa đã ghi nhận bạn thôi làm đồ án trong đợt này. Nếu có nhầm lẫn, bạn liên hệ ngay Giáo vụ Khoa.");
+            them(out, String.valueOf(d.get("ma_sv")), tieuDe, "Giáo vụ Khoa đã ghi nhận bạn thôi làm đồ án " + dotThoi(d) + ". Nếu có nhầm lẫn, bạn liên hệ ngay Giáo vụ Khoa.");
             if (d.get("ma_gvhd") != null) them(out, String.valueOf(d.get("ma_gvhd")), "Nhóm đã giải thể: " + d.get("ten_nhom"),
                     noiDung + " Nhóm " + d.get("ten_nhom") + " không còn thành viên nên đã giải thể. Thầy/cô không còn hướng dẫn nhóm này nữa.");
         }
@@ -313,6 +317,8 @@ public class BaoKetQuaService {
         String chao = userRoles.existsByMaNdAndMaVaiTro(ma, "SV") ? "Chào " : "Kính gửi thầy/cô ";
         out.add(new ReminderService.Thu(u.email, "[FITHOU] " + tieuDe.replaceAll("\\s+", " "), chao + u.hoTen + ",\n\n" + noiDung + CUOI));
     }
+
+    private static String dotThoi(Map<String, Object> d) { return d.get("dot_khac") == null ? "trong đợt này" : "ở đợt " + d.get("dot_khac"); }
 
     private void nguoiCuaDeTai(DeTai t, String cach, Set<String> nhan) {
         NhomSv g = groups.findById(t.maNhom).orElseThrow();

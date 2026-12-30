@@ -38,6 +38,9 @@ public class DiemHocPhan {
     public Boolean bcnKyDuyet = false;
     @Column(name = "ket_qua_bao_ve") @JsonProperty("ket_qua_bao_ve")
     public String ketQuaBaoVe;
+    /** Bản chỉnh sửa sau bảo vệ của riêng sinh viên này: null chưa nộp, DANG_XET đang chờ xác nhận, XONG đã nhận lưu chiểu. */
+    @Column(name = "xac_nhan_chinh_sua") @JsonProperty("xac_nhan_chinh_sua")
+    public String xacNhanChinhSua;
     @Column(name = "da_khoa_so_hoc_phan") @JsonProperty("da_khoa_so_hoc_phan")
     public Boolean daKhoaSoHocPhan = false;
 
