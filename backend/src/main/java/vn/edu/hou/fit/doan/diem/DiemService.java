@@ -139,7 +139,7 @@ public class DiemService {
         for (DeTai dt : topics.findAll()) {
             if (!groupIds.contains(dt.maNhom) || !CO_KET_QUA.contains(dt.trangThaiDeTai)) continue;
             var list = scores.findByMaDeTai(dt.maDeTai);
-            // Xét theo từng người: bạn được hoãn, chờ bảo vệ lần 2 hoặc chờ ký biên bản buổi sau không làm các bạn khác phải chờ.
+            // Xét theo từng người: bạn được hoãn, chờ bảo vệ lần 2 hoặc còn biên bản chưa ký, chưa đối chiếu không làm các bạn khác phải chờ.
             Set<String> cho = chuaKyDuoc(dt.maDeTai);
             list = list.stream().filter(d -> !cho.contains(d.maSv)).toList();
             // Không đủ điều kiện bảo vệ theo kết luận của Giáo vụ thì không có điểm tổng kết, vẫn ký để khóa sổ được.
@@ -150,15 +150,15 @@ public class DiemService {
                 count++;
             }
         }
-        if (count == 0) throw ApiException.xungDot("Không có điểm nào chờ ký duyệt. Đề tài mà Chủ tịch hội đồng chưa ký chốt biên bản thì chưa ký duyệt được.");
+        if (count == 0) throw ApiException.xungDot("Không có điểm nào chờ ký duyệt. Biên bản phải được Chủ tịch hội đồng ký chốt và Giáo vụ Khoa đối chiếu với bản giấy trước.");
         audit.log("BCN_KY_BANG_DIEM", "diem_hoc_phan_sv", maDot, null, Map.of("so_sv", count));
         return Res.ok("Đã ký duyệt bảng điểm của " + count + " sinh viên.");
     }
 
-    /** Sinh viên chưa ký điểm được: chưa có kết quả cuối, hoặc biên bản buổi mình dự chưa được Chủ tịch ký. */
+    /** Sinh viên chưa ký điểm được: chưa có kết quả cuối, hoặc biên bản buổi mình dự chưa được Chủ tịch ký, chưa được Giáo vụ đối chiếu với bản giấy. */
     public Set<String> chuaKyDuoc(long id) {
         Set<String> out = defense.chuaCoKetQuaCuoi(id);
-        if (defense.chuaKyChot(id)) scores.findByMaDeTai(id).stream().filter(d -> defense.chuaKyChot(id, d.maSv)).forEach(d -> out.add(d.maSv));
+        scores.findByMaDeTai(id).stream().filter(d -> defense.chuaKyChot(id, d.maSv) || defense.chuaDoiChieu(id, d.maSv)).forEach(d -> out.add(d.maSv));
         return out;
     }
 

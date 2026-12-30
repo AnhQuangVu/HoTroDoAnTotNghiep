@@ -90,6 +90,11 @@ public class NhapDangKyService {
                 canhBao.add(dong + "đã được ghi nhận thôi làm đồ án nên giữ nguyên.");
                 continue;
             }
+            String choLan2 = u == null ? null : hoiDong.dotChoLan2(u.maNd, maDot);
+            if (choLan2 != null) {
+                loi.add(dong + "đang chờ bảo vệ lần 2 ở đợt " + choLan2 + " nên chưa đăng ký đợt này được.");
+                continue;
+            }
             // số liệu kém đi hoặc đổi khác thì kết quả "Đủ điều kiện" cũ không còn chắc đúng
             String doi = trongDot && "DU_DK".equals(u.dkTrangThai) ? thayDoi(u, d) : "";
             boolean taoMoi = u == null;

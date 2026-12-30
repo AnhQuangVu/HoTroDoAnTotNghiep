@@ -242,7 +242,10 @@ public class StateService {
             m.remove("phai_doi_mat_khau");
             if (role.equals("GVU")) m.put("da_cap_tai_khoan", !vn.edu.hou.fit.doan.dangky.NhapDangKyService.CHUA_CAP_MAT_KHAU.equals(u.matKhauHash));
             m.remove("ngay_xac_nhan_nd13");
-            if (tungLam.contains(u.maNd) && maDot.equals(u.dkMaDot)) m.put("dot_khac", defense.dotKhac(u.maNd, maDot));
+            if (tungLam.contains(u.maNd) && maDot.equals(u.dkMaDot)) {
+                m.put("dot_khac", defense.dotKhac(u.maNd, maDot));
+                m.put("cho_lan_2", defense.dotChoLan2(u.maNd, maDot) != null);
+            }
             m.put("roles", roles.getOrDefault(u.maNd, List.of()));
             // Tối thiểu hóa dữ liệu: chỉ cán bộ quản lý hoặc chính chủ thấy hồ sơ điều kiện, thông tin riêng.
             if (!manager && !u.maNd.equals(uid)) {

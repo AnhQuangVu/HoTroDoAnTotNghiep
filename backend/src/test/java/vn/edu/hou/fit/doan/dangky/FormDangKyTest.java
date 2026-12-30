@@ -7,9 +7,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import vn.edu.hou.fit.doan.common.ApiException;
 
-class FormDangKyTest {
+public class FormDangKyTest {
     /** Nguyên văn các câu hỏi trên form của Khoa (HK2 2026-2027), thêm cột thời gian do Google tự ghi. */
-    static final List<String> TIEU_DE = List.of("Dấu thời gian", "Địa chỉ email", "Mã sinh viên", "Họ và tên",
+    public static final List<String> TIEU_DE = List.of("Dấu thời gian", "Địa chỉ email", "Mã sinh viên", "Họ và tên",
             "Ngày sinh (Viết chính xác thêm dấu ' ở trước dạng dd/mm/yyyy)", "Lớp hành chính (ghi đầy đủ mã lớp. VD: 2210A01)",
             "Số điện thoại liên lạc (thêm ' ở trước)", "Số tín chỉ tích lũy hiện tại",
             "Liệt kê đầy đủ những môn học chưa học theo CTĐT cần phải hoàn thành (không viết tắt, không còn môn nào ngoài ĐATN/KLTN thì ghi không còn)",
@@ -20,7 +20,7 @@ class FormDangKyTest {
             "Nguyện vọng đăng ký giảng viên hướng dẫn (cùng nhóm thì nguyện vọng phải cùng 1 giảng viên, không có nguyện vọng phần này điền số 0 và Khoa sẽ phân công)",
             "Tên đề tài dự kiến của nhóm (chưa có thì để trống)");
 
-    static List<String> dong(String ma, String ten, String lop, String nhom, String gv) {
+    public static List<String> dong(String ma, String ten, String lop, String nhom, String gv) {
         return List.of("46380.5", ma.toLowerCase() + "@students.example.edu.vn", ma, ten, "'21/06/2005", lop, "'0912345678", "134",
                 "không còn", "Đồ án tốt nghiệp", "2 Công nghệ phần mềm", "Lập trình web",
                 "1 Đồ án tốt nghiệp (Chương trình đào tạo kỹ sư)", nhom, gv, "Quản lý đồ án");

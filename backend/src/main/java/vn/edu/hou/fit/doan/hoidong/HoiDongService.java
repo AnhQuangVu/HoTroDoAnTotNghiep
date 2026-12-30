@@ -184,6 +184,19 @@ public class HoiDongService {
         return out.isEmpty() ? null : String.join("; ", out);
     }
 
+    /** Đợt khác mà sinh viên còn chờ bảo vệ lần 2; null khi không có. Còn chờ thì chưa được đăng ký đợt mới. */
+    public String dotChoLan2(String sv, String maDot) {
+        return rules.nhomDotKhac(sv, maDot).stream().filter(g -> {
+            DeTai t = rules.topicOf(g.maNhom);
+            return t != null && choLan2(t.maDeTai).contains(sv) && !scores.findByMaDeTaiAndMaSv(t.maDeTai, sv).map(d -> Boolean.TRUE.equals(d.daKhoaSoHocPhan)).orElse(false);
+        }).map(g -> g.maDot).findFirst().orElse(null);
+    }
+
+    public void chanChoLan2(String sv, String hoTen, String maDot) {
+        String cu = dotChoLan2(sv, maDot);
+        if (cu != null) throw ApiException.xungDot("Sinh viên " + hoTen + " đang chờ bảo vệ lần 2 ở đợt " + cu + " nên chưa đăng ký đợt này được.");
+    }
+
     /** Đề tài không còn ai làm: rút khỏi các buổi họp chưa có biên bản. Trả về mã thành viên của những hội đồng đã công bố lịch. */
     public Set<String> rutDeTaiDung(long maDeTai) {
         Set<String> out = new LinkedHashSet<>();

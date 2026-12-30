@@ -87,6 +87,7 @@ public class DangKyService {
             throw ApiException.xungDot("Bạn đã đủ điều kiện nên không cần nộp đơn xét riêng.");
         }
         if (maDot.equals(sv.dkMaDot) && THOI_LAM.equals(sv.dkTrangThai)) throw ApiException.xungDot("Giáo vụ Khoa đã ghi nhận bạn thôi làm đồ án trong đợt này.");
+        hoiDong.chanChoLan2(sv.maNd, sv.hoTen, maDot);
         DonBm01 d = petitions.findByMaDotAndMaSv(maDot, me.id()).orElseGet(DonBm01::new);
         if (d.maBm01 != null && !DA_KHEP.equals(d.trangThai)) throw ApiException.xungDot("Bạn đã nộp đơn xét riêng trong đợt này rồi.");
         d.maDot = maDot;
@@ -117,6 +118,7 @@ public class DangKyService {
         if (!List.of("CHO_DUYET", "CHO_GV").contains(d.trangThai)) { // CHO_GV: đơn cũ còn chờ giảng viên
             throw ApiException.xungDot("Đơn này đã được xử lý.");
         }
+        if (ok) hoiDong.chanChoLan2(d.maSv, users.findById(d.maSv).orElseThrow().hoTen, d.maDot);
         String lyDo = ok ? "" : in.lyDoTraLai("sinh viên biết vì sao đơn bị từ chối");
         String old = d.trangThai;
         d.trangThai = ok ? "DA_DUYET" : "TU_CHOI";
@@ -141,6 +143,7 @@ public class DangKyService {
         for (String id : ids) {
             NguoiDung sv = users.findById(id).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên " + id + "."));
             if (!rules.hasRole(id, "SV")) throw ApiException.sai("Danh sách thành viên có tài khoản không phải sinh viên.");
+            hoiDong.chanChoLan2(id, sv.hoTen, dot.maDot);
             if (!duocLamDoAn(dot.maDot, sv)) {
                 throw ApiException.xungDot("Sinh viên " + sv.hoTen + " chưa có trong danh sách đủ điều kiện được Ban Chủ nhiệm Khoa duyệt.");
             }
@@ -167,10 +170,10 @@ public class DangKyService {
         int noCode = 0;
         Set<String> daCoNhom = members.findByMaDot(dot.maDot).stream().map(m -> m.maSv).collect(Collectors.toSet());
         for (NguoiDung u : users.findByDkMaDotOrderByMaNdAsc(dot.maDot)) {
-            boolean coNhom = daCoNhom.contains(u.maNd), duoc = duocLamDoAn(dot.maDot, u);
+            boolean coNhom = daCoNhom.contains(u.maNd), choLan2 = hoiDong.dotChoLan2(u.maNd, dot.maDot) != null, duoc = !choLan2 && duocLamDoAn(dot.maDot, u);
             if (duoc && !coNhom && u.dkMaNhom == null) noCode++;
             else if (duoc && !coNhom) cho.add(u);
-            else if (u.dkMaNhom != null) khac.put(u, coNhom ? "đã có nhóm" : THOI_LAM.equals(u.dkTrangThai) ? "đã thôi làm đồ án" : "chưa được Ban Chủ nhiệm Khoa duyệt");
+            else if (u.dkMaNhom != null) khac.put(u, coNhom ? "đã có nhóm" : THOI_LAM.equals(u.dkTrangThai) ? "đã thôi làm đồ án" : choLan2 ? "đang chờ bảo vệ lần 2 ở đợt trước" : "chưa được Ban Chủ nhiệm Khoa duyệt");
         }
         List<GhepNhom.Nhom> duKien = GhepNhom.xep(cho, khac, gioiHan(dot, "min_group_members", 3), gioiHan(dot, "max_group_members", 5));
         if (Boolean.TRUE.equals(in.bool("xem_truoc"))) return Res.ok(Map.of("nhom", duKien.stream().map(this::xemTruoc).toList(), "chua_co_nhom", noCode), "Các nhóm dự kiến.");
@@ -583,6 +586,7 @@ public class DangKyService {
         }
         if (!rules.hasRole(sv, "SV")) throw ApiException.sai("Tài khoản được chọn không phải sinh viên.");
         NguoiDung u = users.findById(sv).orElseThrow(() -> ApiException.khongThay("Không tìm thấy sinh viên."));
+        hoiDong.chanChoLan2(sv, u.hoTen, g.maDot);
         if (!duocLamDoAn(g.maDot, u)) {
             throw ApiException.xungDot("Sinh viên " + u.hoTen + " chưa được duyệt đủ điều kiện tham gia đợt này.");
         }
@@ -711,6 +715,7 @@ public class DangKyService {
         if (!rules.currentCohort().maDot.equals(u.dkMaDot)) throw ApiException.xungDot("Sinh viên này không có trong danh sách đăng ký của đợt hiện tại.");
         if ("DA_DUYET".equals(u.dkTrangThai)) throw ApiException.xungDot("Danh sách có sinh viên này đã được Ban Chủ nhiệm Khoa duyệt.");
         if (!ok && note.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ điều kiện còn thiếu.");
+        if (ok) hoiDong.chanChoLan2(sv, u.hoTen, u.dkMaDot);
         u.dkTrangThai = ok ? "DU_DK" : "KHONG_DU_DK";
         u.dkGhiChu = note.isEmpty() ? null : note;
         audit.log("RA_SOAT_DIEU_KIEN", "nguoi_dung", sv, null, Map.of("trang_thai", u.dkTrangThai));
@@ -729,6 +734,7 @@ public class DangKyService {
             throw ApiException.xungDot("Sinh viên này chưa ở trạng thái chờ Khoa duyệt.");
         }
         if (!ok && note.isEmpty()) throw ApiException.sai("Vui lòng ghi rõ lý do khi trả lại.");
+        if (ok) hoiDong.chanChoLan2(sv, u.hoTen, maDot);
         // trả lại thì về bước rà soát, để Giáo vụ thấy việc và lý do
         u.dkTrangThai = ok ? "DA_DUYET" : "CHO_RA_SOAT";
         u.dkGhiChu = ok ? note.isEmpty() ? null : note : KHOA_TRA_LAI + note;
@@ -742,12 +748,16 @@ public class DangKyService {
         String maDot = rules.currentCohort().maDot;
         List<NguoiDung> list = users.findByDkMaDotAndDkTrangThai(maDot, "DU_DK");
         if (list.isEmpty()) throw ApiException.xungDot("Chưa có sinh viên đủ điều kiện nào chờ duyệt.");
+        int tong = list.size();
+        list = list.stream().filter(u -> hoiDong.dotChoLan2(u.maNd, maDot) == null).toList();
+        int bo = tong - list.size();
+        if (list.isEmpty()) throw ApiException.xungDot("Các sinh viên chờ duyệt đều đang chờ bảo vệ lần 2 ở đợt trước nên chưa duyệt được.");
         list.forEach(u -> {
             u.dkTrangThai = "DA_DUYET";
             khepDonXetRieng(maDot, u.maNd);
         });
         audit.log("BCN_DUYET_DS_DU_DIEU_KIEN", "dot_do_an", maDot, null, Map.of("so_sv", list.size()));
-        return Res.ok("Đã duyệt danh sách " + list.size() + " sinh viên đủ điều kiện.");
+        return Res.ok("Đã duyệt danh sách " + list.size() + " sinh viên đủ điều kiện." + (bo == 0 ? "" : " Còn " + bo + " sinh viên đang chờ bảo vệ lần 2 ở đợt trước nên chưa duyệt."));
     }
 
     private static final String KHOA_TRA_LAI = "Khoa trả lại: ";
@@ -772,7 +782,9 @@ public class DangKyService {
         list.removeIf(u -> { // Khoa trả lại thì người phải xem, máy không tự kết luận lại
             boolean traLai = u.dkGhiChu != null && u.dkGhiChu.startsWith(KHOA_TRA_LAI);
             if (traLai) raTay.add(u.hoTen + " (" + u.maNd + "): " + u.dkGhiChu + ".");
-            return traLai;
+            String choLan2 = traLai ? null : hoiDong.dotChoLan2(u.maNd, maDot);
+            if (choLan2 != null) raTay.add(u.hoTen + " (" + u.maNd + "): đang chờ bảo vệ lần 2 ở đợt " + choLan2 + ".");
+            return traLai || choLan2 != null;
         });
         users.findByDkMaDotAndDkTrangThai(maDot, "KHONG_DU_DK").stream().filter(u -> u.dkGhiChu != null && u.dkGhiChu.matches(MAY_KET_LUAN)).forEach(list::add);
         for (NguoiDung u : users.findByDkMaDotAndDkTrangThai(maDot, "DU_DK")) {

@@ -221,12 +221,15 @@ class LuongSuaLoiTest {
         for (String k : List.of("a22_55", "diem_tong_ket", "ket_qua_bao_ve")) assertTrue(d.get(k).isNull(), k);
         assertFalse(state(gvu).at("/diem_hoc_phan_sv/0/a22_55").isNull());
         send(ct, 200, slot + "/chair-sign", Map.of());
-        send(bcn, 200, "/grades/sign", Map.of());
+        send(bcn, 409, "/grades/sign", Map.of()); // chưa đối chiếu bản giấy
+        db.update("UPDATE diem_hoc_phan_sv SET bcn_ky_duyet = true WHERE ma_de_tai = 940"); // điểm đã ký từ trước khi có quy định này
         send(gvu, 200, slot + "/verify-hardcopy", Map.of("approve", false, "ly_do", "Ban giay ghi 9"));
         assertEquals("false", diem("bcn_ky_duyet"));
         send(bcn, 409, "/grades/sign", Map.of());
         send(tk, 200, slot + "/scores", cham(9));
         send(ct, 200, slot + "/chair-sign", Map.of());
+        send(bcn, 409, "/grades/sign", Map.of());
+        send(gvu, 200, slot + "/verify-hardcopy", Map.of("approve", true));
         send(bcn, 200, "/grades/sign", Map.of());
         assertEquals("true|9.00", diem("bcn_ky_duyet") + "|" + diem("a22_55"));
     }

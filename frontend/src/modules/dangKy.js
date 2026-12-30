@@ -31,7 +31,7 @@ const num = (name, text) => F(name, text, { type: 'number' })
 export const ungrouped = (s) => {
   const grouped = new Set((s.nhom_sv || []).filter((g) => g.ma_dot === s.dot_do_an?.ma_dot).flatMap((g) => g.thanh_vien.map((m) => m.ma_sv)))
   const petition = new Set((s.don_bm01 || []).filter((d) => d.trang_thai === 'DA_DUYET').map((d) => d.ma_sv))
-  return (s.nguoi_dung || []).filter((u) => u.roles.includes('SV') && !grouped.has(u.ma_nd) && u.dk_trang_thai !== 'THOI_LAM' && ((u.dk_trang_thai === 'DA_DUYET' && u.dk_ma_dot === s.dot_do_an?.ma_dot) || petition.has(u.ma_nd)))
+  return (s.nguoi_dung || []).filter((u) => u.roles.includes('SV') && !grouped.has(u.ma_nd) && u.dk_trang_thai !== 'THOI_LAM' && !u.cho_lan_2 && ((u.dk_trang_thai === 'DA_DUYET' && u.dk_ma_dot === s.dot_do_an?.ma_dot) || petition.has(u.ma_nd)))
 }
 // tài khoản không qua form thì chưa có chuyên ngành: hiện bộ môn của tài khoản
 const major = (s, u) => u.chuyen_nganh || (u.ma_bo_mon ? `bộ môn ${s.bo_mon?.find((b) => b.ma_bo_mon === u.ma_bo_mon)?.ten_bo_mon || u.ma_bo_mon}` : 'chưa khai chuyên ngành')
@@ -55,7 +55,7 @@ export const canRegister = (s) => {
 // đã đủ điều kiện, đã nộp đơn hoặc quá hạn thì không nộp đơn xét riêng nữa
 export const canPetition = (s) => {
   const me = s.nguoi_dung?.find((u) => u.ma_nd === s.currentUserId)
-  return !s.don_bm01?.some((d) => d.trang_thai !== 'DA_KHEP') && !closedOn(s, 'Nộp đơn xét riêng') && !(me?.dk_ma_dot === s.dot_do_an?.ma_dot && ['DU_DK', 'DA_DUYET', 'THOI_LAM'].includes(me?.dk_trang_thai))
+  return !s.de_tai?.some((t) => t.cho_bao_ve_lan_2) && !s.don_bm01?.some((d) => d.trang_thai !== 'DA_KHEP') && !closedOn(s, 'Nộp đơn xét riêng') && !(me?.dk_ma_dot === s.dot_do_an?.ma_dot && ['DU_DK', 'DA_DUYET', 'THOI_LAM'].includes(me?.dk_trang_thai))
 }
 const lastMember = (s, v) => s.nhom_sv?.find((g) => String(g.ma_nhom) === String(v.id))?.thanh_vien.length === 1
 const groupMembers = (s, v) => (s.nhom_sv?.find((g) => String(g.ma_nhom) === String(v.id))?.thanh_vien || []).map((m) => [m.ma_sv, person(s, m.ma_sv)])
@@ -245,7 +245,7 @@ export const dangKy = {
       confirmSubmit: (v, s) => `Ghi nhận ${person(s, v.id)} thôi làm đồ án${v.ma_dot && v.ma_dot !== s.dot_do_an?.ma_dot ? ` ở đợt ${v.ma_dot}` : ''}? Đưa trở lại nhóm sau khi đề cương đã duyệt thì không được.`,
       fields: [Sel('id', 'Sinh viên', (s) => [...candidates(s), ...unfinished(s)].map(label)), F('ly_do', 'Lý do', { type: 'textarea' })], body: without('id') },
     { title: 'Duyệt sinh viên đủ điều kiện', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readCourses, path: () => '/course-registration/approve', fields: [Sel('ma_sv', 'Sinh viên', (s) => candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK').map(label)), approve('Quyết định', { yes: 'Duyệt', no: 'Không duyệt' }), Opt('ghi_chu', 'Lý do (khi không duyệt)', { type: 'textarea' })] },
-    { title: 'Duyệt tất cả đủ điều kiện', submitLabel: 'Duyệt tất cả', when: (s) => candidates(s).some((u) => u.dk_trang_thai === 'DU_DK'), confirm: 'Thao tác này sẽ duyệt toàn bộ sinh viên đang ở trạng thái Đủ điều kiện.', warn: (s) => { const list = candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK'), check = list.filter((u) => u.dot_khac); return `Có ${list.length} sinh viên sẽ được duyệt.${check.length ? ` Cần xem lại: ${check.map((u) => `${u.ho_ten} (${u.dot_khac})`).join('; ')}.` : ''}` }, roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
+    { title: 'Duyệt tất cả đủ điều kiện', submitLabel: 'Duyệt tất cả', when: (s) => candidates(s).some((u) => u.dk_trang_thai === 'DU_DK'), confirm: 'Thao tác này sẽ duyệt toàn bộ sinh viên đang ở trạng thái Đủ điều kiện.', warn: (s) => { const list = candidates(s).filter((u) => u.dk_trang_thai === 'DU_DK' && !u.cho_lan_2), check = list.filter((u) => u.dot_khac); return `Có ${list.length} sinh viên sẽ được duyệt.${check.length ? ` Cần xem lại: ${check.map((u) => `${u.ho_ten} (${u.dot_khac})`).join('; ')}.` : ''}` }, roles: ['BCN'], path: () => '/course-registration/approve', fields: [], body: empty },
     { title: 'Phê duyệt đề tài', submitLabel: 'Gửi quyết định', roles: ['BCN'], read: readOutline,
       warn: (s, v) => {
         const t = topic(s, v.id), g = s.nhom_sv?.find((x) => x.ma_nhom === t?.ma_nhom), min = shortOf(s, g)

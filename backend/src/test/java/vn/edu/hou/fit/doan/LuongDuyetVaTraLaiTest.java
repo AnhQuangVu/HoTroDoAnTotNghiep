@@ -366,9 +366,9 @@ class LuongDuyetVaTraLaiTest {
         db.update("UPDATE hoi_dong SET ca_hop = CURRENT_DATE - 46 WHERE ma_hd = 911");
         assertFalse(get("/state", bcn).contains("\"cho_bao_ve_lan_2\":true"));
         send(gvu, 409, "/topics/910/lock-grades", Map.of());
-        send(bcn, 200, "/grades/sign", Map.of());
-        send(gvu, 409, "/topics/910/lock-grades", Map.of()); // chưa đối chiếu bản giấy
+        send(bcn, 409, "/grades/sign", Map.of()); // chưa đối chiếu bản giấy
         send(gvu, 200, "/councils/911/topics/910/verify-hardcopy", Map.of("approve", true));
+        send(bcn, 200, "/grades/sign", Map.of());
         send(gvu, 200, "/topics/910/lock-grades", Map.of());
         assertEquals("KHONG_DAT", db.queryForObject("SELECT trang_thai_de_tai FROM de_tai WHERE ma_de_tai = 910", String.class));
     }
@@ -388,9 +388,10 @@ class LuongDuyetVaTraLaiTest {
         send(bcn, 409, "/grades/sign", Map.of());
         send(gvu, 409, "/topics/910/lock-grades", Map.of());
         send(login("GV_NAM", "GV"), 200, "/councils/913/topics/910/chair-sign", Map.of());
-        send(bcn, 200, "/grades/sign", Map.of());
+        assertTrue(send(bcn, 409, "/grades/sign", Map.of()).toString().contains("đối chiếu với bản giấy"));
         send(gvu, 409, "/topics/910/lock-grades", Map.of());
         send(gvu, 200, "/councils/913/topics/910/verify-hardcopy", Map.of("approve", true));
+        send(bcn, 200, "/grades/sign", Map.of());
         send(gvu, 200, "/topics/910/lock-grades", Map.of());
     }
 

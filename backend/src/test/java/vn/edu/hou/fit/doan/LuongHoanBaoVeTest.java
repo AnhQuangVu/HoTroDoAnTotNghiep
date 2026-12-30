@@ -149,12 +149,13 @@ class LuongHoanBaoVeTest {
         assertTrue(bb.contains("Trần Thảo Vy") && !bb.contains("Nguyễn Minh Khôi"), "biên bản không ghi người được hoãn");
 
         // bạn đã đạt được ký, khóa điểm trước; đề tài vẫn mở cho người được hoãn
-        send(bcn, 200, "/grades/sign", Map.of());
-        assertEquals("true|false", row(B, "bcn_ky_duyet::text") + "|" + row(A, "bcn_ky_duyet::text"));
+        send(bcn, 409, "/grades/sign", Map.of()); // chưa đối chiếu bản giấy
         daNhanLuuChieu(B);
         send(gvu, 409, "/topics/920/lock-grades", Map.of()); // chưa đối chiếu bản giấy
         assertEquals("[\"" + B + "\"]", state(gvu).at("/phan_bo_de_tai_hoi_dong/0/sv_du_cham").toString(), "Giáo vụ thấy điểm từng người để đối chiếu");
         send(gvu, 200, "/councils/920/topics/920/verify-hardcopy", Map.of("approve", true));
+        send(bcn, 200, "/grades/sign", Map.of());
+        assertEquals("true|false", row(B, "bcn_ky_duyet::text") + "|" + row(A, "bcn_ky_duyet::text"));
         send(gvu, 200, "/topics/920/lock-grades", Map.of());
         assertEquals("true|false", row(B, "da_khoa_so_hoc_phan::text") + "|" + row(A, "da_khoa_so_hoc_phan::text"));
         assertEquals("DA_BAO_VE_CHO_SUA", topic());
